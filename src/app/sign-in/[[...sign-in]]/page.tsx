@@ -10,6 +10,7 @@ export const metadata = { title: "Sign in" };
 function repNext(raw: string | undefined) {
   // Partner pages too: someone booking a partner signs in and goes straight back to that booking (2026-11-09).
   if (raw && /^\/link\/[a-z0-9-]{2,40}(\/[A-Za-z0-9/?&=%,._-]*)?$/.test(raw)) return raw;
+  if (raw && /^\/book\/class\/[0-9a-f-]{36}$/.test(raw)) return raw; // Model Call Class share link (/mc/<id>)
   return raw && /^\/(cards$|rep(\/|$|\?)|api\/rep\/accept\?token=[0-9a-f]{48}$|leads$|api\/leads\/accept\?token=[0-9a-f]{48}$|pro\/assistant$|api\/assistant\/accept\?token=[0-9a-f]{48}$|outreach$|api\/team\/accept\?token=[0-9a-f]{48}$)/.test(raw) ? raw : "/go";
 }
 

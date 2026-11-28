@@ -80,7 +80,7 @@ export default async function BookCall({ params, searchParams }: { params: Promi
           <div className="card small"><span><span className="b">Nothing is charged now.</span> Your request goes to the professional to confirm. Once they accept, you&apos;ll pay to lock in your appointment.</span></div>
         )}
             {pay.onlineCents > 0 && <PriceBox price={pay.onlineCents} deposit={deposit} fee={call.serviceFeeCents} pro={use.pro} general={use.general} charge={use.charge} balance={pay.balanceDueCents} />}
-            <Terms deposit={deposit} cutoffHours={Number(s["cancel.cutoff_hours"])} graceMin={Number(s["appt.grace_minutes"])} />
+            <Terms deposit={deposit} cutoffHours={Number(s["cancel.cutoff_hours"])} graceMin={Number(s["appt.grace_minutes"])} final />
             {call.flexible && !time ? <div className="card small"><span>Pick a day and time above to claim your spot.</span></div> : (
             <ActionForm action={bookModelCall} submitLabel={instantBooking() ? "Pay and claim this spot" : "Send request for this spot"}>
               <input type="hidden" name="modelCallId" value={call.id} />

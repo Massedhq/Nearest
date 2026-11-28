@@ -5,13 +5,15 @@ import { openModelCalls } from "@/lib/search";
 import { ModelCallCard } from "@/components/ModelCallCard";
 import { TopBar } from "@/components/TopBar";
 import { Tabs } from "@/components/Tabs";
+import { ClassCallCard } from "@/components/ClassCallCard";
+import { classCallsForModels } from "@/lib/live-classes";
 
 export const metadata = { title: "Model Calls" };
 
 export default async function ModelCallsPage({ searchParams }: { searchParams: Promise<{ area?: string }> }) {
   const { area } = await requireBrowsingStudent();
   const { area: mode } = await searchParams;
-  const calls = await openModelCalls(area, mode);
+  const [calls, classCalls] = await Promise.all([openModelCalls(area, mode), classCallsForModels().catch(() => [])]);
   return (
     <div className="scr">
       <TopBar title="Model Calls" back="/home" />
@@ -23,7 +25,8 @@ export default async function ModelCallsPage({ searchParams }: { searchParams: P
           <Link className={`chip${mode === "city" ? " on" : ""}`} href="/model-calls?area=city">{area?.city ?? "My city"}</Link>
           <Link className={`chip${mode === "all" ? " on" : ""}`} href="/model-calls?area=all">All {marketName(area?.market) || "areas"}</Link>
         </div>
-        {calls.length === 0 && <p className="small muted p">No open model calls right now. Check back soon.</p>}
+        {classCalls.filter((x) => x.left > 0).map((x) => <ClassCallCard key={x.c.id} c={x.c} city={x.city} left={x.left} href={`/book/class/${x.c.id}`} />)}
+        {calls.length === 0 && classCalls.length === 0 && <p className="small muted p">No open model calls right now. Check back soon.</p>}
         {calls.map((c) => <ModelCallCard key={c.call.id} c={c} />)}
       </div>
       <Tabs kind="student" active="Explore" />

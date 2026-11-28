@@ -17,6 +17,8 @@ import { ProProtectionCard } from "@/components/ProProtectionCard";
 import { ProCampaignCard } from "@/components/ProCampaignCard";
 import { PhoneAlerts } from "@/components/PhoneAlerts";
 import { ProSpotCard } from "@/components/ProSpotCard";
+import { ClassPromoCard } from "@/components/ClassPromoCard";
+import { classesForPro } from "@/lib/live-classes";
 import { unreadCount } from "@/lib/inbox";
 
 export const metadata = { title: "Today" };
@@ -68,6 +70,9 @@ export default async function ProHome({ searchParams }: { searchParams: Promise<
         <SideSwitch side={view.side} canSwitch={view.canSwitch} back="/pro/home" />
 
         <ProSpotCard profile={profile} />
+
+        {/* Model Call Classes (2026-11-28): new hands-on classes for this pro's categories/city, and seats they hold. */}
+        {(await classesForPro(user.id).catch(() => [])).slice(0, 2).map(({ c, mine }) => <ClassPromoCard key={c.id} c={c} mine={mine} />)}
 
         {(standing.fines.length > 0 || standing.suspendedUntil) && (
           <Link className={`card ${standing.overdue.length || standing.suspendedUntil ? "bad" : "warn"}`} href="/pro/account-status" style={{ textDecoration: "none" }}>

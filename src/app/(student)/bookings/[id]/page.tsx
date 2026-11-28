@@ -184,7 +184,11 @@ export default async function Booking({ params, searchParams }: { params: Promis
           </div>
         )}
 
-        {b.status === "confirmed" && !started && (
+        {/* Model call bookings are final (owner, 2026-11-28): no cancel button, no refunds. */}
+        {b.status === "confirmed" && !started && b.modelCallId && (
+          <div className="card small"><span>Model call bookings are final — they can&apos;t be cancelled or refunded. If the professional or Nearest cancels, you get the full amount back as Nearest credit.</span></div>
+        )}
+        {b.status === "confirmed" && !started && !b.modelCallId && (
           <details className="card">
             <summary className="b" style={{ cursor: "pointer" }}>Cancel appointment</summary>
             <p className="small p" style={{ marginTop: 8 }}>

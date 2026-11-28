@@ -50,12 +50,14 @@ export function PriceBox({ price, deposit, fee = 0, pro, general, charge, invite
   );
 }
 
-export function Terms({ deposit, cutoffHours, graceMin }: { deposit: number; cutoffHours: number; graceMin: number }) {
+export function Terms({ deposit, cutoffHours, graceMin, final = false }: { deposit: number; cutoffHours: number; graceMin: number; final?: boolean }) {
   return (
     <div className="card warn small">
       <span className="eyebrow" style={{ color: "#E3C58A" }}>Before you book</span>
       <div className="row top-a"><Icon name="wallet" size="s" /><span>Nearest uses service credits instead of cash refunds. Credits stay with the professional you booked.</span></div>
-      <div className="row top-a"><Icon name="cal" size="s" /><span>Cancel {cutoffHours}+ hours ahead to keep your full payment as credit. Inside {cutoffHours} hours, the {money(deposit)} deposit is forfeited.</span></div>
+      {final
+        ? <div className="row top-a"><Icon name="cal" size="s" /><span>Model call bookings are final — no cancellations or refunds. If the professional or Nearest cancels, the full amount comes back as Nearest credit.</span></div>
+        : <div className="row top-a"><Icon name="cal" size="s" /><span>Cancel {cutoffHours}+ hours ahead to keep your full payment as credit. Inside {cutoffHours} hours, the {money(deposit)} deposit is forfeited.</span></div>}
       <div className="row top-a"><Icon name="clock" size="s" /><span>{graceMin}-minute grace period. After that you can be marked a no-show.</span></div>
       <div className="row top-a"><Icon name="lock" size="s" /><span>Your payment is held until you release it after your appointment.</span></div>
     </div>

@@ -33,6 +33,7 @@ export async function POST(req: Request) {
         const s = event.data.object;
         if (s.mode === "payment" && s.metadata?.kind === "shop") await (await import("@/lib/shop")).confirmShopOrder(s.id); // partner shop orders
         else if (s.mode === "payment" && s.metadata?.fineId) await confirmFinePayment(s.id);
+        else if (s.mode === "payment" && s.metadata?.kind === "class") await (await import("@/lib/live-classes")).confirmClassCheckout(s.id); // Model Call Class seats + model spots
         else if (s.mode === "payment") await confirmFromCheckout(s.id);
         if ((s.mode === "subscription" || s.mode === "setup") && s.metadata?.kind === "entry") await finalizeEntry(s.id); // registration: paid now, or card saved until the city opens
         else if (s.mode === "subscription" && s.client_reference_id && s.subscription) {

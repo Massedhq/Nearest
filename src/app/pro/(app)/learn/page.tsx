@@ -2,6 +2,8 @@ import { requirePro } from "@/lib/pro";
 import { TopBar } from "@/components/TopBar";
 import { Icon } from "@/components/Icon";
 import { learnPrice, publishedClasses } from "@/lib/learn";
+import { classesForPro } from "@/lib/live-classes";
+import { ClassPromoCard } from "@/components/ClassPromoCard";
 
 export const metadata = { title: "Learn at Nearest" };
 
@@ -18,8 +20,8 @@ const POINTS: [string, string, string][] = [
 ];
 
 export default async function LearnPage() {
-  await requirePro();
-  const classes = await publishedClasses();
+  const { user } = await requirePro();
+  const [classes, handsOn] = await Promise.all([publishedClasses(), classesForPro(user.id).catch(() => [])]);
   return (
     <div className="scr">
       <TopBar title="Learn at Nearest" back="/pro/business" />
@@ -29,6 +31,12 @@ export default async function LearnPage() {
           <span className="disp h2">Learn at Nearest</span>
           <span className="small">A place to pick up new skills from professionals who teach them, right inside your Nearest account.</span>
         </div>
+        {handsOn.length > 0 && (
+          <div className="col" style={{ gap: 10 }}>
+            <span className="eyebrow">Hands-on classes — open now</span>
+            {handsOn.map(({ c, mine }) => <ClassPromoCard key={c.id} c={c} mine={mine} label="Hands-on class" />)}
+          </div>
+        )}
         {classes.length > 0 && (
           <div className="col" style={{ gap: 10 }}>
             <span className="eyebrow">First classes</span>

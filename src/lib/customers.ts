@@ -13,6 +13,7 @@ export const CUSTOMER_MIN_AGE = 18;
 
 /** Only same-site partner booking paths may be returned to after sign-up / sign-in. */
 export function safePartnerNext(raw: string | null | undefined) {
+  if (raw && /^\/book\/class\/[0-9a-f-]{36}$/.test(raw)) return raw; // Model Call Class share link (/mc/<id>, 2026-11-28)
   return raw && /^\/link\/[a-z0-9-]{2,40}(\/[A-Za-z0-9/?&=%,._-]*)?$/.test(raw) ? raw : null;
 }
 

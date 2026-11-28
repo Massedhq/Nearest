@@ -52,7 +52,7 @@ export default async function PartnerModelCallConfirm({ params, searchParams }: 
           {x.pro.addressLine && <div className="row small top-a"><Icon name="pin" size="s" /><span>At {x.name}&apos;s place{city ? ` in ${city.name}` : ""}. Address shared at 12:00 AM on your appointment day.</span></div>}
         </div>
         {pay.onlineCents > 0 && <PriceBox price={pay.onlineCents} fee={c.serviceFeeCents} deposit={deposit} pro={use.pro} general={use.general} charge={use.charge} balance={pay.balanceDueCents} balanceTo={x.name} />}
-        <Terms deposit={deposit} cutoffHours={Number(s["cancel.cutoff_hours"])} graceMin={Number(s["appt.grace_minutes"])} />
+        <Terms deposit={deposit} cutoffHours={Number(s["cancel.cutoff_hours"])} graceMin={Number(s["appt.grace_minutes"])} final />
         <ActionForm action={bookPartnerModelCall} submitLabel={instantBooking() ? "Pay and claim this spot" : "Send request for this spot"}>
           <input type="hidden" name="slug" value={x.r.p.slug!} />
           <input type="hidden" name="modelCallId" value={c.id} />

@@ -45,8 +45,9 @@ async function tellOwner(a: FieldActor, ownerId: string, title: string, body: st
 
 async function findCity(name: string, state: string) {
   const n = name.replace(/,\s*[A-Za-z]{2}$/, "").trim();
-  const m = await db.select({ id: cities.id, name: cities.name }).from(cities).where(and(eq(cities.active, true), eq(cities.state, state), sql`lower(${cities.name}) = lower(${n})`)).limit(2);
-  return m.length === 1 ? m[0] : null;
+  // Some cities exist more than once (older records, e.g. Dallas) — they share one area, so the first one is fine.
+  const m = await db.select({ id: cities.id, name: cities.name }).from(cities).where(and(eq(cities.active, true), eq(cities.state, state), sql`lower(${cities.name}) = lower(${n})`)).orderBy(cities.id).limit(1);
+  return m[0] ?? null;
 }
 const when = (date: string, time: string) => (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) ? chicagoToUtc(date, time) : null);
 

@@ -134,6 +134,7 @@ async function freeSpot(b: typeof bookings.$inferSelect) {
 export async function cancelByStudent(bookingId: string, studentId: string) {
   const b = await db.query.bookings.findFirst({ where: and(eq(bookings.id, bookingId), eq(bookings.studentId, studentId)) });
   if (!b || b.status !== "confirmed" || b.startsAt.getTime() <= Date.now()) return { error: "This appointment can't be cancelled." };
+  if (b.modelCallId) return { error: "Model call bookings are final — they can't be cancelled or refunded." }; // owner rule 2026-11-28
   const s = await getSettings();
   const early = b.startsAt.getTime() - Date.now() >= Number(s["cancel.cutoff_hours"]) * 3600000;
   const forfeit = early ? 0 : Math.min(b.depositCents, b.chargedCents + b.creditProCents);

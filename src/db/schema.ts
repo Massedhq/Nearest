@@ -2198,3 +2198,75 @@ export const educatorContracts = pgTable("educator_contracts", {
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("educator_contracts_token").on(t.tokenHash), index("educator_contracts_educator_idx").on(t.educatorId)]);
+
+/**
+ * Model Call Classes (2026-11-28, owner): a hands-on class Nearest runs. Hairdressers (pros in the chosen categories)
+ * buy a seat in Learn at Nearest; once min_seats are paid the class opens to models as a normal-looking Model Call
+ * (two Nearest-set prices: bring your own hair / hair included), one model per paid seat. All money goes to Nearest.
+ * Model spots are final; when Nearest cancels, every seat and model gets the full amount back as Nearest credit.
+ */
+export const liveClasses = pgTable("live_classes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(), // what pros see, e.g. "Sleek Ponytail Masterclass"
+  modelTitle: text("model_title").notNull(), // what models see, e.g. "Sleek Ponytail" (no class wording)
+  educatorName: text("educator_name").notNull(),
+  educatorTitle: text("educator_title"),
+  description: text("description"), // for hairdressers
+  modelAbout: text("model_about"), // for models
+  prepNote: text("prep_note"), // "Before you come" for models
+  ownHairNote: text("own_hair_note"), // what to bring when they bring their own hair
+  bringNote: text("bring_note"), // anything else models should bring
+  categoryIds: jsonb("category_ids").$type<number[]>().notNull().default([]), // who sees it
+  cityIds: jsonb("city_ids").$type<number[]>(), // null = every city
+  cityId: integer("city_id").references(() => cities.id), // where it happens (shown as the city)
+  place: text("place"), // street address — shown only to people with a paid spot
+  photos: jsonb("photos").$type<string[]>().notNull().default([]),
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),
+  serviceMinutes: integer("service_minutes").notNull().default(120),
+  seats: integer("seats").notNull(),
+  minSeats: integer("min_seats").notNull(),
+  seatPriceCents: integer("seat_price_cents").notNull(),
+  signupClosesAt: ts("signup_closes_at").notNull(),
+  priceOwnCents: integer("price_own_cents").notNull(),
+  priceHairCents: integer("price_hair_cents").notNull(),
+  notify: boolean("notify").notNull().default(true),
+  status: text("status").notNull().default("draft"), // draft | published | cancelled | done
+  publishedAt: ts("published_at"),
+  cancelledAt: ts("cancelled_at"),
+  cancelReason: text("cancel_reason"),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const classSeats = pgTable("class_seats", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  classId: uuid("class_id").notNull().references(() => liveClasses.id, { onDelete: "cascade" }),
+  proId: uuid("pro_id").notNull().references(() => users.id),
+  status: text("status").notNull().default("pending"), // pending | paid | credited
+  amountCents: integer("amount_cents").notNull(), // full seat price
+  creditCents: integer("credit_cents").notNull().default(0), // Nearest credit used
+  stripeSessionId: text("stripe_session_id"),
+  seatNo: integer("seat_no"),
+  consentAt: ts("consent_at"),
+  paidAt: ts("paid_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("class_seats_class_pro_idx").on(t.classId, t.proId)]);
+
+export const classModels = pgTable("class_models", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  classId: uuid("class_id").notNull().references(() => liveClasses.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  option: text("option").notNull(), // own | hair
+  arriveAt: ts("arrive_at").notNull(),
+  status: text("status").notNull().default("pending"), // pending | paid | credited
+  amountCents: integer("amount_cents").notNull(), // full price (booking fee included)
+  feeCents: integer("fee_cents").notNull().default(0), // the Deposit/Booking Fee part
+  creditCents: integer("credit_cents").notNull().default(0),
+  stripeSessionId: text("stripe_session_id"),
+  seatId: uuid("seat_id").references(() => classSeats.id), // the hairdresser paired with this model
+  consentAt: ts("consent_at"),
+  paidAt: ts("paid_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("class_models_class_user_idx").on(t.classId, t.userId)]);
