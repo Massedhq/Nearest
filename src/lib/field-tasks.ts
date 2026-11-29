@@ -110,7 +110,7 @@ export async function planSettings(ownerId: string) {
   const s = await db.query.fieldPlanSettings.findFirst({ where: eq(fieldPlanSettings.ownerId, ownerId) });
   const { getSettings } = await import("./settings");
   const min = Math.max(1, Number((await getSettings())["field.min_hours"] ?? 4)); // never plan less than the daily minimum
-  return { on: s?.on ?? true, hour: s?.hour ?? 7, hours: Math.max(s?.hours ?? 4, min), lastPlanDate: s?.lastPlanDate ?? null };
+  return { on: s?.on ?? true, hour: s?.hour ?? 0, hours: Math.max(s?.hours ?? 4, min), lastPlanDate: s?.lastPlanDate ?? null };
 }
 
-export const hourLabel = (h: number) => `${h % 12 || 12}:00 ${h < 12 ? "AM" : "PM"}`;
+export const hourLabel = (h: number) => (h === 0 ? "12:00 AM (midnight)" : `${h % 12 || 12}:00 ${h < 12 ? "AM" : "PM"}`);

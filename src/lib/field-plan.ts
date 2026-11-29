@@ -1,4 +1,5 @@
 import "server-only";
+import { logActivity } from "@/lib/log";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db, fieldTasks, fieldPlanSettings, teamAssistants, adminMembers, fieldTraining, educators } from "@/db";
 import { recruitNext, upcoming, cardSupply, PLACE_OWNER } from "./field";
@@ -232,7 +233,27 @@ export async function makePlan(ownerId: string, day = centralToday(), opts: { fo
 }
 
 /** Cron (every 15 min): each owner with an active assistant gets one plan per weekday at their send hour or later. */
+/**
+ * One-time reset (2026-11-29, owner: "remove all the tasks you sent out — they don't need to start going out until
+ * midnight"): deletes every AI plan task an assistant hasn't finished, clears the "Your plan … is ready" notices,
+ * and moves every team's send time to 12:00 AM. Runs once (platform_settings marker), from the cron and the task screens.
+ */
+const RESET_KEY = "field.plan_reset_2026_11_29";
+export async function resetFieldPlansOnce() {
+  const done = await db.execute(sql`select 1 from platform_settings where key = ${RESET_KEY} limit 1`);
+  if (done.rows.length) return { reset: false };
+  const claim = await db.execute(sql`insert into platform_settings (key, value) values (${RESET_KEY}, ${JSON.stringify({ at: new Date().toISOString() })}::jsonb) on conflict do nothing returning key`);
+  if (!claim.rows.length) return { reset: false };
+  await db.execute(sql`delete from field_task_calls where task_id in (select id from field_tasks where source = 'ai' and status in ('todo', 'work', 'needs', 'back'))`);
+  const del = await db.execute(sql`delete from field_tasks where source = 'ai' and status in ('todo', 'work', 'needs', 'back') returning id`);
+  await db.execute(sql`delete from notifications where kind = 'field' and (title like 'Your plan for % is ready' or title like 'Today''s field plans were sent%')`);
+  await db.execute(sql`update field_plan_settings set hour = 0, last_plan_date = null, updated_at = now()`);
+  await logActivity({ actorUserId: null, action: "field.plans_reset", targetType: "field_plan", after: { deletedTasks: del.rows.length, hour: 0 } });
+  return { reset: true, deleted: del.rows.length };
+}
+
 export async function runFieldPlans() {
+  await resetFieldPlansOnce();
   const day = centralToday();
   if (["Sat", "Sun"].includes(centralWeekday())) return { plans: 0 };
   const hour = centralHour();

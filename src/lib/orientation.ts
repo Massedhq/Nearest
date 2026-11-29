@@ -69,7 +69,7 @@ export const SECTIONS: Section[] = [
   {
     id: "day", title: "How your day works",
     paras: [
-      "Every weekday morning you get your own plan on Today: about 45 minutes a task, mostly calls, spots, drop-offs and professionals, plus up to two side jobs that take turns day to day.",
+      "Every weekday your own plan is waiting on Today (it goes out at midnight): about 45 minutes a task, mostly calls, spots, drop-offs and professionals, plus up to two side jobs that take turns day to day.",
       "Tap Start working on it, do the task, then mark it complete with a short report of every call, email, text or visit. {boss} approves it or sends it back with a note. If you need {boss} for something, use Send to {boss}.",
       "Call-back days and restock days turn into tasks on that day by themselves. Your time only counts while you're saving real work: calls, organizations, spots, drop-offs, reports and training.",
     ],

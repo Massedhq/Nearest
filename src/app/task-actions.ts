@@ -200,7 +200,7 @@ export async function savePlanSettings(_: FormState, form: FormData): Promise<Fo
   const a = await actor();
   if (a.assistant) return { error: `Only ${await ownerFirstName(a.ownerId)} can change this.` };
   const on = form.get("on") === "on";
-  const hour = Math.min(10, Math.max(6, Number(s(form, "hour", 2)) || 7));
+  const hourIn = Number(s(form, "hour", 2)); const hour = hourIn === 0 ? 0 : Math.min(10, Math.max(6, hourIn || 0)); // 12 AM (default) or 6–10 AM
   const hours = Math.min(8, Math.max(2, Number(s(form, "hours", 2)) || 4));
   await db.insert(fieldPlanSettings).values({ ownerId: a.user.id, on, hour, hours, updatedAt: new Date() }).onConflictDoUpdate({ target: fieldPlanSettings.ownerId, set: { on, hour, hours, updatedAt: new Date() } });
   await logActivity({ actorUserId: a.user.id, action: "field.plan_settings", targetType: "field_plan", targetId: a.user.id, after: { on, hour, hours } });

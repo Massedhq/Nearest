@@ -84,6 +84,7 @@ function TaskTable({ rows, base, owner, boss }: { rows: TaskRow[]; base: string;
 
 /** The assistant's Today: time toward the goal + today's tasks in order. */
 export async function TodayTasks({ actor, base, userId }: { actor: FieldActor; base: string; userId: string | null }) {
+  await (await import("@/lib/field-plan")).resetFieldPlansOnce();
   const day = centralToday();
   const [rows, s, mins] = await Promise.all([tasksFor(actor.scope, { from: day, to: day, assistantId: actor.assistant?.id }), planSettings(actor.ownerId), minutesToday(userId ? [userId] : [])]);
   const late = await tasksFor(actor.scope, { to: addDays(day, -1), status: ["todo", "work", "back"], assistantId: actor.assistant?.id });
@@ -129,6 +130,7 @@ function AddTaskForm({ actor, owners }: { actor: FieldActor; owners: { id: strin
 }
 
 export async function TasksPage({ actor, base, day: dayIn }: { actor: FieldActor; base: string; day?: string }) {
+  await (await import("@/lib/field-plan")).resetFieldPlansOnce();
   const owner = !actor.assistant;
   const day = dayIn && /^\d{4}-\d{2}-\d{2}$/.test(dayIn) ? dayIn : centralToday();
   const [rows, upcomingRows, templates] = await Promise.all([
@@ -180,7 +182,7 @@ async function PlanCard({ actor }: { actor: FieldActor }) {
       <ActionForm action={savePlanSettings} submitLabel="Save plan settings">
         <div className="grid3">
           <label className="row small" style={{ gap: 8 }}><input type="checkbox" name="on" defaultChecked={s.on} /> Send a plan every weekday</label>
-          <F label="Send at (Central)"><select name="hour" defaultValue={s.hour}>{[6, 7, 8, 9, 10].map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></F>
+          <F label="Send at (Central)"><select name="hour" defaultValue={s.hour}>{[0, 6, 7, 8, 9, 10].map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></F>
           <F label="Hours of work"><select name="hours" defaultValue={s.hours}>{[2, 3, 4, 5, 6, 7, 8].map((h) => <option key={h} value={h}>{h} hours</option>)}</select></F>
         </div>
       </ActionForm>
