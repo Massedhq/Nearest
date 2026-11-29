@@ -23,7 +23,7 @@ import { saveEducator, decideEducator, sendAgreement } from "@/app/educator-acti
  */
 const F = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="field"><label>{label}</label>{children}</div>;
 const at = (d: string | Date) => new Date(d).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const KIND: Record<string, string> = { calls: "Calls", pros: "Professionals", popups: "Pop-ups", edu: "Video educators", ads: "Ads", training: "Training", general: "General" };
+const KIND: Record<string, string> = { calls: "Organizations & calls", cards: "Cards & drop-offs", schools: "Schools & counselors", pros: "Professionals", popups: "Pop-ups", edu: "Video educators", ads: "Ads", research: "Research", training: "Training", general: "General" };
 const SOURCE: Record<string, string> = { owner: "From your owner", assistant: "Added by assistant", ai: "AI plan" };
 const statusTag = (s: string, boss?: string) => { const [k, l0] = TASK_STATUS[s] ?? ["", s]; const l = boss ? l0.replace("owner", boss) : l0; return <span className={`tag ${k === "ok" ? "ok" : k === "no" ? "bad" : k === "needs" || k === "done" ? "warn" : ""}`}>{l}</span>; };
 
@@ -85,8 +85,8 @@ function TaskTable({ rows, base, owner, boss }: { rows: TaskRow[]; base: string;
 /** The assistant's Today: time toward the goal + today's tasks in order. */
 export async function TodayTasks({ actor, base, userId }: { actor: FieldActor; base: string; userId: string | null }) {
   const day = centralToday();
-  const [rows, s, mins] = await Promise.all([tasksFor(actor.scope, { from: day, to: day }), planSettings(actor.ownerId), minutesToday(userId ? [userId] : [])]);
-  const late = await tasksFor(actor.scope, { to: addDays(day, -1), status: ["todo", "work", "back"] });
+  const [rows, s, mins] = await Promise.all([tasksFor(actor.scope, { from: day, to: day, assistantId: actor.assistant?.id }), planSettings(actor.ownerId), minutesToday(userId ? [userId] : [])]);
+  const late = await tasksFor(actor.scope, { to: addDays(day, -1), status: ["todo", "work", "back"], assistantId: actor.assistant?.id });
   const boss = await ownerFirstName(actor.ownerId);
   const left = rows.filter((t) => !["done", "approved"].includes(t.status)).length;
   return (
@@ -132,7 +132,7 @@ export async function TasksPage({ actor, base, day: dayIn }: { actor: FieldActor
   const owner = !actor.assistant;
   const day = dayIn && /^\d{4}-\d{2}-\d{2}$/.test(dayIn) ? dayIn : centralToday();
   const [rows, upcomingRows, templates] = await Promise.all([
-    tasksFor(actor.scope, { from: day, to: day }), tasksFor(actor.scope, { from: addDays(day, 1), to: addDays(day, 14) }), owner ? tasksFor(actor.scope, { templates: true }) : Promise.resolve([] as TaskRow[]),
+    tasksFor(actor.scope, { from: day, to: day, assistantId: actor.assistant?.id }), tasksFor(actor.scope, { from: addDays(day, 1), to: addDays(day, 14), assistantId: actor.assistant?.id }), owner ? tasksFor(actor.scope, { templates: true }) : Promise.resolve([] as TaskRow[]),
   ]);
   const waiting = owner ? await tasksFor(actor.scope, { status: ["needs", "done"] }) : [];
   const owners = owner && actor.main ? (await db.execute(sql`select u.id, u.first_name as name from admin_members m join users u on u.id = m.user_id where m.role = 'OWNER' and m.active order by u.first_name`)).rows as { id: string; name: string | null }[] : [];
@@ -176,7 +176,7 @@ async function PlanCard({ actor }: { actor: FieldActor }) {
   return (
     <section className="card" style={{ gap: 12 }}>
       <span className="eyebrow">Daily AI plan</span>
-      <span className="xs muted">Every weekday at your send time, Nearest AI writes your assistant&apos;s plan from what&apos;s going on: where students are voting with no live professional, call-backs from her reports, meetings and drop-offs coming up, card supply, video educators and her next training lesson. Your every-weekday tasks come first. She gets it in the app and by email; you get a copy.{s.lastPlanDate ? ` Last plan: ${dayLabel(s.lastPlanDate)}.` : ""}</span>
+      <span className="xs muted">Every weekday at your send time, Nearest AI writes each assistant her own plan covering all the work: call-backs, drop-offs and card deliveries, professionals she invited who haven&apos;t signed up, ads sent back, new youth programs and organizations, check-ins with quiet organizations, school counselors, professionals where students voted — plus at most two side jobs a day that take turns (pop-ups, video educators, a new ad, Google Trends, training). Pop-ups and educators are never more than one task a day, and stop once the month&apos;s goals are met. Your every-weekday tasks come first. She gets it in the app and by email; you get a copy.{s.lastPlanDate ? ` Last plan: ${dayLabel(s.lastPlanDate)}.` : ""}</span>
       <ActionForm action={savePlanSettings} submitLabel="Save plan settings">
         <div className="grid3">
           <label className="row small" style={{ gap: 8 }}><input type="checkbox" name="on" defaultChecked={s.on} /> Send a plan every weekday</label>

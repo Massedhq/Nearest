@@ -20,8 +20,10 @@ export const dayLabel = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDa
 
 export type TaskRow = typeof fieldTasks.$inferSelect & { calls: (typeof fieldTaskCalls.$inferSelect)[]; ownerName: string | null };
 
-export async function tasksFor(scope: string | null, opts: { from?: string; to?: string; status?: string[]; templates?: boolean } = {}): Promise<TaskRow[]> {
+export async function tasksFor(scope: string | null, opts: { from?: string; to?: string; status?: string[]; templates?: boolean; assistantId?: string | null } = {}): Promise<TaskRow[]> {
   const w = [scope ? eq(fieldTasks.ownerId, scope) : sql`true`];
+  // An assistant sees her own tasks plus the team's shared ones (no assistant set) — not the other assistant's plan.
+  if (opts.assistantId) w.push(sql`(${fieldTasks.assistantId} is null or ${fieldTasks.assistantId} = ${opts.assistantId})`);
   if (opts.from) w.push(sql`${fieldTasks.dueDate} >= ${opts.from}`);
   if (opts.to) w.push(sql`${fieldTasks.dueDate} <= ${opts.to}`);
   if (opts.status?.length) w.push(inArray(fieldTasks.status, opts.status));
@@ -65,6 +67,14 @@ export async function tellOwnerTask(ownerId: string, title: string, body: string
   const o = await db.query.users.findFirst({ where: eq(users.id, ownerId), columns: { email: true } });
   const { sendEmail } = await import("@/lib/email");
   await sendEmail({ to: o?.email, subject: title, eyebrow: "Field team", heading: title, lines: [body], button: { label: "Open it", url: `${APP()}${href}` } }).catch(() => undefined);
+}
+
+/** Tell one assistant (in-app notice + email) — each gets her own daily plan (2026-11-28). */
+export async function tellAssistant(a: { userId: string | null; email: string | null }, title: string, body: string, href = "/outreach") {
+  const { inbox } = await import("@/lib/inbox");
+  const { sendEmail } = await import("@/lib/email");
+  await inbox(a.userId, { kind: "field", title, body, href });
+  await sendEmail({ to: a.email, subject: title, eyebrow: "Field team", heading: title, lines: [body], button: { label: "Open Field team", url: `${APP()}${href}` } }).catch(() => undefined);
 }
 
 /** Tell the owner's assistants (in-app notice + email). */

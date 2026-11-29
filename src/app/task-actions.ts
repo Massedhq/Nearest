@@ -40,7 +40,7 @@ export async function addTask(_: FormState, form: FormData): Promise<FormState> 
   const steps = s(form, "steps", 3000).split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12);
   const repeat = !a.assistant && s(form, "repeat", 10) === "weekdays" ? "weekdays" : "once";
   const ownerId = a.assistant ? a.ownerId : (ID.test(s(form, "ownerId", 40)) && a.main ? s(form, "ownerId", 40) : a.user.id);
-  const kinds = ["calls", "pros", "popups", "edu", "ads", "training", "general"];
+  const kinds = ["calls", "cards", "schools", "pros", "popups", "edu", "ads", "research", "training", "general"];
   const [t] = await db.insert(fieldTasks).values({
     ownerId, title, steps, why: s(form, "why", 300) || null, dueDate: due, dueTime: timeLabel(s(form, "time", 5)), priority: s(form, "priority", 10) === "high" ? "high" : "normal",
     repeat, kind: kinds.includes(s(form, "kind", 10)) ? s(form, "kind", 10) : "general", source: a.assistant ? "assistant" : "owner", createdBy: a.user.id,
@@ -139,7 +139,7 @@ export async function completeTask(_: FormState, form: FormData): Promise<FormSt
     calls.push({ taskId: t.id, at: chicagoToUtc(date, time), how: HOW[g("how", 10)] ? g("how", 10) : "call", orgName: g("org", 160), address: g("address", 200), person: g("person", 120),
       personTitle: g("title", 120) || null, contact: g("contact", 200) || null, outcome: g("outcome", 60), notes: g("notes", 1000) || null, nextStep: g("next", 300) || null, createdBy: a.user.id });
   }
-  if (t.kind === "calls" && !calls.length) return { error: "Add at least one call or visit to the report." };
+  if ((t.kind === "calls" || t.kind === "schools") && !calls.length) return { error: "Add at least one call or visit to the report." };
   // File each place under Organizations (match by name + street, else create when the city is known and in the area).
   for (const c of calls) {
     const parts = splitAddress(c.address);
