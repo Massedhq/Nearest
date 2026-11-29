@@ -13,13 +13,15 @@ import {
 } from "@/lib/field";
 import { mayWork, ownerFirstName, type FieldActor } from "@/lib/team";
 import { OrgAssignment } from "./TeamRoomViews";
+import { CALL_OUTCOMES } from "@/lib/field-calls";
+import { dayLabel } from "@/lib/field-tasks";
 import { FieldMenu } from "./FieldMenu";
 import { TRACKING_FIELDS, trackingSaved } from "@/lib/tracking";
 import { liveReports } from "@/lib/live/reports";
 import { SITE_URL } from "@/lib/public/site";
 import { money } from "@/lib/time";
 import {
-  fieldAddOrg, fieldSaveOrgInfo, fieldAddContact, fieldLogTouch, fieldAddStep, fieldStepStatus, fieldRequestCards, decideCardRequest, savePopup, popupStatus,
+  fieldAddOrg, fieldSaveOrgInfo, fieldLogCall, fieldQuickCall, fieldAddContact, fieldLogTouch, fieldAddStep, fieldStepStatus, fieldRequestCards, decideCardRequest, savePopup, popupStatus,
   teamAddProspect, teamSendLink, teamProspectNote, saveAdDraft, reviewAdDraft, fieldAddSpend, saveTrackingIds,
 } from "@/app/field-actions";
 
@@ -105,6 +107,32 @@ function RecruitNext({ rows, more }: { rows: Awaited<ReturnType<typeof recruitNe
 
 /* ───────────── Organizations ───────────── */
 
+/** Log a call (2026-11-28, owner): how it went, who, a note, and a call-back day that becomes a task. */
+function CallLogForm({ placeId, contactOpts, compact }: { placeId: string; contactOpts?: React.ReactNode; compact?: boolean }) {
+  return (
+    <ActionForm action={fieldLogCall} submitLabel="Save call" buttonClass={compact ? "btn sm" : undefined}>
+      <input type="hidden" name="placeId" value={placeId} />
+      <div className="grid2">
+        <F label="How did it go?"><select name="outcome" required defaultValue="">
+          <option value="" disabled>Choose one</option>{Object.entries(CALL_OUTCOMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></F>
+        <F label="How"><select name="how" defaultValue="call"><option value="call">Call</option><option value="email">Email</option><option value="text">Text</option><option value="visit">Visit</option></select></F>
+        {contactOpts ? <F label="With"><select name="contactId" defaultValue=""><option value="">—</option>{contactOpts}</select></F> : null}
+        <F label="Who you talked to (if anyone)"><input name="person" maxLength={100} placeholder="Ms. Smith, front desk" /></F>
+        <F label="Call back on (makes a task)"><input name="callBack" type="date" /></F>
+        {!compact && <F label="When (leave blank for now)"><input name="date" type="date" /></F>}
+        {!compact && <F label="Time"><input name="time" type="time" /></F>}
+      </div>
+      <F label="Note"><textarea name="note" maxLength={1000} placeholder="Left a voicemail for the teen director. Best time is after 3." /></F>
+    </ActionForm>
+  );
+}
+
+const lastResult = (r: { lastOutcome: string | null; tries: number; callBack: string | null }) => [
+  r.lastOutcome ? CALL_OUTCOMES[r.lastOutcome] ?? r.lastOutcome : null,
+  r.tries > 1 ? `${r.tries} tries` : null,
+  r.callBack ? `Call back ${dayLabel(r.callBack)}` : null,
+].filter(Boolean).join(" · ");
+
 export async function OrgsView({ actor, base, q }: { actor: FieldActor; base: string; q: string }) {
   const [rows, supply] = await Promise.all([fieldPlaces(actor.scope, q, actor.assistant?.userId ?? null), cardSupply(actor.ownerId)]);
   const me = actor.assistant?.userId ?? actor.user.id;
@@ -117,6 +145,28 @@ export async function OrgsView({ actor, base, q }: { actor: FieldActor; base: st
           <div className="kpis">{supply.map((x) => <div key={x.id} className="kpi"><span className="stat">{x.left.toLocaleString()}</span><span className="xs muted">{x.label} left to give out (of {x.count.toLocaleString()})</span></div>)}</div>
         )}
         {!actor.assistant && <span className="xs muted">Numbers, students who activated, and delivery history: <Link className="link" href="/admin/my-vouchers">My card report</Link>.</span>}
+      </section>
+
+      <section className="card" style={{ gap: 12 }}>
+        <span className="eyebrow">Calling a new organization?</span>
+        <span className="xs muted">Add it and log the call in one step — even if no one answered. Pick a call-back day and it shows up as a task on that day. Already listed? Tap Log a call on it in the list below.</span>
+        <details><summary className="link small">+ Add and log a call</summary>
+          <ActionForm action={fieldQuickCall} submitLabel="Add and save call">
+            <div className="grid2">
+              <F label="Organization name"><input name="name" required maxLength={120} placeholder="Frisco Rec Center" /></F>
+              <F label="Type"><select name="kind" defaultValue="youth_program">{Object.entries(ORG_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></F>
+              <F label="Street address"><input name="street" required maxLength={160} placeholder="6000 Frisco Square Blvd" /></F>
+              <F label="City"><input name="city" required maxLength={80} placeholder="Frisco" /></F>
+              <F label="State"><input name="state" defaultValue="TX" maxLength={2} /></F>
+              <F label="ZIP"><input name="zip" required inputMode="numeric" maxLength={10} /></F>
+              <F label="Their phone number"><input name="phone" maxLength={40} inputMode="tel" /></F>
+              <F label="How did it go?"><select name="outcome" required defaultValue=""><option value="" disabled>Choose one</option>{Object.entries(CALL_OUTCOMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></F>
+              <F label="Who you talked to (if anyone)"><input name="person" maxLength={100} /></F>
+              <F label="Call back on (makes a task)"><input name="callBack" type="date" /></F>
+            </div>
+            <F label="Note"><textarea name="note" maxLength={1000} placeholder="No answer — the voicemail says they're open 9–5." /></F>
+          </ActionForm>
+        </details>
       </section>
 
       <section className="card" style={{ gap: 12 }}>
@@ -169,11 +219,12 @@ export async function OrgsView({ actor, base, q }: { actor: FieldActor; base: st
 
       <section className="card" style={{ gap: 10 }}>
         <form className="row" style={{ gap: 8 }}><input name="q" defaultValue={q} placeholder="Search name, street, city or ZIP" className="fin" style={{ flex: 1, height: 40 }} /><button className="btn ghost sm" style={{ width: "auto" }}>Search</button></form>
-        <table className="tbl"><thead><tr><th>Organization</th><th>Address</th><th className="num">Touches</th><th>Last</th><th>Next</th><th className="num">Cards</th><th>Working it</th>{actor.scope === null && <th>Area</th>}</tr></thead>
-          <tbody>{rows.length === 0 ? <tr><td className="empty" colSpan={8}>No organizations yet.</td></tr> : rows.map((r) => (
-            <tr key={r.id}><td><Link className="link b" href={`${base}/org/${r.id}`}>{r.name}</Link><div className="xs muted">{ORG_KINDS[r.kind] ?? r.kind}</div></td>
+        <table className="tbl"><thead><tr><th>Organization</th><th>Address</th><th className="num">Touches</th><th>Last</th><th>Last result</th><th>Next</th><th className="num">Cards</th><th>Working it</th>{actor.scope === null && <th>Area</th>}</tr></thead>
+          <tbody>{rows.length === 0 ? <tr><td className="empty" colSpan={9}>No organizations yet.</td></tr> : rows.map((r) => (
+            <tr key={r.id}><td><Link className="link b" href={`${base}/org/${r.id}`}>{r.name}</Link><div className="xs muted">{ORG_KINDS[r.kind] ?? r.kind}</div>
+              {r.workerId === me && <details><summary className="link xs">Log a call</summary><CallLogForm placeId={r.id} compact /></details>}</td>
               <td className="small">{[r.street, r.city].filter(Boolean).join(", ")} {r.zip}</td><td className="num">{r.touches}</td>
-              <td className="small">{r.lastTouch ? day(r.lastTouch) : "—"}</td><td className="small">{r.nextStep ? at(r.nextStep) : "—"}</td>
+              <td className="small">{r.lastTouch ? day(r.lastTouch) : "—"}</td><td className="small">{lastResult(r) ? <span className={r.lastOutcome === "talked" ? "tag ok" : r.lastOutcome === "not_interested" ? "tag bad" : r.lastOutcome ? "tag warn" : "tag"}>{lastResult(r)}</span> : "—"}</td><td className="small">{r.nextStep ? at(r.nextStep) : "—"}</td>
               <td className="num">{r.cardsAssigned}{r.cardsAsked ? <div className="xs muted">+{r.cardsAsked} asked</div> : null}</td>
               <td className="small">{r.open ? <span className="tag warn">Open to claim</span> : r.workerId === me ? <span className="tag ok">You</span> : (r.worker ?? "—")}{!r.shared && <div className="xs muted">Not shared yet</div>}</td>
               {actor.scope === null && <td className="small">{r.owner ?? "—"}</td>}</tr>
@@ -254,16 +305,8 @@ export async function OrgDetail({ actor, base, placeId, saved }: { actor: FieldA
 
         <section className="card" style={{ gap: 10 }}>
           <span className="eyebrow">Log a call, email, text or visit</span>
-          <ActionForm action={fieldLogTouch} submitLabel="Save to timeline">
-            <input type="hidden" name="placeId" value={place.id} />
-            <div className="grid2">
-              <F label="What"><select name="kind" defaultValue="call">{Object.entries(TOUCH_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></F>
-              <F label="With"><select name="contactId" defaultValue=""><option value="">—</option>{contactOpts}</select></F>
-              <F label="Date"><input name="date" type="date" defaultValue={today()} /></F>
-              <F label="Time"><input name="time" type="time" /></F>
-            </div>
-            <F label="What happened"><textarea name="summary" required maxLength={2000} placeholder="Talked to Ms. Smith — they'll take 10 cards. Wants a call back Monday." /></F>
-          </ActionForm>
+          <span className="xs muted">Every try counts — no answer and voicemails too. A call-back day becomes a task on that day; logging the next call finishes it.</span>
+          <CallLogForm placeId={place.id} contactOpts={contactOpts.length ? contactOpts : undefined} />
         </section>
       </div>
 
@@ -331,7 +374,7 @@ export async function OrgDetail({ actor, base, placeId, saved }: { actor: FieldA
         <span className="eyebrow">Timeline</span>
         {t.touches.length === 0 ? <span className="small muted">Nothing logged yet.</span> : t.touches.map((x) => (
           <div key={x.id} className="col fsep" style={{ gap: 2, paddingBottom: 8 }}>
-            <span className="xs muted">{at(x.at)} · {TOUCH_KINDS[x.kind] ?? x.kind}{x.contact ? ` with ${x.contact}` : ""} · {x.by}</span>
+            <span className="xs muted">{at(x.at)} · {TOUCH_KINDS[x.kind] ?? x.kind}{x.contact ? ` with ${x.contact}` : ""} · {x.by}{x.outcome ? <> · <span className={x.outcome === "talked" ? "tag ok" : x.outcome === "not_interested" ? "tag bad" : "tag warn"}>{CALL_OUTCOMES[x.outcome] ?? x.outcome}</span></> : null}</span>
             <span className="small" style={{ whiteSpace: "pre-wrap" }}>{x.summary}</span>
           </div>
         ))}

@@ -184,6 +184,83 @@ export async function fieldAddOrg(_: FormState, form: FormData): Promise<FormSta
   redirect(`${base}/org/${p.id}?saved=${encodeURIComponent(done.join(" · ") + ".")}`);
 }
 
+/* ── Call log (2026-11-28, owner): every try on an organization, how it went, and a call-back task ── */
+
+/** Reads the call part of a form (shared by Log a call and Add and log a call). */
+async function readCall(form: FormData) {
+  const { CALL_OUTCOMES } = await import("@/lib/field-calls");
+  const outcome = s(form, "outcome", 20);
+  if (!CALL_OUTCOMES[outcome]) return { error: "Choose how it went." } as const;
+  const howIn = s(form, "how", 10);
+  const how = ["call", "email", "text", "visit"].includes(howIn) ? howIn : outcome === "emailed" ? "email" : "call";
+  const date = s(form, "date", 10), time = s(form, "time", 5);
+  const at = (date && time ? when(date, time) : null) ?? new Date();
+  const cb = s(form, "callBack", 10);
+  if (cb && !/^\d{4}-\d{2}-\d{2}$/.test(cb)) return { error: "Check the call-back date." } as const;
+  const { centralToday, addDays } = await import("@/lib/field-tasks");
+  if (cb && cb < centralToday()) return { error: "The call-back date has passed." } as const;
+  if (cb && cb > addDays(centralToday(), 90)) return { error: "Pick a call-back date within 90 days." } as const;
+  if (cb && outcome === "not_interested") return { error: "They're not interested — no call-back needed." } as const;
+  return { ok: { outcome, how, at, callBackOn: cb || null, person: s(form, "person", 100) || null, note: s(form, "note", 1000) || null } } as const;
+}
+
+async function saveCall(a: FieldActor, place: typeof cardPlaces.$inferSelect, ownerId: string, c: NonNullable<Awaited<ReturnType<typeof readCall>>["ok"]>, contactId: string | null) {
+  const { logCall } = await import("@/lib/field-calls");
+  const r = await logCall({ place, ownerId, by: { id: a.user.id, assistantId: a.assistant?.id ?? null, ownerView: !a.assistant }, ...c, contactId });
+  await logActivity({ actorUserId: a.user.id, action: "field.call_logged", targetType: "card_place", targetId: place.id, after: { outcome: c.outcome, how: c.how, callBackOn: c.callBackOn, taskId: r.taskId, finishedTasks: r.finished } });
+  const { dayLabel } = await import("@/lib/field-tasks");
+  const parts = [`${r.label} saved for ${place.name}`];
+  if (r.taskId) parts.push(`call-back task set for ${dayLabel(c.callBackOn!)}`);
+  if (r.finished) parts.push(`${r.finished === 1 ? "the call-back task is" : `${r.finished} call-back tasks are`} done`);
+  if (r.tries >= 3) parts.push(`${r.tries} tries with no answer — try a visit or an email next`);
+  return parts.join(" · ") + ".";
+}
+
+/** Log a call (or email, text, visit) on an organization: how it went, who, a note, and an optional call-back day. */
+export async function fieldLogCall(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  const f = await placeFor(a, s(form, "placeId", 40));
+  if (!f) return { error: "That organization isn't in your area." };
+  const busy = await workProblem(a, f.place); if (busy) return { error: busy };
+  const c = await readCall(form);
+  if (c.error) return { error: c.error };
+  const contactId = ID.test(s(form, "contactId", 40)) ? s(form, "contactId", 40) : null;
+  const msg = await saveCall(a, f.place, f.ownerId, c.ok!, contactId);
+  refresh();
+  return { ok: msg };
+}
+
+/** Calling an organization that isn't listed yet: add just the place + phone and log the call in one step. */
+export async function fieldQuickCall(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  const name = s(form, "name", 120);
+  const kind = ORG_KINDS[s(form, "kind", 30)] ? s(form, "kind", 30) : "other";
+  const street = s(form, "street", 160), state = (s(form, "state", 2) || "TX").toUpperCase(), zip = s(form, "zip", 10), phone = s(form, "phone", 40);
+  if (!name) return { error: "Enter the organization's name." };
+  if (street.length < 5 || !/\d/.test(street)) return { error: "Enter the street address (number and street) — it's on Google Maps." };
+  if (!/^\d{5}(-\d{4})?$/.test(zip)) return { error: "Enter the 5-digit ZIP code." };
+  const city = await findCity(s(form, "city", 80), state);
+  if (!city) return { error: "We couldn't find that city. Check the spelling (for example Frisco) and the state." };
+  const owner = await areaOwnerFor(city.id, zip);
+  if (a.scope && owner && owner !== a.scope) return { error: "That address is in another owner's area. Ask the main owner if it should be yours." };
+  const c = await readCall(form);
+  if (c.error) return { error: c.error };
+  const person = c.ok!.person;
+  const [p] = await db.insert(cardPlaces).values({
+    name, kind, street, state, zip, cityId: city.id, address: `${street}, ${city.name}, ${state} ${zip}`,
+    contact: phone || null, contactName: c.ok!.outcome === "talked" ? person : null,
+    locationKey: locationKey(name, street, zip.slice(0, 5)), createdBy: a.user.id, assignedTo: a.user.id, shared: true,
+  }).onConflictDoNothing().returning();
+  if (!p) return { error: `${name} at ${street} is already listed — search for it below and tap Log a call on it.` };
+  let contactId: string | null = null;
+  if (person) contactId = (await db.insert(fieldContacts).values({ placeId: p.id, name: person, ...phoneOrEmail(phone), createdBy: a.user.id }).returning())[0].id;
+  await logActivity({ actorUserId: a.user.id, action: "field.org_added", targetType: "card_place", targetId: p.id, after: { name, kind, street, city: city.name, state, zip, quick: true } });
+  const ownerId = (await placeOwnerId(p.id)) ?? a.ownerId;
+  const msg = await saveCall(a, p, ownerId, c.ok!, contactId);
+  refresh();
+  return { ok: `${name} added. ${msg} Fill in the rest on its page when you reach them.` };
+}
+
 /** Edit the organization's details (who we spoke to, program manager, drop-off person, more info, cards wanted, notes). */
 export async function fieldSaveOrgInfo(_: FormState, form: FormData): Promise<FormState> {
   const a = await actor();

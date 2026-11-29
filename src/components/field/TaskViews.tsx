@@ -208,6 +208,7 @@ export async function TaskDetail({ actor, base, id }: { actor: FieldActor; base:
         <div className="row between" style={{ flexWrap: "wrap" }}><span className="eyebrow">{dayLabel(t.dueDate)}{t.dueTime ? ` · ${t.dueTime}` : ""} · {KIND[t.kind]} · {from}</span>{statusTag(t.status, owner ? "you" : boss)}</div>
         <h2 className="disp h2">{t.title}</h2>
         {t.why && <p className="p small">{t.why}</p>}
+        {t.placeId && <Link className="btn ghost sm" style={{ width: "auto", alignSelf: "flex-start" }} href={`${base}/org/${t.placeId}`}>Open the organization and log the call</Link>}
         {t.steps.length > 0 && <ol className="small" style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6 }}>{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>}
         {t.backNote && <div className="card warn"><p className="p small"><b>{owner ? "Your note:" : `From ${boss}:`}</b> {t.backNote}</p></div>}
         {t.status === "needs" && t.needsMsg && <div className="card warn"><p className="p small"><b>{owner ? "She needs you to:" : `Sent to ${boss}:`}</b> {t.needsMsg}</p></div>}

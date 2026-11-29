@@ -24,7 +24,8 @@ const scoped = (scope: string | null, col: ReturnType<typeof sql.raw> | string) 
 
 export type FieldPlace = { id: string; name: string; kind: string; street: string | null; city: string | null; state: string | null; zip: string | null;
   ownerId: string | null; owner: string | null; touches: number; lastTouch: string | null; nextStep: string | null; cardsAsked: number; cardsAssigned: number;
-  worker: string | null; workerId: string | null; open: boolean; shared: boolean };
+  worker: string | null; workerId: string | null; open: boolean; shared: boolean;
+  lastOutcome: string | null; tries: number; callBack: string | null };
 
 /** Who works an organization: the assignee (or whoever added it, for older rows); null = open for anyone to claim. */
 export const PLACE_WORKER = sql.raw(`case when p.open_to_claim then null else coalesce(p.assigned_to, p.created_by) end`);
@@ -40,6 +41,10 @@ export async function fieldPlaces(scope: string | null, q = "", viewer: string |
         ${PLACE_WORKER} as "workerId", p.open_to_claim as open, p.shared, p.created_by as "createdBy",
         (select count(*)::int from field_touches t where t.place_id = p.id) as touches,
         (select max(t.at) from field_touches t where t.place_id = p.id) as "lastTouch",
+        (select t.outcome from field_touches t where t.place_id = p.id and t.outcome is not null order by t.at desc limit 1) as "lastOutcome",
+        (select count(*)::int from field_touches t where t.place_id = p.id and t.outcome in ('no_answer','voicemail','front_desk')
+           and t.at > coalesce((select max(r.at) from field_touches r where r.place_id = p.id and r.outcome in ('talked','emailed','not_interested')), '1970-01-01')) as tries,
+        (select min(k.due_date) from field_tasks k where k.place_id = p.id and k.status in ('todo','work','back')) as "callBack",
         (select min(s.starts_at) from field_steps s where s.place_id = p.id and s.status = 'planned' and s.starts_at > now() - interval '12 hours') as "nextStep",
         coalesce((select sum(d.quantity) from voucher_distributions d where d.place_id = p.id and d.status = 'planned' and d.requested_by is not null), 0)::int as "cardsAsked",
         coalesce((select sum(d.quantity) from voucher_distributions d where d.place_id = p.id and d.status in ('assigned','delivered','completed')), 0)::int as "cardsAssigned"
@@ -68,7 +73,7 @@ export async function placeTimeline(placeId: string) {
   ]);
   return {
     contacts: contacts.rows as { id: string; name: string; title: string | null; phone: string | null; email: string | null; notes: string | null }[],
-    touches: touches.rows as { id: string; kind: string; summary: string; at: string; by: string | null; contact: string | null }[],
+    touches: touches.rows as { id: string; kind: string; summary: string; at: string; by: string | null; contact: string | null; outcome: string | null; call_back_on: string | null }[],
     steps: steps.rows as { id: string; kind: string; starts_at: string; meet_with: string | null; link: string | null; notes: string | null; status: string; by: string | null; owner: string | null; contact: string | null }[],
     cards: cards.rows as { id: string; quantity: number; delivered: number | null; status: string; at: string; notes: string | null; requestedBy: string | null; approvedAt: string | null; by: string | null }[],
   };

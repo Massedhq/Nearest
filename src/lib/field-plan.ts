@@ -39,6 +39,8 @@ async function context(ownerId: string, a: Assistant) {
   const quiet = (await db.execute(sql`select p.name, c.name as city from card_places p left join cities c on c.id = p.city_id
     where ${PLACE_OWNER} = ${ownerId} and p.active and (p.open_to_claim or p.shared or coalesce(p.assigned_to, p.created_by) = ${me ?? ownerId})
       and coalesce((select max(t.at) from field_touches t where t.place_id = p.id), p.created_at) < now() - interval '7 days'
+      and coalesce((select t.outcome from field_touches t where t.place_id = p.id and t.outcome is not null order by t.at desc limit 1), '') <> 'not_interested'
+      and not exists (select 1 from field_tasks k where k.place_id = p.id and k.status in ('todo','work','back'))
     order by coalesce((select max(t.at) from field_touches t where t.place_id = p.id), p.created_at) limit 6`)).rows as { name: string; city: string | null }[];
   // Cards given to an organization but not marked delivered after 2 days.
   const undelivered = (await db.execute(sql`select p.name, d.quantity from voucher_distributions d join nearest_card_batches b on b.id = d.batch_id join card_places p on p.id = d.place_id
@@ -47,9 +49,11 @@ async function context(ownerId: string, a: Assistant) {
   const invited = me ? (await db.execute(sql`select coalesce(nullif(business, ''), name) as name from prospects
     where entered_by = ${me} and status in ('link_sent', 'link_clicked') and coalesce(link_sent_at, created_at) < now() - interval '3 days'
     order by link_sent_at limit 8`)).rows as { name: string | null }[] : [];
+  const { tryAnotherWay } = await import("./field-calls");
+  const anotherWay = await tryAnotherWay(ownerId, PLACE_OWNER);
   const adChanges = (await db.execute(sql`select name, platform from ad_drafts where owner_id = ${ownerId} and status = 'changes' order by updated_at limit 3`)).rows as { name: string; platform: string }[];
   const areaCities = (await db.execute(sql`select distinct c.name from area_cities a join cities c on c.id = a.city_id where a.owner_id = ${ownerId} order by c.name`)).rows.map((r) => String((r as { name: string }).name));
-  return { votes, soon: soon.filter((x) => new Date(x.at).getTime() < Date.now() + 2 * 86_400_000).slice(0, 4), supply, callbacks, nextLesson, edus, goals, planned, quiet, undelivered, invited, adChanges, areaCities };
+  return { votes, soon: soon.filter((x) => new Date(x.at).getTime() < Date.now() + 2 * 86_400_000).slice(0, 4), supply, callbacks, nextLesson, edus, goals, planned, quiet, undelivered, invited, adChanges, areaCities, anotherWay };
 }
 
 /** About 45 minutes a task, at least 4 a day (2026-11-26, owner). */
@@ -80,6 +84,9 @@ export function rulePlan(c: Awaited<ReturnType<typeof context>>, hours: number, 
     steps: ["Open each organization under Organizations & cards", "Confirm the cards reached them (call if you're not sure)", "Tap Update delivery and save how many were delivered"] });
   if (c.invited.length) must.push({ title: `Follow up with ${Math.min(5, c.invited.length)} professionals who haven't signed up`, why: `${c.invited.length} professional${c.invited.length > 1 ? "s" : ""} you invited haven't registered yet.`, kind: "pros", time: "",
     steps: [...c.invited.slice(0, 5).map((x) => `Message ${x.name ?? "them"} — answer questions, resend the sign-up link`), "Add a note on each under Professionals"] });
+  const another = rotate(c.anotherWay ?? [], slot * 2);
+  if (another.length) must.push({ title: `Try another way: ${another.slice(0, 3).map((x) => x.name).join(", ")}`, why: "No one has answered the last 3 calls to these organizations.", kind: "calls", time: "",
+    steps: [...another.slice(0, 3).map((x) => `${x.name} — stop by in person, or find the program manager's email and write to them`), "Log each one with Log a call (How: Visit or Email)"] });
   if (c.adChanges.length) must.push({ title: `Fix the ad ${boss} sent back: ${c.adChanges[0].name}`, why: `${boss} asked for changes on ${c.adChanges.length} ad${c.adChanges.length > 1 ? "s" : ""}.`, kind: "ads", time: "",
     steps: ["Open Ads and read the note", "Make the changes", `Send it back to ${boss} for approval`] });
 

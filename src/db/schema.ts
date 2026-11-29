@@ -1948,6 +1948,10 @@ export const fieldTouches = pgTable("field_touches", {
   contactId: uuid("contact_id"),
   kind: text("kind").notNull(), // call | email | text | visit | note
   summary: text("summary").notNull(),
+  // Call log (2026-11-28): how it went (CALL_OUTCOMES in src/lib/field-calls.ts), the call-back day it set, and that call-back task.
+  outcome: text("outcome"),
+  callBackOn: text("call_back_on"), // YYYY-MM-DD (Central)
+  taskId: uuid("task_id"),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2049,7 +2053,8 @@ export const fieldTasks = pgTable("field_tasks", {
   repeat: text("repeat").notNull().default("once"), // once | weekdays (a template the plan copies each weekday)
   repeatOf: uuid("repeat_of"),
   source: text("source").notNull().default("owner"), // owner | assistant | ai
-  kind: text("kind").notNull().default("general"), // calls | popups | ads | training | edu | pros | general
+  kind: text("kind").notNull().default("general"), // calls | cards | schools | pros | popups | edu | ads | research | training | general
+  placeId: uuid("place_id"), // the organization a call-back task is for (2026-11-28)
   status: text("status").notNull().default("todo"), // todo | work | needs | done | approved | back
   needsMsg: text("needs_msg"),
   backNote: text("back_note"),
