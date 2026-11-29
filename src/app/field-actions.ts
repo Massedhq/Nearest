@@ -184,6 +184,61 @@ export async function fieldAddOrg(_: FormState, form: FormData): Promise<FormSta
   redirect(`${base}/org/${p.id}?saved=${encodeURIComponent(done.join(" · ") + ".")}`);
 }
 
+/* ── To-call list (2026-11-29, owner): save places now (from a web search, a directory…), call them later ── */
+
+type NewPlace = { name: string; kind: string; street: string; city: string; state: string; zip: string; phone: string; website: string; note: string };
+
+/** Adds one organization nobody has contacted yet (no call, no visit details). Same area + duplicate rules as every other add. */
+async function addToCall(a: FieldActor, v: NewPlace): Promise<{ id: string } | { error: string }> {
+  if (!v.name) return { error: "Enter the organization's name." };
+  if (v.street.length < 5 || !/\d/.test(v.street)) return { error: `${v.name}: enter the street address (number and street).` };
+  if (!/^\d{5}(-\d{4})?$/.test(v.zip)) return { error: `${v.name}: enter the 5-digit ZIP code.` };
+  const city = await findCity(v.city, v.state);
+  if (!city) return { error: `${v.name}: we couldn't find the city "${v.city}".` };
+  const owner = await areaOwnerFor(city.id, v.zip);
+  if (a.scope && owner && owner !== a.scope) return { error: `${v.name}: that address is in another owner's area.` };
+  const notes = [v.website && `Website: ${v.website}`, v.note].filter(Boolean).join("\n") || null;
+  const [p] = await db.insert(cardPlaces).values({
+    name: v.name, kind: ORG_KINDS[v.kind] ? v.kind : "other", street: v.street, state: v.state, zip: v.zip, cityId: city.id,
+    address: `${v.street}, ${city.name}, ${v.state} ${v.zip}`, contact: v.phone || null, notes,
+    locationKey: locationKey(v.name, v.street, v.zip.slice(0, 5)), createdBy: a.user.id, assignedTo: a.user.id, shared: true,
+  }).onConflictDoNothing().returning({ id: cardPlaces.id });
+  if (!p) return { error: `${v.name} at ${v.street} is already listed.` };
+  await logActivity({ actorUserId: a.user.id, action: "field.org_saved_to_call", targetType: "card_place", targetId: p.id, after: { name: v.name, kind: v.kind, street: v.street, city: city.name, zip: v.zip } });
+  return { id: p.id };
+}
+
+/** "+ Add places to call later" — one at a time; the form stays open for the next one. */
+export async function fieldSaveForLater(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  const r = await addToCall(a, {
+    name: s(form, "name", 120), kind: s(form, "kind", 30), street: s(form, "street", 160), city: s(form, "city", 80),
+    state: (s(form, "state", 2) || "TX").toUpperCase(), zip: s(form, "zip", 10), phone: s(form, "phone", 40), website: s(form, "website", 200), note: s(form, "note", 1000),
+  });
+  if ("error" in r) return { error: r.error };
+  refresh();
+  return { ok: `${s(form, "name", 120)} saved to your to-call list. Add the next one.` };
+}
+
+/** "Paste a list" — one place per line: Name | Street | City | ZIP | Phone (tabs from a spreadsheet work too). Up to 50 lines. */
+export async function fieldPasteList(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  const kind = s(form, "kind", 30), state = (s(form, "state", 2) || "TX").toUpperCase();
+  const lines = String(form.get("list") ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return { error: "Paste at least one line: Name | Street | City | ZIP | Phone." };
+  if (lines.length > 50) return { error: "Up to 50 lines at a time." };
+  let saved = 0; const skipped: string[] = [];
+  for (const line of lines) {
+    const [name = "", street = "", city = "", zip = "", phone = ""] = line.split(/\t|\s*\|\s*/).map((x) => x.trim());
+    if (/^name$/i.test(name)) continue; // a header row
+    const r = await addToCall(a, { name: name.slice(0, 120), kind, street: street.slice(0, 160), city: city.slice(0, 80), state, zip: zip.slice(0, 10), phone: phone.slice(0, 40), website: "", note: "" });
+    if ("error" in r) skipped.push(r.error); else saved++;
+  }
+  refresh();
+  if (!saved) return { error: `Nothing saved. ${skipped.slice(0, 5).join(" ")}` };
+  return { ok: `${saved} saved to your to-call list.${skipped.length ? ` Skipped ${skipped.length}: ${skipped.slice(0, 5).join(" ")}${skipped.length > 5 ? " …" : ""}` : ""}` };
+}
+
 /* ── Call log (2026-11-28, owner): every try on an organization, how it went, and a call-back task ── */
 
 /** Reads the call part of a form (shared by Log a call and Add and log a call). */

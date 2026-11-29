@@ -21,7 +21,7 @@ import { liveReports } from "@/lib/live/reports";
 import { SITE_URL } from "@/lib/public/site";
 import { money } from "@/lib/time";
 import {
-  fieldAddOrg, fieldSaveOrgInfo, fieldLogCall, fieldQuickCall, fieldAddContact, fieldLogTouch, fieldAddStep, fieldStepStatus, fieldRequestCards, decideCardRequest, savePopup, popupStatus,
+  fieldAddOrg, fieldSaveOrgInfo, fieldLogCall, fieldQuickCall, fieldSaveForLater, fieldPasteList, fieldAddContact, fieldLogTouch, fieldAddStep, fieldStepStatus, fieldRequestCards, decideCardRequest, savePopup, popupStatus,
   teamAddProspect, teamSendLink, teamProspectNote, saveAdDraft, reviewAdDraft, fieldAddSpend, saveTrackingIds,
 } from "@/app/field-actions";
 
@@ -133,9 +133,13 @@ const lastResult = (r: { lastOutcome: string | null; tries: number; callBack: st
   r.callBack ? `Call back ${dayLabel(r.callBack)}` : null,
 ].filter(Boolean).join(" · ");
 
-export async function OrgsView({ actor, base, q }: { actor: FieldActor; base: string; q: string }) {
-  const [rows, supply] = await Promise.all([fieldPlaces(actor.scope, q, actor.assistant?.userId ?? null), cardSupply(actor.ownerId)]);
+export async function OrgsView({ actor, base, q, show }: { actor: FieldActor; base: string; q: string; show?: string }) {
+  const [all, supply] = await Promise.all([fieldPlaces(actor.scope, q, actor.assistant?.userId ?? null), cardSupply(actor.ownerId)]);
   const me = actor.assistant?.userId ?? actor.user.id;
+  // To call = saved but nobody has called, emailed, texted or visited yet, and nothing is booked (2026-11-29, owner).
+  const toCall = (r: (typeof all)[number]) => r.touches === 0 && !r.nextStep;
+  const myToCall = all.filter((r) => toCall(r) && r.workerId === me).length;
+  const rows = show === "tocall" ? all.filter((r) => toCall(r) && (r.workerId === me || !actor.assistant)) : all;
   const boss = actor.assistant ? await ownerFirstName(actor.ownerId) : null;
   return (
     <div className="col" style={{ gap: 18 }}>
@@ -145,6 +149,40 @@ export async function OrgsView({ actor, base, q }: { actor: FieldActor; base: st
           <div className="kpis">{supply.map((x) => <div key={x.id} className="kpi"><span className="stat">{x.left.toLocaleString()}</span><span className="xs muted">{x.label} left to give out (of {x.count.toLocaleString()})</span></div>)}</div>
         )}
         {!actor.assistant && <span className="xs muted">Numbers, students who activated, and delivery history: <Link className="link" href="/admin/my-vouchers">My card report</Link>.</span>}
+      </section>
+
+      <section className="card" style={{ gap: 12 }}>
+        <span className="eyebrow">Your to-call list</span>
+        <span className="xs muted">Found places online (every Boys &amp; Girls Club in your area, say)? Save them now and call them later. They wait under To call until you log the first call, and your daily plan hands them back to you a few at a time.</span>
+        <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          <Link className={`btn sm ${show === "tocall" ? "" : "ghost"}`} style={{ width: "auto" }} href={`${base}/orgs?show=tocall#list`}>To call ({myToCall})</Link>
+          {show === "tocall" && <Link className="link small" href={`${base}/orgs#list`}>Show everything</Link>}
+        </div>
+        <details><summary className="link small">+ Add places to call later</summary>
+          <ActionForm action={fieldSaveForLater} submitLabel="Save to my to-call list">
+            <div className="grid2">
+              <F label="Organization name"><input name="name" required maxLength={120} placeholder="Boys &amp; Girls Club of Plano" /></F>
+              <F label="Type"><select name="kind" defaultValue="boys_girls_club">{Object.entries(ORG_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></F>
+              <F label="Street address"><input name="street" required maxLength={160} placeholder="1620 Avenue K" /></F>
+              <F label="City"><input name="city" required maxLength={80} placeholder="Plano" /></F>
+              <F label="State"><input name="state" defaultValue="TX" maxLength={2} /></F>
+              <F label="ZIP"><input name="zip" required inputMode="numeric" maxLength={10} /></F>
+              <F label="Their phone number"><input name="phone" maxLength={40} inputMode="tel" /></F>
+              <F label="Website (optional)"><input name="website" maxLength={200} placeholder="bgcplano.org" /></F>
+            </div>
+            <F label="Note (optional)"><textarea name="note" maxLength={1000} placeholder="Teen center open 3–8 PM. Ask for the teen director." /></F>
+          </ActionForm>
+        </details>
+        <details><summary className="link small">+ Paste a list</summary>
+          <ActionForm action={fieldPasteList} submitLabel="Save the list">
+            <span className="xs muted">One place per line: Name | Street | City | ZIP | Phone. Copying rows from a spreadsheet works too. Up to 50 at a time; duplicates and places outside your area are skipped and listed.</span>
+            <div className="grid2">
+              <F label="Type for all of them"><select name="kind" defaultValue="boys_girls_club">{Object.entries(ORG_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></F>
+              <F label="State"><input name="state" defaultValue="TX" maxLength={2} /></F>
+            </div>
+            <F label="Your list"><textarea name="list" required rows={8} placeholder={"Boys & Girls Club of Plano | 1620 Avenue K | Plano | 75074 | 972-555-0101\nBoys & Girls Club McKinney | 1100 N Murray St | McKinney | 75069 | 972-555-0102"} /></F>
+          </ActionForm>
+        </details>
       </section>
 
       <section className="card" style={{ gap: 12 }}>
@@ -217,14 +255,15 @@ export async function OrgsView({ actor, base, q }: { actor: FieldActor; base: st
         </ActionForm>
       </section>
 
-      <section className="card" style={{ gap: 10 }}>
-        <form className="row" style={{ gap: 8 }}><input name="q" defaultValue={q} placeholder="Search name, street, city or ZIP" className="fin" style={{ flex: 1, height: 40 }} /><button className="btn ghost sm" style={{ width: "auto" }}>Search</button></form>
+      <section id="list" className="card" style={{ gap: 10 }}>
+        {show === "tocall" && <span className="eyebrow">To call — saved, not contacted yet ({rows.length})</span>}
+        <form className="row" style={{ gap: 8 }}>{show === "tocall" && <input type="hidden" name="show" value="tocall" />}<input name="q" defaultValue={q} placeholder="Search name, street, city or ZIP" className="fin" style={{ flex: 1, height: 40 }} /><button className="btn ghost sm" style={{ width: "auto" }}>Search</button></form>
         <table className="tbl"><thead><tr><th>Organization</th><th>Address</th><th className="num">Touches</th><th>Last</th><th>Last result</th><th>Next</th><th className="num">Cards</th><th>Working it</th>{actor.scope === null && <th>Area</th>}</tr></thead>
-          <tbody>{rows.length === 0 ? <tr><td className="empty" colSpan={9}>No organizations yet.</td></tr> : rows.map((r) => (
+          <tbody>{rows.length === 0 ? <tr><td className="empty" colSpan={9}>{show === "tocall" ? "Nothing waiting — add places to call later above." : "No organizations yet."}</td></tr> : rows.map((r) => (
             <tr key={r.id}><td><Link className="link b" href={`${base}/org/${r.id}`}>{r.name}</Link><div className="xs muted">{ORG_KINDS[r.kind] ?? r.kind}</div>
               {r.workerId === me && <details><summary className="link xs">Log a call</summary><CallLogForm placeId={r.id} compact /></details>}</td>
               <td className="small">{[r.street, r.city].filter(Boolean).join(", ")} {r.zip}</td><td className="num">{r.touches}</td>
-              <td className="small">{r.lastTouch ? day(r.lastTouch) : "—"}</td><td className="small">{lastResult(r) ? <span className={r.lastOutcome === "talked" ? "tag ok" : r.lastOutcome === "not_interested" ? "tag bad" : r.lastOutcome ? "tag warn" : "tag"}>{lastResult(r)}</span> : "—"}</td><td className="small">{r.nextStep ? at(r.nextStep) : "—"}</td>
+              <td className="small">{r.lastTouch ? day(r.lastTouch) : "—"}</td><td className="small">{toCall(r) ? <span className="tag">To call</span> : lastResult(r) ? <span className={r.lastOutcome === "talked" ? "tag ok" : r.lastOutcome === "not_interested" ? "tag bad" : r.lastOutcome ? "tag warn" : "tag"}>{lastResult(r)}</span> : "—"}</td><td className="small">{r.nextStep ? at(r.nextStep) : "—"}</td>
               <td className="num">{r.cardsAssigned}{r.cardsAsked ? <div className="xs muted">+{r.cardsAsked} asked</div> : null}</td>
               <td className="small">{r.open ? <span className="tag warn">Open to claim</span> : r.workerId === me ? <span className="tag ok">You</span> : (r.worker ?? "—")}{!r.shared && <div className="xs muted">Not shared yet</div>}</td>
               {actor.scope === null && <td className="small">{r.owner ?? "—"}</td>}</tr>

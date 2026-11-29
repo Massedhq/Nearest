@@ -51,11 +51,20 @@ export const SECTIONS: Section[] = [
     id: "job", title: "Your job",
     paras: ["You find the places and people that get students voting and professionals joining, and you write everything down so {boss} knows exactly what to do next."],
     list: [
-      "Organizations & cards: call youth programs, rec centers, churches and clubs in your area. Set up card drop-offs and meetings, and log every call, even no answer, with a call-back day.",
+      "Organizations & cards: find youth programs, rec centers, churches and clubs in your area and save them to your to-call list. Then call them, set up card drop-offs and meetings, and log every call, even no answer, with a call-back day.",
       "Spots & events: find places students hang out (skating rinks, malls, parks, games, events) and where professionals gather (beauty supply stores, cosmetology schools, expos). Write down when they're busy.",
       "Marketing drop-offs: get businesses to say yes to a poster, flyers, business cards or a counter display. Write down exactly what they'll take, where it goes, who to hand it to and when, so {boss} knows what to bring.",
       "Professionals: find nail techs, lash techs, braiders, barbers and stylists in the cities where students voted, and send them the sign-up link.",
       "Side jobs when your plan has them: pop-ups, ads for {boss} to approve, video educators, Google Trends research and training.",
+    ],
+  },
+  {
+    id: "tocall", title: "Your to-call list",
+    paras: [
+      "You don't have to call a place the moment you find it. Your to-call list is where you save places now and work them later.",
+      "Say you search the web for every Boys & Girls Club in your area. Go to Organizations & cards and use + Add places to call later for each one: the name, address, phone and website if you have it. The form stays open, so you can add the next one right away. Got a long list? + Paste a list takes up to 50 at a time, one per line: Name | Street | City | ZIP | Phone. Duplicates and places outside your area are skipped and listed for you.",
+      "Everything you saved waits under To call until you log the first call. Your daily plan hands them back a few at a time (\"Call 5 from your to-call list\"), and when the list runs low it asks you to find and save more.",
+      "When you call one, tap Log a call on it, even if no one answered, and pick a call-back day if you need to try again. That moves it out of To call and shows its result for everyone on the team.",
     ],
   },
   {

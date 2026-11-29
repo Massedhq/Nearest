@@ -52,9 +52,15 @@ async function context(ownerId: string, a: Assistant) {
     order by link_sent_at limit 8`)).rows as { name: string | null }[] : [];
   const { tryAnotherWay } = await import("./field-calls");
   const anotherWay = await tryAnotherWay(ownerId, PLACE_OWNER);
+  // Her to-call list (2026-11-29): places she saved and nobody has contacted yet — the plan hands them back first.
+  const toCall = me ? (await db.execute(sql`select p.name, c.name as city, p.contact as phone from card_places p left join cities c on c.id = p.city_id
+    where p.active and not p.open_to_claim and coalesce(p.assigned_to, p.created_by) = ${me}
+      and not exists (select 1 from field_touches t where t.place_id = p.id)
+      and not exists (select 1 from field_steps st where st.place_id = p.id)
+    order by p.created_at limit 30`)).rows as { name: string; city: string | null; phone: string | null }[] : [];
   const adChanges = (await db.execute(sql`select name, platform from ad_drafts where owner_id = ${ownerId} and status = 'changes' order by updated_at limit 3`)).rows as { name: string; platform: string }[];
   const areaCities = (await db.execute(sql`select distinct c.name from area_cities a join cities c on c.id = a.city_id where a.owner_id = ${ownerId} order by c.name`)).rows.map((r) => String((r as { name: string }).name));
-  return { votes, soon: soon.filter((x) => new Date(x.at).getTime() < Date.now() + 2 * 86_400_000).slice(0, 4), supply, callbacks, nextLesson, edus, goals, planned, quiet, undelivered, invited, adChanges, areaCities, anotherWay };
+  return { votes, soon: soon.filter((x) => new Date(x.at).getTime() < Date.now() + 2 * 86_400_000).slice(0, 4), supply, callbacks, nextLesson, edus, goals, planned, quiet, undelivered, invited, adChanges, areaCities, anotherWay, toCall };
 }
 
 /** About 45 minutes a task, at least 4 a day (2026-11-26, owner). */
@@ -94,6 +100,7 @@ export function rulePlan(c: Awaited<ReturnType<typeof context>>, hours: number, 
   // 2. The core of the day — organizations & cards, schools, professionals.
   const core: PlanTask[] = [];
   let ci = 0, pi = 0, schoolsAdded = false, quietAdded = false, spotsAdded = false, dropAdded = false;
+  const listLeft = [...(c.toCall ?? [])];
   for (let k = 0; core.length < n + 2 && k < 15; k++) {
     const city = cities[ci % Math.max(1, cities.length)] ?? "your area";
     // 0 + 3 organizations & cards · 1 professionals · 2 spots or marketing drop-offs (take turns) · 4 check-ins or colleges
@@ -107,7 +114,14 @@ export function rulePlan(c: Awaited<ReturnType<typeof context>>, hours: number, 
       dropAdded = true;
       core.push({ title: `Get 3 businesses in ${city} to approve a poster or card drop-off`, why: `A poster or cards at the counter keep bringing in votes after you leave. ${boss} gets an alert with what to bring.`, kind: "marketing", time: "",
         steps: [`Call or stop by boba and coffee shops, laundromats, libraries, barbershops and beauty supply stores in ${city}`, "Ask the manager if we can put up a poster or leave business cards (never high schools)", "Once they say yes, add it under Marketing drop-offs: who said yes, what they'll take and how many, where it goes, and how and when it gets there", "Log every ask in your report, even the no's"] });
+    } else if ((step === 0 || step === 3) && listLeft.length) {
+      const batch = listLeft.splice(0, 5);
+      core.push({ title: `Call ${batch.length} from your to-call list`, why: `You saved these and nobody has called them yet. ${listLeft.length + batch.length} on your list.`, kind: "calls", time: "",
+        steps: [...batch.map((x) => `${x.name}${x.city ? ` (${x.city})` : ""}${x.phone ? ` — ${x.phone}` : ""}`), "Tap Log a call on each one, even no answer, and set a call-back day"] });
     } else if (step === 0 || step === 3) {
+      const low = (c.toCall?.length ?? 0) < 10;
+      if (low) { core.push({ title: `Find youth programs in ${city} and save them to your to-call list`, why: "Your to-call list is running low. Save them now, call them on the next days.", kind: "calls", time: "",
+        steps: [`Search Google Maps: "youth program ${city}", "rec center ${city}", "church youth ${city}", "Boys & Girls Club ${city}"`, "Organizations & cards → + Add places to call later (or + Paste a list): name, address, phone", "Save at least 10", "Call the first few today if you have time and log each call"] }); ci++; continue; }
       core.push({ title: `Find and call 5 youth programs in ${city}`, why: cardsLeft ? `${cardsLeft} GRANTED cards left to place. Youth programs get them to students 13+.` : "Youth programs get GRANTED cards to students 13+.", kind: "calls", time: "",
         steps: [`Search Google Maps: "youth program ${city}", "rec center ${city}", "church youth ${city}", "Boys & Girls Club ${city}"`, "Call each one and ask for the program manager or teen director", "Offer GRANTED cards for their teens and book a drop-off", "Add each one under Organizations & cards", "Log every call in your report"] });
       ci++;
