@@ -2275,3 +2275,58 @@ export const classModels = pgTable("class_models", {
   paidAt: ts("paid_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("class_models_class_user_idx").on(t.classId, t.userId)]);
+
+
+/* ── Field team: orientation, spots & events, marketing drop-offs (2026-11-29, owner) ── */
+
+/** "I understand" per orientation section (src/lib/orientation.ts). A new ORIENTATION_VERSION asks again. */
+export const teamOrientationAcks = pgTable("team_orientation_acks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  section: text("section").notNull(),
+  version: text("version").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("team_orientation_acks_idx").on(t.userId, t.section, t.version)]);
+
+/** Places people gather that aren't an organization to call: rinks, malls, parks, games, events, beauty supply, schools, expos. */
+export const fieldSpots = pgTable("field_spots", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id), // the team (area owner)
+  name: text("name").notNull(),
+  audience: text("audience").notNull().default("students"), // students | pros | both
+  kind: text("kind").notNull().default("other"), // SPOT_KINDS in src/lib/field-spots.ts
+  street: text("street"), zip: text("zip"), state: text("state"), cityId: integer("city_id").references(() => cities.id), address: text("address"),
+  whenText: text("when_text"), // "Fri and Sat, 7–11 PM"
+  eventAt: timestamp("event_at", { withTimezone: true }), // one-time events
+  ages: text("ages"), // high_school | college | mixed | adults
+  source: text("source"), notes: text("notes"),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+}, (t) => [index("field_spots_owner_idx").on(t.ownerId, t.createdAt)]);
+
+/** A business that approved our posters / flyers / cards / counter display. status approved → up (→ removed). */
+export const marketingDropoffs = pgTable("marketing_dropoffs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  name: text("name").notNull(),
+  audience: text("audience").notNull().default("students"),
+  street: text("street"), zip: text("zip"), state: text("state"), cityId: integer("city_id").references(() => cities.id), address: text("address"),
+  approverName: text("approver_name").notNull(), approverContact: text("approver_contact"), approvedOn: text("approved_on"), // YYYY-MM-DD
+  posters: integer("posters").notNull().default(0), posterSize: text("poster_size"),
+  flyers: integer("flyers").notNull().default(0), cards: integer("cards").notNull().default(0), displays: integer("displays").notNull().default(0),
+  placement: text("placement"), // where it goes
+  delivery: text("delivery").notNull().default("anyone"), // anyone | person | they | we
+  deliverTo: text("deliver_to"), // the person to hand it to
+  whenText: text("when_text"), deliverOn: text("deliver_on"), // set day (YYYY-MM-DD) when they gave one
+  notes: text("notes"), photoUrl: text("photo_url"),
+  status: text("status").notNull().default("approved"), // approved | up | removed
+  qrCode: text("qr_code").notNull(), // /d/<code> → vote page; votes counted from ad_visits utm_campaign
+  opens: integer("opens").notNull().default(0),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }), deliveredBy: uuid("delivered_by").references(() => users.id), deliveredPhoto: text("delivered_photo"),
+  restockOn: text("restock_on"), restockTaskId: uuid("restock_task_id"),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+}, (t) => [uniqueIndex("marketing_dropoffs_qr_idx").on(t.qrCode), index("marketing_dropoffs_owner_idx").on(t.ownerId, t.status)]);

@@ -28,6 +28,8 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Professional Outreach", label: "Outreach", icon: "users", href: "/admin/outreach" },
   { section: "Professional Outreach", label: "Field team", icon: "pin", href: "/admin/field" },
   { section: "Professional Outreach", label: "Organizations & cards", icon: "pin", href: "/admin/field/orgs" },
+  { section: "Professional Outreach", label: "Marketing drop-offs", icon: "pin", href: "/admin/field/dropoffs" },
+  { section: "Professional Outreach", label: "Spots & events", icon: "pin", href: "/admin/field/spots" },
   { section: "Professional Outreach", label: "Areas", icon: "map", href: "/admin/areas" },
   { section: "Professional Outreach", label: "Outreach meetings", icon: "cal", href: "/admin/meet" },
   { section: "Professional Outreach", label: "Partner pages", icon: "link", href: "/admin/partners", mainOnly: true },
@@ -57,7 +59,7 @@ export const SECTIONS = ["Overview", "People", "Operations", "Professional Outre
 /** What Kisses and Lakeesha start with (owner's list, 2026-11-26). Learn at Nearest is view-only for them. */
 export const SIMPLE_MENU = [
   "/admin", "/admin/founding", "/admin/coverage", "/admin/service-coverage", "/admin/demand", "/live?back=/admin",
-  "/admin/outreach", "/admin/field/orgs", "/admin/areas", "/admin/learn",
+  "/admin/outreach", "/admin/field/orgs", "/admin/field/dropoffs", "/admin/field/spots", "/admin/areas", "/admin/learn",
   "/admin/sales", "/admin/examples", "/admin/marketplace", "/admin/my-vouchers", "/admin/insurance",
   "/admin/guide",
 ];

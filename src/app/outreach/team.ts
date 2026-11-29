@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { and, eq } from "drizzle-orm";
 import { db, users, teamAssistants } from "@/db";
@@ -12,7 +12,7 @@ export const VIEW_AS_COOKIE = "nearest_view_as";
  * active and belong to that owner; the main owner may view anyone's). Viewing shows exactly her screens; any form the
  * owner sends from there still acts as the owner.
  */
-export async function assistantField(): Promise<{ a: FieldActor; name: string; owner: string; viewAs: boolean; assistantUserId: string | null }> {
+export async function assistantField(opts: { orientation?: boolean } = {}): Promise<{ a: FieldActor; name: string; owner: string; viewAs: boolean; assistantUserId: string | null }> {
   const id = (await cookies()).get(VIEW_AS_COOKIE)?.value;
   if (id && /^[0-9a-f-]{36}$/.test(id)) {
     const me = await fieldActor();
@@ -27,6 +27,11 @@ export async function assistantField(): Promise<{ a: FieldActor; name: string; o
   const { row } = await requireTeamAssistant();
   const a = await fieldActor();
   if (!a?.assistant) notFound();
+  // Start here comes first (2026-11-29, owner): the workspace stays locked until every section is confirmed.
+  if (opts.orientation !== false) {
+    const { orientationDone } = await import("@/lib/orientation");
+    if (!(await orientationDone(a.user.id))) redirect("/outreach/start");
+  }
   const o = await db.query.users.findFirst({ where: eq(users.id, row.ownerId), columns: { firstName: true } });
   return { a, name: row.name, owner: o?.firstName ?? "your owner", viewAs: false, assistantUserId: row.userId };
 }

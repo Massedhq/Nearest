@@ -23,7 +23,7 @@ import { saveEducator, decideEducator, sendAgreement } from "@/app/educator-acti
  */
 const F = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="field"><label>{label}</label>{children}</div>;
 const at = (d: string | Date) => new Date(d).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const KIND: Record<string, string> = { calls: "Organizations & calls", cards: "Cards & drop-offs", schools: "Schools & counselors", pros: "Professionals", popups: "Pop-ups", edu: "Video educators", ads: "Ads", research: "Research", training: "Training", general: "General" };
+const KIND: Record<string, string> = { calls: "Organizations & calls", cards: "Cards & drop-offs", schools: "Schools & counselors", spots: "Spots & events", marketing: "Marketing drop-offs", pros: "Professionals", popups: "Pop-ups", edu: "Video educators", ads: "Ads", research: "Research", training: "Training", general: "General" };
 const SOURCE: Record<string, string> = { owner: "From your owner", assistant: "Added by assistant", ai: "AI plan" };
 const statusTag = (s: string, boss?: string) => { const [k, l0] = TASK_STATUS[s] ?? ["", s]; const l = boss ? l0.replace("owner", boss) : l0; return <span className={`tag ${k === "ok" ? "ok" : k === "no" ? "bad" : k === "needs" || k === "done" ? "warn" : ""}`}>{l}</span>; };
 

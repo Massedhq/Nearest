@@ -1,0 +1,204 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { and, eq, sql } from "drizzle-orm";
+import { db, cities, users, fieldSpots, marketingDropoffs, fieldTasks, teamOrientationAcks, teamAssistants } from "@/db";
+import { fieldActor, type FieldActor } from "@/lib/team";
+import { areaOwnerFor } from "@/lib/areas";
+import { logActivity } from "@/lib/log";
+import { sendEmail } from "@/lib/email";
+import { notifyAdmins } from "@/lib/outreach";
+import { chicagoToUtc } from "@/lib/time";
+import { centralToday, addDays, dayLabel } from "@/lib/field-tasks";
+import { ORIENTATION_VERSION, SECTIONS, orientationDone } from "@/lib/orientation";
+import { AGES, AUDIENCE, DELIVERY, POSTER_SIZES, RESTOCK_DAYS, SPOT_KINDS, deliveryLine, materials, newQrCode } from "@/lib/field-spots";
+
+/** Orientation, Spots & events and Marketing drop-offs (2026-11-29, owner). Everything re-checks the field actor and is logged. */
+type FormState = { error?: string; ok?: string };
+const s = (f: FormData, k: string, max = 200) => String(f.get(k) ?? "").trim().slice(0, max);
+const ID = /^[0-9a-f-]{36}$/;
+const APP = () => process.env.APP_URL || "https://usenearest.com";
+const refresh = () => { revalidatePath("/outreach", "layout"); revalidatePath("/admin/field", "layout"); };
+
+async function actor(): Promise<FieldActor> {
+  const a = await fieldActor();
+  if (!a) throw new Error("Not allowed.");
+  return a;
+}
+const may = (a: FieldActor, ownerId: string) => a.scope === null || ownerId === a.scope;
+const who = (a: FieldActor) => a.user.firstName || a.user.email?.split("@")[0] || "Someone";
+
+/** Bell + email to the owner when an assistant saves something they need to act on. */
+async function tellOwner(a: FieldActor, ownerId: string, title: string, body: string, href: string) {
+  if (!a.assistant || a.user.id === ownerId) return;
+  await notifyAdmins({ kind: "field", title, body, href }, [ownerId]);
+  const o = await db.query.users.findFirst({ where: eq(users.id, ownerId), columns: { email: true } });
+  await sendEmail({ to: o?.email, subject: title, eyebrow: "Field team", heading: title, lines: body.split("\n"), button: { label: "Open it", url: `${APP()}${href}` }, replyTo: a.user.email ?? undefined }).catch(() => undefined);
+}
+
+/** City + ZIP → the team that owns that area. Assistants can only save places in their own team's area. */
+async function place(a: FieldActor, form: FormData) {
+  const street = s(form, "street", 160), state = (s(form, "state", 2) || "TX").toUpperCase(), zip = s(form, "zip", 10);
+  const cityName = s(form, "city", 80).replace(/,\s*[A-Za-z]{2}$/, "");
+  if (!cityName) return { error: "Enter the city." } as const;
+  if (zip && !/^\d{5}(-\d{4})?$/.test(zip)) return { error: "Check the ZIP code (5 digits)." } as const;
+  const [city] = await db.select({ id: cities.id, name: cities.name }).from(cities).where(and(eq(cities.active, true), eq(cities.state, state), sql`lower(${cities.name}) = lower(${cityName})`)).orderBy(cities.id).limit(1);
+  if (!city) return { error: "We couldn't find that city. Check the spelling (for example Frisco) and the state." } as const;
+  const area = await areaOwnerFor(city.id, zip || undefined);
+  if (a.scope && area && area !== a.scope) return { error: "That address is in someone else's area." } as const;
+  const ownerId = area ?? a.ownerId;
+  return { ok: { street: street || null, state, zip: zip || null, cityId: city.id, address: [street, `${city.name}, ${state} ${zip}`.trim()].filter(Boolean).join(", "), ownerId, city: city.name } } as const;
+}
+
+/* ───────────── Start here (orientation) ───────────── */
+
+export async function ackSection(form: FormData) {
+  const a = await actor();
+  const id = s(form, "section", 20);
+  if (!a.assistant || !SECTIONS.some((x) => x.id === id)) redirect("/outreach/start");
+  await db.insert(teamOrientationAcks).values({ userId: a.user.id, section: id, version: ORIENTATION_VERSION }).onConflictDoNothing();
+  await logActivity({ actorUserId: a.user.id, action: "field.orientation_ack", targetType: "orientation", targetId: id, after: { version: ORIENTATION_VERSION } });
+  if (await orientationDone(a.user.id)) {
+    await tellOwner(a, a.ownerId, `${who(a)} finished Start here`, `${who(a)} read every section of "How Nearest works" and confirmed each one. Their workspace is open.`, "/admin/field/team");
+    refresh();
+    redirect("/outreach/start?done=1");
+  }
+  refresh();
+  redirect("/outreach/start#next");
+}
+
+export async function askOrientationQuestion(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  const q = s(form, "q", 1000), section = SECTIONS.find((x) => x.id === s(form, "section", 20));
+  if (!a.assistant) return { error: "Only assistants can send questions from here." };
+  if (q.length < 3) return { error: "Type your question." };
+  await tellOwner(a, a.ownerId, `${who(a)} has a question about Start here`, `Section: ${section?.title ?? "—"}\n${q}`, "/admin/field/team");
+  await logActivity({ actorUserId: a.user.id, action: "field.orientation_question", targetType: "orientation", targetId: section?.id, after: { q } });
+  return { ok: "Sent. You can keep going." };
+}
+
+/* ───────────── Spots & events ───────────── */
+
+export async function saveSpot(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  const name = s(form, "name", 120);
+  if (!name) return { error: "Enter the spot's name." };
+  const audience = AUDIENCE[s(form, "audience", 10)] ? s(form, "audience", 10) : "students";
+  const kind = SPOT_KINDS[s(form, "kind", 20)] ? s(form, "kind", 20) : "other";
+  const ages = AGES[s(form, "ages", 20)] ? s(form, "ages", 20) : null;
+  const date = s(form, "eventDate", 10), time = s(form, "eventTime", 5) || "12:00";
+  const eventAt = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) ? chicagoToUtc(date, time) : null;
+  if (kind === "event" && !eventAt) return { error: "Enter the event's date." };
+  if (eventAt && eventAt.getTime() < Date.now() - 86_400_000) return { error: "That event date has passed." };
+  const whenText = s(form, "when", 160) || null;
+  if (kind !== "event" && !whenText) return { error: "Write the busy days and times (for example Fri and Sat, 7–11 PM)." };
+  const p = await place(a, form);
+  if (p.error) return { error: p.error };
+  const { city, ...where } = p.ok!;
+  const [row] = await db.insert(fieldSpots).values({ ...where, name, audience, kind, ages, whenText, eventAt, source: s(form, "source", 300) || null, notes: s(form, "notes", 1000) || null, createdBy: a.user.id }).returning();
+  await logActivity({ actorUserId: a.user.id, action: "field.spot_added", targetType: "field_spot", targetId: row.id, after: { name, audience, kind, city, whenText, eventAt } });
+  refresh();
+  return { ok: `${name} saved.` };
+}
+
+export async function removeSpot(form: FormData) {
+  const a = await actor();
+  const id = s(form, "id", 40);
+  if (!ID.test(id)) return;
+  const row = await db.query.fieldSpots.findFirst({ where: eq(fieldSpots.id, id) });
+  if (!row || !may(a, row.ownerId) || (a.assistant && row.createdBy !== a.user.id)) return;
+  await db.update(fieldSpots).set({ active: false, updatedAt: new Date() }).where(eq(fieldSpots.id, id));
+  await logActivity({ actorUserId: a.user.id, action: "field.spot_removed", targetType: "field_spot", targetId: id, before: { name: row.name } });
+  refresh();
+}
+
+/* ───────────── Marketing drop-offs ───────────── */
+
+const count = (form: FormData, k: string) => { const n = Number(s(form, k, 5) || "0"); return Number.isInteger(n) && n >= 0 && n <= 2000 ? n : NaN; };
+
+export async function saveDropoff(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  const name = s(form, "name", 120);
+  if (!name) return { error: "Enter the business name." };
+  if (form.get("permission") !== "on") return { error: "Only save a business once they've said yes." };
+  const approverName = s(form, "approver", 100);
+  if (!approverName) return { error: "Write who said yes (name and title)." };
+  const posters = count(form, "posters"), flyers = count(form, "flyers"), cards = count(form, "cards"), displays = count(form, "displays");
+  if ([posters, flyers, cards, displays].some(Number.isNaN)) return { error: "Check the numbers (0–2,000)." };
+  if (!(posters + flyers + cards + displays)) return { error: "Add at least one thing they'll take." };
+  const posterSize = posters ? (POSTER_SIZES.includes(s(form, "posterSize", 10)) ? s(form, "posterSize", 10) : POSTER_SIZES[0]) : null;
+  const delivery = DELIVERY[s(form, "delivery", 10)] ? s(form, "delivery", 10) : "anyone";
+  const deliverTo = s(form, "deliverTo", 100) || null;
+  if (delivery === "person" && !deliverTo) return { error: "Write who to hand it to." };
+  const deliverOn = s(form, "deliverOn", 10);
+  if (deliverOn && (!/^\d{4}-\d{2}-\d{2}$/.test(deliverOn) || deliverOn < centralToday())) return { error: "Check the drop-off day." };
+  const photo = s(form, "photo", 600);
+  const p = await place(a, form);
+  if (p.error) return { error: p.error };
+  if (!p.ok!.street) return { error: "Enter the street address." };
+  const audience = AUDIENCE[s(form, "audience", 10)] ? s(form, "audience", 10) : "students";
+  const { city, ...where } = p.ok!;
+  const [row] = await db.insert(marketingDropoffs).values({
+    ...where, name, audience, approverName, approverContact: s(form, "contact", 120) || null, approvedOn: centralToday(),
+    posters, posterSize, flyers, cards, displays, placement: s(form, "placement", 60) || null, delivery, deliverTo,
+    whenText: s(form, "when", 160) || null, deliverOn: deliverOn || null, notes: s(form, "notes", 1000) || null,
+    photoUrl: /^https:\/\/[a-z0-9.-]+\.public\.blob\.vercel-storage\.com\/field\//.test(photo) ? photo : null,
+    qrCode: newQrCode(), createdBy: a.user.id,
+  }).returning();
+  const mats = materials(row);
+  const line = deliveryLine(row, dayLabel);
+  await logActivity({ actorUserId: a.user.id, action: "field.dropoff_approved", targetType: "marketing_dropoff", targetId: row.id, after: { name, city, approverName, mats, delivery, deliverTo, deliverOn } });
+  await tellOwner(a, row.ownerId, `New approval: ${name}, ${city}`,
+    `Bring: ${mats}.\n${line}\nApproved by ${approverName}${row.approverContact ? ` (${row.approverContact})` : ""}.\n${row.address}${row.notes ? `\nNote: ${row.notes}` : ""}\nAdded by ${who(a)}.`,
+    "/admin/field/dropoffs");
+  refresh();
+  return { ok: a.assistant ? `${name} saved. ${await ownerName(row.ownerId)} got an alert with what to bring.` : `${name} saved.` };
+}
+
+async function ownerName(id: string) {
+  const o = await db.query.users.findFirst({ where: eq(users.id, id), columns: { firstName: true } });
+  return o?.firstName || "Your owner";
+}
+
+/** Delivered: it's up. Sets a restock check RESTOCK_DAYS out — a task for whoever added it (or the owner). */
+export async function markDropoffUp(form: FormData) {
+  const a = await actor();
+  const id = s(form, "id", 40);
+  if (!ID.test(id)) return;
+  const d = await db.query.marketingDropoffs.findFirst({ where: eq(marketingDropoffs.id, id) });
+  if (!d || !may(a, d.ownerId) || d.status !== "approved") return;
+  const restockOn = addDays(centralToday(), RESTOCK_DAYS);
+  const [as] = d.createdBy ? await db.select({ id: teamAssistants.id }).from(teamAssistants).where(and(eq(teamAssistants.ownerId, d.ownerId), eq(teamAssistants.userId, d.createdBy), eq(teamAssistants.status, "active"))).limit(1) : [];
+  const [task] = await db.insert(fieldTasks).values({
+    ownerId: d.ownerId, assistantId: as?.id ?? null, kind: "marketing", dueDate: restockOn, source: a.assistant ? "assistant" : "owner", createdBy: a.user.id,
+    title: `Check on materials at ${d.name}`, why: `Our materials went up ${dayLabel(centralToday())}. See if they need more cards or a new poster.`,
+    steps: [`Call or stop by ${d.name}${d.approverContact ? ` (${d.approverContact})` : ""} and ask for ${d.approverName}`, "Ask if the poster is still up and how many cards are left", "Write what they need in your report"],
+  }).returning();
+  await db.update(marketingDropoffs).set({ status: "up", deliveredAt: new Date(), deliveredBy: a.user.id, restockOn, restockTaskId: task.id, updatedAt: new Date() }).where(eq(marketingDropoffs.id, id));
+  await logActivity({ actorUserId: a.user.id, action: "field.dropoff_up", targetType: "marketing_dropoff", targetId: id, after: { restockOn } });
+  refresh();
+}
+
+export async function markDropoffRemoved(form: FormData) {
+  const a = await actor();
+  const id = s(form, "id", 40);
+  if (!ID.test(id)) return;
+  const d = await db.query.marketingDropoffs.findFirst({ where: eq(marketingDropoffs.id, id) });
+  if (!d || !may(a, d.ownerId) || (a.assistant && d.createdBy !== a.user.id)) return;
+  await db.update(marketingDropoffs).set({ status: "removed", updatedAt: new Date() }).where(eq(marketingDropoffs.id, id));
+  await logActivity({ actorUserId: a.user.id, action: "field.dropoff_removed", targetType: "marketing_dropoff", targetId: id, before: { status: d.status } });
+  refresh();
+}
+
+/** Photo of it up (Uploader → field/<userId>/dropoff/). */
+export async function addDropoffPhoto(id: string, urls: string[]): Promise<{ error?: string }> {
+  const a = await actor();
+  const d = ID.test(id) ? await db.query.marketingDropoffs.findFirst({ where: eq(marketingDropoffs.id, id) }) : null;
+  if (!d || !may(a, d.ownerId)) return { error: "Not found." };
+  const url = urls.find((u) => u.includes(`.public.blob.vercel-storage.com/field/${a.user.id}/dropoff/`));
+  if (!url) return { error: "Upload a photo." };
+  await db.update(marketingDropoffs).set(d.status === "approved" ? { photoUrl: url, updatedAt: new Date() } : { deliveredPhoto: url, updatedAt: new Date() }).where(eq(marketingDropoffs.id, id));
+  await logActivity({ actorUserId: a.user.id, action: "field.dropoff_photo", targetType: "marketing_dropoff", targetId: id, after: { url } });
+  refresh();
+  return {};
+}

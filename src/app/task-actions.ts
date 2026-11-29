@@ -40,7 +40,7 @@ export async function addTask(_: FormState, form: FormData): Promise<FormState> 
   const steps = s(form, "steps", 3000).split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12);
   const repeat = !a.assistant && s(form, "repeat", 10) === "weekdays" ? "weekdays" : "once";
   const ownerId = a.assistant ? a.ownerId : (ID.test(s(form, "ownerId", 40)) && a.main ? s(form, "ownerId", 40) : a.user.id);
-  const kinds = ["calls", "cards", "schools", "pros", "popups", "edu", "ads", "research", "training", "general"];
+  const kinds = ["calls", "cards", "schools", "spots", "marketing", "pros", "popups", "edu", "ads", "research", "training", "general"];
   const [t] = await db.insert(fieldTasks).values({
     ownerId, title, steps, why: s(form, "why", 300) || null, dueDate: due, dueTime: timeLabel(s(form, "time", 5)), priority: s(form, "priority", 10) === "high" ? "high" : "normal",
     repeat, kind: kinds.includes(s(form, "kind", 10)) ? s(form, "kind", 10) : "general", source: a.assistant ? "assistant" : "owner", createdBy: a.user.id,

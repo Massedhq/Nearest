@@ -11,7 +11,7 @@ type Save = (urls: string[]) => Promise<{ error?: string }>;
  * Uploads photos straight to Blob storage, then records them with `save`. With `crop`, a single photo opens the
  * framer first (drag, pinch/zoom) and the framed square is uploaded; `current` adds "Adjust my current photo".
  */
-export function Uploader({ userId, folder, save, multiple = true, label, root = "pros", accept = "image/jpeg,image/png,image/webp", crop = false, current }: { userId: string; folder: string; save: Save; multiple?: boolean; label: string; root?: "pros" | "students"; accept?: string; crop?: boolean; current?: string | null }) {
+export function Uploader({ userId, folder, save, multiple = true, label, root = "pros", accept = "image/jpeg,image/png,image/webp", crop = false, current }: { userId: string; folder: string; save: Save; multiple?: boolean; label: string; root?: "pros" | "students" | "field"; accept?: string; crop?: boolean; current?: string | null }) {
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [busy, setBusy] = useState("");
