@@ -2059,6 +2059,8 @@ export const fieldTasks = pgTable("field_tasks", {
   source: text("source").notNull().default("owner"), // owner | assistant | ai
   kind: text("kind").notNull().default("general"), // calls | cards | schools | pros | popups | edu | ads | research | training | general
   placeId: uuid("place_id"), // the organization a call-back task is for (2026-11-28)
+  minutes: integer("minutes"), // about how long the task takes (daily plan checklist, 2026-11-30)
+  seq: integer("seq"), // order in the day's checklist (daily plan, 2026-11-30)
   status: text("status").notNull().default("todo"), // todo | work | needs | done | approved | back
   needsMsg: text("needs_msg"),
   backNote: text("back_note"),

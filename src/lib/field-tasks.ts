@@ -29,7 +29,7 @@ export async function tasksFor(scope: string | null, opts: { from?: string; to?:
   if (opts.status?.length) w.push(inArray(fieldTasks.status, opts.status));
   w.push(opts.templates ? eq(fieldTasks.repeat, "weekdays") : eq(fieldTasks.repeat, "once"));
   const rows = await db.select({ t: fieldTasks, ownerName: users.firstName }).from(fieldTasks).leftJoin(users, eq(users.id, fieldTasks.ownerId)).where(and(...w))
-    .orderBy(asc(fieldTasks.dueDate), sql`${fieldTasks.priority} = 'high' desc`, asc(fieldTasks.dueTime), asc(fieldTasks.createdAt)).limit(400);
+    .orderBy(asc(fieldTasks.dueDate), sql`${fieldTasks.priority} = 'high' desc`, asc(fieldTasks.dueTime), sql`${fieldTasks.seq} asc nulls last`, asc(fieldTasks.createdAt)).limit(400);
   const ids = rows.map((r) => r.t.id);
   const calls = ids.length ? await db.select().from(fieldTaskCalls).where(inArray(fieldTaskCalls.taskId, ids)).orderBy(asc(fieldTaskCalls.at)) : [];
   return rows.map((r) => ({ ...r.t, ownerName: r.ownerName, calls: calls.filter((c) => c.taskId === r.t.id) }));
@@ -70,10 +70,10 @@ export async function tellOwnerTask(ownerId: string, title: string, body: string
 }
 
 /** Tell one assistant (in-app notice + email) — each gets her own daily plan (2026-11-28). */
-export async function tellAssistant(a: { userId: string | null; email: string | null }, title: string, body: string, href = "/outreach") {
+export async function tellAssistant(a: { userId: string | null; email: string | null }, title: string, body: string, href = "/outreach", refId?: string) {
   const { inbox } = await import("@/lib/inbox");
   const { sendEmail } = await import("@/lib/email");
-  await inbox(a.userId, { kind: "field", title, body, href });
+  await inbox(a.userId, { kind: "field", title, body, href, refId });
   await sendEmail({ to: a.email, subject: title, eyebrow: "Field team", heading: title, lines: [body], button: { label: "Open Field team", url: `${APP()}${href}` } }).catch(() => undefined);
 }
 

@@ -8,25 +8,68 @@ import { fieldGoals } from "./field-goals";
 import { assistantsOf, centralToday, centralHour, centralWeekday, planSettings, tellAssistant, tellOwnerTask, hourLabel } from "./field-tasks";
 
 /**
- * Daily AI plan (2026-11-23; rebuilt 2026-11-28, owner: "there are more than two things that need to be done").
- * Each weekday at the owner's send hour (Central) EACH assistant gets her own day (about `hours` of work) covering
- * every job in the Field team workspace, from real data in the owner's area:
- *   must-dos first — call-backs from her reports, drop-offs/meetings in the next 2 days, cards given but not delivered,
- *   professionals she invited who haven't signed up, ads sent back for changes;
- *   the core of the day — organizations & GRANTED cards (new youth programs, check-ins with places gone quiet),
- *   schools & counselors, professionals where students voted;
- *   at most TWO of the side jobs a day, taking turns by day and assistant — pop-ups (only while the month's goal is
- *   open), video educators (only while the goal is open), a new ad to prepare, Google Trends research, training.
- * Pop-ups and educators are never more than one task each a day. With ANTHROPIC_API_KEY the AI only rewrites the
- * wording and steps of that same list (same jobs, same order); without it the rule wording is used. The owner's
- * repeating tasks are copied first. Each assistant is told her own plan; the owner gets one copy of all of them.
+ * Daily plan (rebuilt 2026-11-30, owner: "4 hours of work need to be 4 hours of work … multiple cities … votes first …
+ * when a city is complete for a category, that task is no longer needed"). A CHECKLIST, not a timetable:
+ *   - Every assistant gets the SAME jobs in the SAME order; only the place changes. The owner's area cities are split
+ *     between her assistants (by county, then name), so each works her own part of the region.
+ *   - Each day covers 3 of HER cities (they change daily) — never one city all day.
+ *   - Votes come first: to-call list → find and save organizations → poster/card drop-offs → places students hang out.
+ *     Professional recruiting is in every day, but only for city + service categories that still have open spots
+ *     (categoryCap: 5, or 10 after a second opening). A full category drops out; a city with every category full drops out.
+ *   - Every task has a real amount of work (how many calls, places, businesses) and minutes; tasks are added until the
+ *     minutes add up to the owner's hours of work. The day ends with "Finish today's report".
+ *   - Must-dos (her call-backs, things coming up, cards not marked delivered, invited professionals, ads sent back)
+ *     come first. One side job a day, the SAME for both assistants (pop-ups, educators, an ad, Google Trends, training).
+ * With ANTHROPIC_API_KEY the AI only rewrites the wording and steps of that same list (same jobs, numbers, cities, order).
+ * The owner's repeating tasks are copied first. Each assistant is told her own plan; the owner gets one copy of all.
  */
-type PlanTask = { title: string; why: string; steps: string[]; kind: string; time: string };
+type PlanTask = { title: string; why: string; steps: string[]; kind: string; time: string; minutes: number };
 type Assistant = { id: string; userId: string | null; name: string | null; email: string | null };
+type ProTarget = { city: string; category: string; open: number; taken: number; votes: number };
 
-async function context(ownerId: string, a: Assistant) {
+/** The owner's area cities, one per name (duplicate city records share one), with a county for splitting. */
+async function areaCityList(ownerId: string) {
+  const rows = (await db.execute(sql`select lower(c.name) as key, min(c.name) as name, min(coalesce(k.name, '')) as county
+    from cities c left join city_counties cc on cc.city_id = c.id left join counties k on k.id = cc.county_id
+    where c.id in (select city_id from area_cities where owner_id = ${ownerId} union select city_id from area_zips where owner_id = ${ownerId})
+    group by lower(c.name) order by min(coalesce(k.name, '')), min(c.name)`)).rows as { key: string; name: string; county: string }[];
+  return rows;
+}
+
+/** Her part of the region: the owner's cities split into one stretch per assistant (county by county). */
+export function myCities<T>(all: T[], slot: number, team: number) {
+  if (team <= 1 || all.length < team) return all;
+  return all.filter((_, i) => Math.floor((i * team) / all.length) === slot);
+}
+
+/** City + category spots still open for professionals in these cities (full ones left out). */
+async function proTargets(cityKeys: string[], votes: { city: string; category: string; votes: number }[]): Promise<ProTarget[]> {
+  if (!cityKeys.length) return [];
+  const { dfwTargets, } = await import("./recruit-targets");
+  const { slotLimits } = await import("./slots");
+  const [t, limits, openings] = await Promise.all([dfwTargets(), slotLimits(),
+    db.execute(sql`select lower(c.name) as city, o.category_id as cat from slot_openings o join cities c on c.id = o.city_id`)]);
+  const second = new Set((openings.rows as { city: string; cat: number }[]).map((r) => `${r.city}|${r.cat}`));
+  const want = new Set(cityKeys);
+  const vote = new Map(votes.map((v) => [`${v.city.toLowerCase()}|${v.category}`, v.votes]));
+  const out: ProTarget[] = [];
+  const seen = new Set<string>();
+  for (const c of t.cities) {
+    const key = c.name.toLowerCase();
+    if (!want.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    for (const k of c.cats) {
+      const cap = second.has(`${key}|${k.id}`) ? limits.cap : limits.firstIn;
+      const open = Math.max(0, cap - k.taken);
+      if (open > 0) out.push({ city: c.name, category: k.name, open, taken: k.taken, votes: vote.get(`${key}|${k.name}`) ?? 0 });
+    }
+  }
+  return out;
+}
+
+async function context(ownerId: string, a: Assistant, slot = 0, team = 1) {
   const me = a.userId;
-  const [votes, soon, supply, goals] = await Promise.all([recruitNext(ownerId, 12), upcoming(ownerId), cardSupply(ownerId), fieldGoals()]);
+  const [votes, soon, supply, goals] = await Promise.all([recruitNext(ownerId, 400), upcoming(ownerId), cardSupply(ownerId), fieldGoals()]);
   const callbacks = (await db.execute(sql`select c.org_name as org, c.address, c.person, c.next_step as next, c.outcome
     from field_task_calls c join field_tasks t on t.id = c.task_id
     where t.owner_id = ${ownerId} and (t.assistant_id is null or t.assistant_id = ${a.id}) and c.at > now() - interval '10 days'
@@ -42,138 +85,166 @@ async function context(ownerId: string, a: Assistant) {
       and coalesce((select max(t.at) from field_touches t where t.place_id = p.id), p.created_at) < now() - interval '7 days'
       and coalesce((select t.outcome from field_touches t where t.place_id = p.id and t.outcome is not null order by t.at desc limit 1), '') <> 'not_interested'
       and not exists (select 1 from field_tasks k where k.place_id = p.id and k.status in ('todo','work','back'))
-    order by coalesce((select max(t.at) from field_touches t where t.place_id = p.id), p.created_at) limit 6`)).rows as { name: string; city: string | null }[];
-  // Cards given to an organization but not marked delivered after 2 days.
+    order by coalesce((select max(t.at) from field_touches t where t.place_id = p.id), p.created_at) limit 8`)).rows as { name: string; city: string | null }[];
   const undelivered = (await db.execute(sql`select p.name, d.quantity from voucher_distributions d join nearest_card_batches b on b.id = d.batch_id join card_places p on p.id = d.place_id
     where b.distributor_id = ${ownerId} and d.status = 'assigned' and d.created_at < now() - interval '2 days' order by d.created_at limit 5`)).rows as { name: string; quantity: number }[];
-  // Professionals she added and invited who haven't registered after 3 days.
   const invited = me ? (await db.execute(sql`select coalesce(nullif(business, ''), name) as name from prospects
     where entered_by = ${me} and status in ('link_sent', 'link_clicked') and coalesce(link_sent_at, created_at) < now() - interval '3 days'
     order by link_sent_at limit 8`)).rows as { name: string | null }[] : [];
   const { tryAnotherWay } = await import("./field-calls");
   const anotherWay = await tryAnotherWay(ownerId, PLACE_OWNER);
-  // Her to-call list (2026-11-29): places she saved and nobody has contacted yet — the plan hands them back first.
+  // Her to-call list: places she saved and nobody has contacted yet.
   const toCall = me ? (await db.execute(sql`select p.name, c.name as city, p.contact as phone from card_places p left join cities c on c.id = p.city_id
     where p.active and not p.open_to_claim and coalesce(p.assigned_to, p.created_by) = ${me}
       and not exists (select 1 from field_touches t where t.place_id = p.id)
       and not exists (select 1 from field_steps st where st.place_id = p.id)
-    order by p.created_at limit 30`)).rows as { name: string; city: string | null; phone: string | null }[] : [];
+    order by p.created_at limit 40`)).rows as { name: string; city: string | null; phone: string | null }[] : [];
   const adChanges = (await db.execute(sql`select name, platform from ad_drafts where owner_id = ${ownerId} and status = 'changes' order by updated_at limit 3`)).rows as { name: string; platform: string }[];
-  const areaCities = (await db.execute(sql`select distinct c.name from area_cities a join cities c on c.id = a.city_id where a.owner_id = ${ownerId} order by c.name`)).rows.map((r) => String((r as { name: string }).name));
-  return { votes, soon: soon.filter((x) => new Date(x.at).getTime() < Date.now() + 2 * 86_400_000).slice(0, 4), supply, callbacks, nextLesson, edus, goals, planned, quiet, undelivered, invited, adChanges, areaCities, anotherWay, toCall };
+  // Her part of the region, busiest (most student votes) first.
+  const area = await areaCityList(ownerId);
+  const mine = myCities(area, slot, team);
+  const cityVotes = new Map<string, number>();
+  for (const v of votes) cityVotes.set(v.city.toLowerCase(), (cityVotes.get(v.city.toLowerCase()) ?? 0) + v.votes);
+  const myCityNames = [...mine].sort((x, y) => (cityVotes.get(y.key) ?? 0) - (cityVotes.get(x.key) ?? 0) || x.name.localeCompare(y.name)).map((c) => c.name);
+  const pros = await proTargets(mine.map((c) => c.key), votes);
+  return { votes, soon: soon.filter((x) => new Date(x.at).getTime() < Date.now() + 2 * 86_400_000).slice(0, 4), supply, callbacks, nextLesson, edus, goals, planned, quiet,
+    undelivered, invited, adChanges, anotherWay, toCall, myCities: myCityNames, pros, areaCities: area.map((c) => c.name) };
 }
 
-/** About 45 minutes a task, at least 4 a day (2026-11-26, owner). */
-export const TASK_MINUTES = 45;
-export const tasksForHours = (hours: number) => Math.max(4, Math.min(8, Math.ceil((hours * 60) / TASK_MINUTES)));
-const TIMES = ["9:00 AM", "9:45 AM", "10:30 AM", "11:15 AM", "1:00 PM", "1:45 PM", "2:30 PM", "3:15 PM"];
+/** Kept for older callers: about how many tasks a day of this many hours holds. */
+export const TASK_MINUTES = 40;
+export const tasksForHours = (hours: number) => Math.max(4, Math.ceil((hours * 60) / TASK_MINUTES));
 const PLATFORMS = ["Facebook & Instagram", "TikTok", "Google"];
-const rotate = <T,>(xs: T[], n: number) => (xs.length ? xs.map((_, i) => xs[(i + n) % xs.length]) : xs);
+const rotate = <T,>(xs: T[], n: number) => (xs.length ? xs.map((_, i) => xs[(((i + n) % xs.length) + xs.length) % xs.length]) : xs);
+const REPORT_MIN = 15;
 
-/** One assistant's day. `slot` = this assistant's number on the team, `dayNo` = days since 2026-01-01 (turn-taking). */
-export function rulePlan(c: Awaited<ReturnType<typeof context>>, hours: number, slot: number, dayNo: number, boss: string): PlanTask[] {
-  const n = tasksForHours(hours);
+/**
+ * One assistant's checklist. `slot` = her place on the team (only her must-dos and cities differ from the other
+ * assistant's), `dayNo` = days since 2026-01-01 (cities and the side job change each day).
+ */
+export function rulePlan(c: Awaited<ReturnType<typeof context>>, hours: number, _slot: number, dayNo: number, boss: string): PlanTask[] {
+  const budget = Math.max(60, hours * 60);
   const g = c.goals;
-  const turn = dayNo * 3 + slot; // assistants never share a day's mix, and each one's mix changes daily
-  const open = rotate(c.votes.filter((v) => !v.covered), dayNo + slot);
-  const allCities = [...new Set([...c.votes.map((v) => v.city), ...c.areaCities])];
-  const cities = rotate(allCities, dayNo + slot * Math.ceil(allCities.length / 2)); // each assistant starts in a different city
-  const cardsLeft = c.supply.reduce((a, x) => a + x.left, 0);
-  const quiet = rotate(c.quiet, slot * 3); // two assistants don't get the same check-ins
+  const pool = c.myCities?.length ? c.myCities : (c.areaCities ?? []);
+  const day = rotate(pool, dayNo * 3).slice(0, Math.min(3, pool.length));
+  const cities = day.length ? day : ["your area"];
+  const at = (i: number) => cities[i % cities.length];
+  const cardsLeft = (c.supply ?? []).reduce((a, x) => a + x.left, 0);
 
-  // 1. Must-dos.
+  // 1. Her must-dos.
   const must: PlanTask[] = [];
-  if (c.callbacks.length) must.push({ title: `Follow up: ${c.callbacks.slice(0, 3).map((x) => x.org).join(", ")}`, why: "Call-backs from your recent reports.", kind: "calls", time: "",
-    steps: c.callbacks.slice(0, 3).map((x) => `${x.org} — ${x.next || x.outcome}${x.person ? ` (ask for ${x.person})` : ""}`).concat("Log each call in your report") });
-  if (c.soon.length) must.push({ title: `Get ready: ${c.soon.slice(0, 2).map((x) => x.title).join(", ")}`, why: "Drop-offs, meetings or pop-ups in the next 2 days.", kind: "cards", time: "",
+  if (c.callbacks.length) must.push({ title: `Call back: ${c.callbacks.slice(0, 4).map((x) => x.org).join(", ")}`, why: "Call-backs from your recent reports.", kind: "calls", time: "", minutes: 6 * Math.min(4, c.callbacks.length),
+    steps: c.callbacks.slice(0, 4).map((x) => `${x.org} — ${x.next || x.outcome}${x.person ? ` (ask for ${x.person})` : ""}`).concat("Tap Log a call on each one, even no answer, and set the next call-back day") });
+  if (c.soon.length) must.push({ title: `Confirm ${c.soon.length}: ${c.soon.slice(0, 3).map((x) => x.title).join(", ")}`, why: "Drop-offs, meetings or pop-ups in the next 2 days.", kind: "cards", time: "", minutes: 5 * c.soon.length + 5,
     steps: ["Open each one under Organizations & cards (or Pop-ups)", "Call or email to confirm the day, time and who you'll meet", "Have the cards counted and ready", "Log the confirmation"] });
-  if (c.undelivered.length) must.push({ title: `Update card deliveries: ${c.undelivered.slice(0, 3).map((x) => x.name).join(", ")}`, why: `${c.undelivered.length} organization${c.undelivered.length > 1 ? "s have" : " has"} cards given but not marked delivered.`, kind: "cards", time: "",
-    steps: ["Open each organization under Organizations & cards", "Confirm the cards reached them (call if you're not sure)", "Tap Update delivery and save how many were delivered"] });
-  if (c.invited.length) must.push({ title: `Follow up with ${Math.min(5, c.invited.length)} professionals who haven't signed up`, why: `${c.invited.length} professional${c.invited.length > 1 ? "s" : ""} you invited haven't registered yet.`, kind: "pros", time: "",
+  if (c.undelivered.length) must.push({ title: `Confirm card deliveries at ${c.undelivered.slice(0, 4).map((x) => x.name).join(", ")}`, why: `Cards were given but never marked delivered.`, kind: "cards", time: "", minutes: 5 * Math.min(4, c.undelivered.length),
+    steps: ["Open each organization under Organizations & cards", "Call to confirm the cards reached them", "Tap Update delivery and save how many were delivered"] });
+  const another = c.anotherWay ?? [];
+  if (another.length) must.push({ title: `Try another way: ${another.slice(0, 3).map((x) => x.name).join(", ")}`, why: "No one answered the last 3 calls to these organizations.", kind: "calls", time: "", minutes: 10 * Math.min(3, another.length),
+    steps: [...another.slice(0, 3).map((x) => `${x.name} — find the program manager's email and write, or plan a stop-by`), "Log each one with Log a call (How: Visit or Email)"] });
+  if (c.invited.length) must.push({ title: `Follow up with ${Math.min(5, c.invited.length)} professionals who haven't signed up`, why: `${c.invited.length} professional${c.invited.length > 1 ? "s" : ""} you invited haven't registered yet.`, kind: "pros", time: "", minutes: 5 * Math.min(5, c.invited.length),
     steps: [...c.invited.slice(0, 5).map((x) => `Message ${x.name ?? "them"} — answer questions, resend the sign-up link`), "Add a note on each under Professionals"] });
-  const another = rotate(c.anotherWay ?? [], slot * 2);
-  if (another.length) must.push({ title: `Try another way: ${another.slice(0, 3).map((x) => x.name).join(", ")}`, why: "No one has answered the last 3 calls to these organizations.", kind: "calls", time: "",
-    steps: [...another.slice(0, 3).map((x) => `${x.name} — stop by in person, or find the program manager's email and write to them`), "Log each one with Log a call (How: Visit or Email)"] });
-  if (c.adChanges.length) must.push({ title: `Fix the ad ${boss} sent back: ${c.adChanges[0].name}`, why: `${boss} asked for changes on ${c.adChanges.length} ad${c.adChanges.length > 1 ? "s" : ""}.`, kind: "ads", time: "",
+  if (c.adChanges.length) must.push({ title: `Fix the ad ${boss} sent back: ${c.adChanges[0].name}`, why: `${boss} asked for changes.`, kind: "ads", time: "", minutes: 20,
     steps: ["Open Ads and read the note", "Make the changes", `Send it back to ${boss} for approval`] });
 
-  // 2. The core of the day — organizations & cards, schools, professionals.
-  const core: PlanTask[] = [];
-  let ci = 0, pi = 0, schoolsAdded = false, quietAdded = false, spotsAdded = false, dropAdded = false;
-  const listLeft = [...(c.toCall ?? [])];
-  for (let k = 0; core.length < n + 2 && k < 15; k++) {
-    const city = cities[ci % Math.max(1, cities.length)] ?? "your area";
-    // 0 + 3 organizations & cards · 1 professionals · 2 spots or marketing drop-offs (take turns) · 4 check-ins or colleges
-    const step = (k + turn) % 5;
-    const spotsFirst = turn % 2 === 0;
-    if (step === 2 && !spotsAdded && (spotsFirst || dropAdded)) {
-      spotsAdded = true;
-      core.push({ title: `Find 2 places students hang out in ${city}`, why: "Spots show where students actually are, so pop-ups and visits only happen where they pay off.", kind: "spots", time: "",
-        steps: [`Look for skating rinks, malls, parks, games, youth nights and events in ${city} (Google Maps, Instagram, local event pages, ask organizations you already work with)`, "Write down the busy days and times (or the event's date) and the ages", "Add each one under Spots & events — you scout, you don't approach students", "Note it in your report"] });
-    } else if (step === 2 && !dropAdded) {
-      dropAdded = true;
-      core.push({ title: `Get 3 businesses in ${city} to approve a poster or card drop-off`, why: `A poster or cards at the counter keep bringing in votes after you leave. ${boss} gets an alert with what to bring.`, kind: "marketing", time: "",
-        steps: [`Call or stop by boba and coffee shops, laundromats, libraries, barbershops and beauty supply stores in ${city}`, "Ask the manager if we can put up a poster or leave business cards (never high schools)", "Once they say yes, add it under Marketing drop-offs: who said yes, what they'll take and how many, where it goes, and how and when it gets there", "Log every ask in your report, even the no's"] });
-    } else if ((step === 0 || step === 3) && listLeft.length) {
-      const batch = listLeft.splice(0, 5);
-      core.push({ title: `Call ${batch.length} from your to-call list`, why: `You saved these and nobody has called them yet. ${listLeft.length + batch.length} on your list.`, kind: "calls", time: "",
-        steps: [...batch.map((x) => `${x.name}${x.city ? ` (${x.city})` : ""}${x.phone ? ` — ${x.phone}` : ""}`), "Tap Log a call on each one, even no answer, and set a call-back day"] });
-    } else if (step === 0 || step === 3) {
-      const low = (c.toCall?.length ?? 0) < 10;
-      if (low) { core.push({ title: `Find youth programs in ${city} and save them to your to-call list`, why: "Your to-call list is running low. Save them now, call them on the next days.", kind: "calls", time: "",
-        steps: [`Search Google Maps: "youth program ${city}", "rec center ${city}", "church youth ${city}", "Boys & Girls Club ${city}"`, "Organizations & cards → + Add places to call later (or + Paste a list): name, address, phone", "Save at least 10", "Call the first few today if you have time and log each call"] }); ci++; continue; }
-      core.push({ title: `Find and call 5 youth programs in ${city}`, why: cardsLeft ? `${cardsLeft} GRANTED cards left to place. Youth programs get them to students 13+.` : "Youth programs get GRANTED cards to students 13+.", kind: "calls", time: "",
-        steps: [`Search Google Maps: "youth program ${city}", "rec center ${city}", "church youth ${city}", "Boys & Girls Club ${city}"`, "Call each one and ask for the program manager or teen director", "Offer GRANTED cards for their teens and book a drop-off", "Add each one under Organizations & cards", "Log every call in your report"] });
-      ci++;
-    } else if (step === 1 && open[pi]) {
-      const v = open[pi++];
-      core.push({ title: `Find 3 ${v.category.toLowerCase()} professionals in ${v.city}`, why: `${v.votes} students voted for ${v.category} in ${v.city} and there's no live professional yet.`, kind: "pros", time: "",
-        steps: [`Search Instagram and Google for ${v.category.toLowerCase()} in ${v.city}`, "Add each one under Professionals and email the sign-up link", "Log who you reached in your report"] });
-    } else if (step === 1) {
-      core.push({ title: `Find 3 beauty professionals in ${city}`, why: "Students book where professionals are live.", kind: "pros", time: "",
-        steps: [`Search Instagram and Google for nails, lashes, hair and braids in ${city}`, "Add each one under Professionals and email the sign-up link", "Log who you reached in your report"] });
-    } else if (step === 4 && !quietAdded && quiet.length && (turn % 2 === 0 || schoolsAdded)) {
-      quietAdded = true;
-      core.push({ title: `Check in with ${quiet.slice(0, 3).map((x) => x.name).join(", ")}`, why: "No contact with these organizations in over a week.", kind: "calls", time: "",
-        steps: [...quiet.slice(0, 3).map((x) => `${x.name}${x.city ? ` (${x.city})` : ""} — ask how the cards are going and if they need more`), "Log each call in your report"] });
-    } else if (step === 4 && !schoolsAdded) {
-      schoolsAdded = true;
-      core.push({ title: `Call 3 college counselors in ${city}`, why: "College and trade school counselors can share Nearest as a student resource.", kind: "schools", time: "",
-        steps: [`Find colleges, community colleges and trade schools in ${city} (high schools go through the district — ${boss} handles those)`, "Call the counseling or student services office", "Ask if they'll share Nearest with students and take GRANTED cards", "Add each one under Organizations & cards and log the call"] });
-    } else { ci++; }
-  }
+  // 2. The shared day — the same jobs for every assistant, in her own cities. Votes first, then professionals.
+  const list = [...(c.toCall ?? [])];
+  const quiet = [...(c.quiet ?? [])];
+  const pros = [...(c.pros ?? [])].sort((a, b) => b.votes - a.votes || Number(cities.includes(b.city)) - Number(cities.includes(a.city)) || b.open - a.open);
+  let schools = false, spots = 0, drops = 0, finds = 0, checkins = false, saves = 0, calls = 0;
+  const jobs: ((round: number) => PlanTask | null)[] = [
+    // a. Call the places she saved (oldest first).
+    () => {
+      if (calls >= 3) return null;
+      calls++;
+      if (list.length) {
+        const batch = list.splice(0, 10);
+        return { title: `Call ${batch.length} organizations from your to-call list`, why: `You saved these and nobody has called them yet. Every yes is a place to leave GRANTED cards (${cardsLeft} left).`, kind: "calls", time: "", minutes: 5 * batch.length,
+          steps: [...batch.map((x) => `${x.name}${x.city ? ` (${x.city})` : ""}${x.phone ? ` — ${x.phone}` : ""}`), "Ask for the program manager or teen director, offer GRANTED cards and book a drop-off", "Tap Log a call on each one, even no answer, and set a call-back day"] };
+      }
+      const city = at(finds++);
+      return { title: `Find and call 8 youth programs in ${city}`, why: `Youth programs get GRANTED cards to students 13+${cardsLeft ? ` (${cardsLeft} cards left)` : ""}.`, kind: "calls", time: "", minutes: 45,
+        steps: [`Search Google Maps: "youth program ${city}", "rec center ${city}", "church youth ${city}", "Boys & Girls Club ${city}"`, "Call each one and ask for the program manager or teen director", "Offer GRANTED cards and book a drop-off", "Add each one under Organizations & cards and log every call"] };
+    },
+    // b. Fill tomorrow's to-call list.
+    () => {
+      if (saves >= 1) return null;
+      saves++;
+      const city = at(finds++);
+      return { title: `Find and save 15 organizations in ${city} to your to-call list`, why: "Youth programs, rec centers, churches and nonprofits that serve students. These are the calls for the next days.", kind: "calls", time: "", minutes: 35,
+        steps: [`Search Google Maps and Google: youth programs, rec centers, church youth groups, Boys & Girls Clubs, YMCAs, nonprofits and libraries in ${city}`, "Skip anything already in Organizations & cards", "Organizations & cards → + Add places to call later (or + Paste a list): name, address, phone", "Save at least 15"] };
+    },
+    // c. Posters and cards at businesses where students go.
+    () => {
+      if (drops >= 2) return null;
+      const city = at(1 + drops++);
+      return { title: `Get 4 businesses in ${city} to approve a poster or card drop-off`, why: `A poster or cards at the counter keep bringing in votes after you leave. ${boss} gets an alert with what to bring.`, kind: "marketing", time: "", minutes: 45,
+        steps: [`Call or stop by boba and coffee shops, laundromats, libraries, barbershops, beauty supply stores and gyms in ${city}`, "Ask the manager if we can put up a poster or leave cards (never high schools)", "Each yes → Marketing drop-offs: who said yes, what they'll take, where it goes, how and when it gets there", "Log every ask, even the no's"] };
+    },
+    // d. Where students hang out.
+    () => {
+      if (spots >= 1) return null;
+      const city = at(2 + spots++);
+      return { title: `Find 3 places students hang out in ${city}`, why: "Spots show where students actually are, so pop-ups and visits pay off.", kind: "spots", time: "", minutes: 25,
+        steps: [`Look for skating rinks, malls, parks, games, youth nights and events in ${city} (Google Maps, Instagram, local event pages)`, "Write down the busy days and times (or the event date) and the ages", "Add each one under Spots & events — you scout, you don't approach students"] };
+    },
+    // e. Professionals — only where spots are still open.
+    () => {
+      const t = pros.shift();
+      if (!t) return null;
+      const n = Math.min(5, Math.max(3, t.open));
+      return { title: `Find ${n} ${t.category.toLowerCase()} professionals in ${t.city}`, why: `${t.open} ${t.category} spot${t.open > 1 ? "s" : ""} still open in ${t.city}${t.votes ? ` and ${t.votes} student${t.votes > 1 ? "s" : ""} voted for it` : ""}. When the spots fill, this stops.`, kind: "pros", time: "", minutes: 8 * n,
+        steps: [`Search Instagram, TikTok and Google for ${t.category.toLowerCase()} in ${t.city}`, "Check they work in or near the city and have recent work posted", "Add each one under Professionals and email the sign-up link", "Log who you reached"] };
+    },
+    // f. Check-ins, or college and trade school counselors.
+    () => {
+      if (!checkins && quiet.length >= 2) {
+        checkins = true;
+        const q = quiet.splice(0, 5);
+        return { title: `Check in with ${q.length} organizations you haven't talked to in a week`, why: "Keep the cards moving: ask how they're going and if they need more.", kind: "calls", time: "", minutes: 6 * q.length,
+          steps: [...q.map((x) => `${x.name}${x.city ? ` (${x.city})` : ""}`), "Log each call; set a call-back day if needed"] };
+      }
+      if (schools) return null;
+      schools = true;
+      const city = at(0);
+      return { title: `Call 3 college or trade school counselors near ${city}`, why: "Counselors can share Nearest as a student resource and take GRANTED cards.", kind: "schools", time: "", minutes: 30,
+        steps: [`Find colleges, community colleges and trade schools in or near ${city} (high schools go through the district — ${boss} handles those)`, "Call the counseling or student services office", "Ask if they'll share Nearest with students and take GRANTED cards", "Add each one under Organizations & cards and log the call"] };
+    },
+  ];
 
-  // 3. Side jobs — at most two a day, taking turns so each comes up regularly.
+  // 3. One side job a day — the same one for every assistant.
   const side: PlanTask[] = [];
   if (!g.popups.met) side.push(g.popups.full
-    ? { title: `Confirm the planned pop-ups${c.planned.length ? `: ${c.planned.map((p) => p.name).join(", ")}` : ""}`, why: `${g.popups.done} of ${g.popups.goal} pop-ups confirmed for ${g.month}.`, kind: "popups", time: "", steps: ["Call each host to confirm the date, time and any fee", `Anything that costs money needs ${boss}'s OK first`, "Mark it Confirmed when it's set"] }
-    : { title: `Find 1 pop-up for ${g.month}`, why: `${g.popups.done} of ${g.popups.goal} pop-ups set for ${g.month} (all of Nearest).`, kind: "popups", time: "", steps: ["Look for vendor markets this month, or ask an organization you already work with for free space", "Write down the vendor fee, date, address and host", "Add it under Pop-ups"] });
+    ? { title: `Confirm the planned pop-ups${c.planned.length ? `: ${c.planned.map((p) => p.name).join(", ")}` : ""}`, why: `${g.popups.done} of ${g.popups.goal} pop-ups confirmed for ${g.month}.`, kind: "popups", time: "", minutes: 20, steps: ["Call each host to confirm the date, time and any fee", `Anything that costs money needs ${boss}'s OK first`, "Mark it Confirmed when it's set"] }
+    : { title: `Find 1 pop-up for ${g.month} in ${at(0)} or ${at(1)}`, why: `${g.popups.done} of ${g.popups.goal} pop-ups set for ${g.month} (all of Nearest).`, kind: "popups", time: "", minutes: 30, steps: ["Look for vendor markets this month, or ask an organization you already work with for free space", "Write down the vendor fee, date, address and host", "Add it under Pop-ups"] });
   if (!g.educators.met) side.push(c.edus.length && g.educators.done + g.educators.working >= g.educators.goal
-    ? { title: "Follow up with the video educators in progress", why: `${g.educators.done} of ${g.educators.goal} educators done (agreement signed and video uploaded).`, kind: "edu", time: "", steps: ["Open Video educators", "Check who still needs a price, an agreement or their video", "Message each one and log it"] }
-    : { title: "Find 1 educator for a training video", why: `${g.educators.done} of ${g.educators.goal} video educators done for all of Nearest.`, kind: "edu", time: "", steps: ["Search Instagram, TikTok and YouTube for step-by-step tutorials", "Reach out using the script on Video educators", "Log them with their price"] });
-  const platform = PLATFORMS[turn % PLATFORMS.length];
-  side.push({ title: `Prepare a ${platform} ad for ${boss} to approve`, why: "Ads bring students to vote and professionals to sign up.", kind: "ads", time: "",
-    steps: [`Open Ads and start a ${platform} draft`, "Pick the city and who it's for (students or professionals)", "Write the headline and text and add the creative link", `Send it to ${boss} for approval — never pay for anything`] });
-  side.push({ title: "Google Trends: what people near you search for", why: `Shows ${boss} which services to recruit first.`, kind: "research", time: "",
+    ? { title: "Follow up with the video educators in progress", why: `${g.educators.done} of ${g.educators.goal} educators done.`, kind: "edu", time: "", minutes: 20, steps: ["Open Video educators", "Check who still needs a price, an agreement or their video", "Message each one and log it"] }
+    : { title: "Find 2 educators for training videos", why: `${g.educators.done} of ${g.educators.goal} video educators done for all of Nearest.`, kind: "edu", time: "", minutes: 30, steps: ["Search Instagram, TikTok and YouTube for step-by-step tutorials", "Reach out using the script on Video educators", "Log them with their price"] });
+  side.push({ title: `Prepare a ${PLATFORMS[dayNo % PLATFORMS.length]} ad for ${at(0)} for ${boss} to approve`, why: "Ads bring students to vote and professionals to sign up.", kind: "ads", time: "", minutes: 30,
+    steps: [`Open Ads and start a ${PLATFORMS[dayNo % PLATFORMS.length]} draft`, `Set the city (${at(0)}) and who it's for (students or professionals)`, "Write the headline and text and add the creative link", `Send it to ${boss} for approval — never pay for anything`] });
+  side.push({ title: `Google Trends: beauty searches around ${at(0)}`, why: `Shows ${boss} which services to recruit first.`, kind: "research", time: "", minutes: 20,
     steps: ["Open Google Trends, set Texas and the past 90 days", "Compare nails, lashes, braids, hair and barber", "Note the top 3 and the cities searching most", `Add it as a note in your report for ${boss}`] });
-  if (c.nextLesson) side.push({ title: `Training: ${c.nextLesson.title}`, why: c.nextLesson.why, kind: "training", time: "", steps: ["Open Training", `Work through ${c.nextLesson.title} and tick each step`] });
-  const sides = rotate(side, (dayNo + slot) * 2).slice(0, 2); // two assistants never get the same side jobs on a day
+  if (c.nextLesson) side.push({ title: `Training: ${c.nextLesson.title}`, why: c.nextLesson.why, kind: "training", time: "", minutes: 20, steps: ["Open Training", `Work through ${c.nextLesson.title} and tick each step`] });
+  const sideJob = side.length ? side[dayNo % side.length] : null;
 
-  // Must-dos first (leave room for one side job), then core and side jobs mixed through the day.
-  const plan = must.slice(0, Math.max(0, n - 2));
-  // Every day has professional recruiting in it (when nothing from the must-dos already covers it).
-  const room = n - plan.length - sides.length;
-  if (!plan.some((t) => t.kind === "pros") && room > 1 && !core.slice(0, room).some((t) => t.kind === "pros")) {
-    const i = core.findIndex((t) => t.kind === "pros");
-    if (i > 0) core.splice(1, 0, ...core.splice(i, 1));
+  // Build: must-dos, then the shared jobs in order (round after round) until the hours are full, the side job in the
+  // middle, and the report last.
+  const plan: PlanTask[] = [];
+  let used = 0;
+  const add = (t: PlanTask | null) => { if (t && used + t.minutes <= budget - REPORT_MIN + 10) { plan.push(t); used += t.minutes; return true; } return false; };
+  for (const t of must) add(t);
+  let sideAdded = !sideJob;
+  for (let round = 0; round < 4 && used < budget - REPORT_MIN - 10; round++) {
+    for (const job of jobs) {
+      if (used >= budget - REPORT_MIN - 10) break;
+      if (!sideAdded && used >= (budget - REPORT_MIN) / 2) sideAdded = add(sideJob) || true;
+      add(job(round));
+    }
   }
-  const rest = [...core]; let s = 0;
-  while (plan.length < n && (rest.length || s < sides.length)) {
-    if (s < sides.length && (plan.length === 2 || plan.length === n - 1 || !rest.length)) plan.push(sides[s++]);
-    else if (rest.length) plan.push(rest.shift()!);
-    else break;
-  }
-  return goalFilter(plan.slice(0, n), g).map((t, i) => ({ ...t, time: TIMES[i] ?? "" }));
+  if (!sideAdded) add(sideJob);
+  plan.push({ title: "Finish today's report", why: `${boss} reads it tomorrow morning — every call and visit counts, even the no's.`, kind: "general", time: "", minutes: REPORT_MIN,
+    steps: ["Make sure every call has Log a call with how it went", "Set a call-back day on everyone you need to reach again", "Mark each task Done with a short summary"] });
+  return goalFilter(plan, g);
 }
 
 /** Drop tasks the goals say aren't needed (pop-ups this month are set, or the educators are in). */
@@ -186,7 +257,7 @@ async function aiWording(plan: PlanTask[], c: Awaited<ReturnType<typeof context>
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key || !plan.length) return plan;
   const { AI_MODEL } = await import("./outreach-ai");
-  const system = `You write the daily task list for an outreach assistant at Nearest, a platform where verified students book beauty professionals. She works ${boss}'s area. You get today's tasks already chosen — keep EVERY task, in the SAME order, with the SAME "kind" and "time". Only make the title, why and steps clearer and more specific using the data (real organization names, cities and numbers). Never add, remove or swap tasks. Never contact students directly; anything that costs money needs ${boss}'s OK. Return ONLY a JSON array of exactly ${plan.length} objects: {"title", "why" (one sentence), "steps" (3–5 short steps), "kind", "time"}.`;
+  const system = `You write the daily task list for an outreach assistant at Nearest, a platform where verified students book beauty professionals. She works ${boss}'s area. You get today's checklist already chosen — keep EVERY task, in the SAME order, with the SAME "kind", "time" and "minutes", and keep every number, city and organization name in the titles. Only make the why and steps clearer and more specific using the data. Never add, remove or swap tasks, and never change how much work a task is. Never contact students directly; anything that costs money needs ${boss}'s OK. Return ONLY a JSON array of exactly ${plan.length} objects: {"title", "why" (one sentence), "steps" (3–5 short steps), "kind", "time"}.`;
   const user = JSON.stringify({ tasks: plan, data: { studentVotes: c.votes.map((v) => ({ city: v.city, service: v.category, votes: v.votes, liveProThere: v.covered })), callBacks: c.callbacks, comingUp: c.soon.map((s) => ({ kind: s.kind, at: s.at, title: s.title })), quietOrganizations: c.quiet, cardsLeft: c.supply.reduce((a, s) => a + s.left, 0) } });
   try {
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
@@ -200,7 +271,7 @@ async function aiWording(plan: PlanTask[], c: Awaited<ReturnType<typeof context>
       const a = arr[i];
       if (!a || typeof a.title !== "string" || !a.title.trim()) return t;
       const steps = (Array.isArray(a.steps) ? a.steps : []).map((x) => String(x).slice(0, 300)).filter(Boolean).slice(0, 6);
-      return { ...t, title: a.title.slice(0, 160), why: String(a.why ?? t.why).slice(0, 300), steps: steps.length ? steps : t.steps };
+      return { ...t, title: t.title, why: String(a.why ?? t.why).slice(0, 300), steps: steps.length ? steps : t.steps };
     });
   } catch { return plan; }
 }
@@ -227,23 +298,38 @@ export async function makePlan(ownerId: string, day = centralToday(), opts: { fo
   const boss = owner?.firstName?.trim() || "the owner";
   const team = (await assistantsOf(ownerId)).sort((a, b) => a.id.localeCompare(b.id));
   const label = new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" });
-  let made = 0; const copies: string[] = [];
+  let made = 0; let told = 0; const copies: string[] = [];
+  const line = (t: { time?: string | null; title: string; minutes?: number | null }) => `☐ ${t.time ? `${t.time} — ` : ""}${t.title}${t.minutes ? ` (about ${t.minutes} min)` : ""}`;
   for (const [slot, a] of team.entries()) {
-    const exists = await db.select({ id: fieldTasks.id }).from(fieldTasks).where(and(eq(fieldTasks.ownerId, ownerId), eq(fieldTasks.dueDate, day), eq(fieldTasks.source, "ai"),
-      sql`(${fieldTasks.assistantId} = ${a.id} or ${fieldTasks.assistantId} is null)`)).limit(1);
-    if (exists.length && !opts.force) continue;
-    const c = await context(ownerId, a);
-    const plan = await aiWording(rulePlan(c, s.hours, slot, dayNumber(day), boss), c, boss);
-    if (!plan.length) continue;
-    await db.insert(fieldTasks).values(plan.map((t) => ({ ownerId, assistantId: a.id, title: t.title, why: t.why, steps: t.steps, dueDate: day, dueTime: t.time || null, kind: t.kind, source: "ai", createdBy: opts.actorId ?? null })));
-    made += plan.length;
-    const list = plan.map((t) => `• ${t.time ? `${t.time} — ` : ""}${t.title}`).join("\n");
-    await tellAssistant(a, `Your plan for ${label} is ready`, `${plan.length + copied} tasks, about ${s.hours} hours:\n${list}`, "/outreach");
-    copies.push(`${a.name ?? a.email ?? "Assistant"}:\n${list}`);
+    const who = a.name ?? a.email ?? "Assistant";
+    // Each assistant is handled on her own (2026-11-30 fix): a cron run that stopped part way — or two runs at once —
+    // used to leave an assistant with tasks but no "Your plan is ready" notice, and left her off the owner's copy.
+    const ref = `plan:${day}:${a.id}`;
+    const toldAlready = a.userId ? (await db.execute(sql`select 1 from notifications where user_id = ${a.userId} and kind = 'field'
+      and (ref_id = ${ref} or (title = ${`Your plan for ${label} is ready`} and created_at > now() - interval '24 hours')) limit 1`)).rows.length > 0 : false;
+    const have = await db.select({ title: fieldTasks.title, time: fieldTasks.dueTime, minutes: fieldTasks.minutes }).from(fieldTasks).where(and(eq(fieldTasks.ownerId, ownerId), eq(fieldTasks.dueDate, day), eq(fieldTasks.source, "ai"),
+      sql`(${fieldTasks.assistantId} = ${a.id} or ${fieldTasks.assistantId} is null)`)).orderBy(sql`${fieldTasks.seq} asc nulls last`, fieldTasks.dueTime, fieldTasks.createdAt);
+    if (toldAlready && !opts.force) { if (have.length) copies.push(`${who} (sent earlier):\n${have.map(line).join("\n")}`); continue; }
+    let list: string; let count: number;
+    if (have.length && !opts.force) {
+      // Her tasks were made but she was never told — tell her now.
+      list = have.map(line).join("\n"); count = have.length;
+    } else {
+      const c = await context(ownerId, a, slot, team.length);
+      const plan = await aiWording(rulePlan(c, s.hours, slot, dayNumber(day), boss), c, boss);
+      if (!plan.length) { copies.push(`${who}: no plan today — nothing to plan.`); continue; }
+      await db.insert(fieldTasks).values(plan.map((t, i) => ({ ownerId, assistantId: a.id, title: t.title, why: t.why, steps: t.steps, dueDate: day, dueTime: t.time || null, minutes: t.minutes, seq: i + 1, kind: t.kind, source: "ai", createdBy: opts.actorId ?? null })));
+      made += plan.length;
+      list = plan.map(line).join("\n"); count = plan.length;
+    }
+    await tellAssistant(a, `Your plan for ${label} is ready`, `${count + copied} tasks, about ${s.hours} hours:\n${list}`, "/outreach", ref);
+    told++;
+    copies.push(`${who}:\n${list}`);
   }
   await db.insert(fieldPlanSettings).values({ ownerId, lastPlanDate: day, updatedAt: new Date() }).onConflictDoUpdate({ target: fieldPlanSettings.ownerId, set: { lastPlanDate: day, updatedAt: new Date() } });
-  if (copies.length) await tellOwnerTask(ownerId, `Today's field plans were sent (${made + copied} tasks)`, `Nearest AI sent each assistant her own plan for ${label}:\n\n${copies.join("\n\n")}`, "/admin/field/tasks");
-  return { made: made + copied, skipped: made === 0 && copied === 0 };
+  // The owner's copy lists EVERY assistant on the team — only sent when someone was told in this run.
+  if (told) await tellOwnerTask(ownerId, `Today's field plans were sent`, `Nearest AI sent each assistant her own plan for ${label}:\n\n${copies.join("\n\n")}`, "/admin/field/tasks");
+  return { made: made + copied, told, skipped: made === 0 && copied === 0 && told === 0 };
 }
 
 /** Cron (every 15 min): each owner with an active assistant gets one plan per weekday at their send hour or later. */
@@ -277,9 +363,20 @@ export async function runFieldPlans() {
   let plans = 0;
   for (const o of owners) {
     const s = await planSettings(o.id);
-    if (!s.on || hour < s.hour || s.lastPlanDate === day || hour > 17) continue;
-    const r = await makePlan(o.id, day);
-    if (!r.skipped) plans++;
+    // Not gated on lastPlanDate any more: makePlan is safe to repeat (each assistant is planned and told once a day),
+    // so a run that stopped part way is finished by the next one.
+    if (!s.on || hour < s.hour || hour > 17) continue;
+    // One run per owner at a time (two cron runs overlapping planned the same team twice).
+    const lockKey = `field.plan_lock.${o.id}`;
+    const lock = await db.execute(sql`insert into platform_settings (key, value) values (${lockKey}, ${JSON.stringify({ at: Date.now() })}::jsonb)
+      on conflict (key) do update set value = excluded.value where (platform_settings.value->>'at')::bigint < ${Date.now() - 10 * 60_000} returning key`);
+    if (!lock.rows.length) continue;
+    try {
+      const r = await makePlan(o.id, day);
+      if (!r.skipped) plans++;
+    } finally {
+      await db.execute(sql`delete from platform_settings where key = ${lockKey}`);
+    }
   }
   return { plans, at: hourLabel(hour) };
 }

@@ -13,6 +13,7 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return new Response("Unauthorized", { status: 401 });
   // Booking requests first, so students and pros are told (the general sweep below would expire them silently).
   const outreach = await safe("outreach", async () => (await import("@/lib/outreach-mail")).runOutreach()); // runs early so slow jobs below can never starve it. Professional Outreach emails + follow-ups
+  const fieldPlans = await safe("fieldPlans", async () => (await import("@/lib/field-plan")).runFieldPlans()); // early (2026-11-30): slow jobs below once cut it off part way. Owners' assistants: daily plan, each assistant told once
   const requestsExpired = await safe("requestsExpired", async () => (await import("@/lib/requests")).expireRequests()); // unanswered requests + accepted-but-unpaid
   const requestReminders = await safe("requestReminders", async () => (await import("@/lib/requests")).remindPendingRequests()); // one "still waiting" reminder to the pro
   const spotsReleased = await safe("spotsReleased", async () => (await import("@/lib/requests")).releaseUnactivated()); // (membership on only) no activation 7 days after a first request
@@ -33,7 +34,6 @@ export async function GET(req: Request) {
   const spinsExpired = await safe("spinsExpired", async () => (await import("@/lib/reward-wheel")).expireSpins()); // reward holds (wheel + scratch-off) that ran out go back
   const scratchReleased = await safe("scratchReleased", async () => (await import("@/lib/reward-wheel")).releaseUnverifiedScratch()); // scratch-off rewards on accounts that never verified go back
   const liveClasses = await safe("liveClasses", async () => (await import("@/lib/live-classes")).runLiveClasses()); // Model Call Classes: below minimum at sign-up close → cancel + credit; past → done
-  const fieldPlans = await safe("fieldPlans", async () => (await import("@/lib/field-plan")).runFieldPlans()); // owners' assistants: daily AI plan at the owner's send hour (weekdays)
   const indexNow = await safe("indexNow", async () => (await import("@/lib/indexnow")).pingSitemap()); // Bing & co.: public pages, once a day
   return Response.json({ result, liveClasses, fieldPlans, spinsExpired, scratchReleased, coverageNotices, enrollmentHolds, lookIndex, indexNow, reminders, steppedUp, seatsReleased, bundlesExpired, verifyReminders, setupReminders, outreach, broadcastSent, requestsExpired, requestReminders, spotsReleased, membershipsEnded, inactiveSpots, campaign });
 }

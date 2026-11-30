@@ -76,7 +76,7 @@ function TaskTable({ rows, base, owner, boss }: { rows: TaskRow[]; base: string;
     <table className="tbl"><thead><tr><th>Task</th><th>Due</th><th>Status</th>{owner && <th>From</th>}</tr></thead>
       <tbody>{rows.map((t) => (
         <tr key={t.id}><td><Link className="link b" href={`${base}/task/${t.id}`}>{t.title}</Link>{t.priority === "high" && <> <span className="tag warn">Priority</span></>}
-          <div className="xs muted">{KIND[t.kind] ?? t.kind}{t.calls.length ? ` · ${t.calls.length} in report` : ""}{t.needsMsg && t.status === "needs" ? ` · “${t.needsMsg.slice(0, 80)}”` : ""}</div></td>
+          <div className="xs muted">{["done", "approved"].includes(t.status) ? "☑ " : "☐ "}{KIND[t.kind] ?? t.kind}{t.minutes ? ` · about ${t.minutes} min` : ""}{t.calls.length ? ` · ${t.calls.length} in report` : ""}{t.needsMsg && t.status === "needs" ? ` · “${t.needsMsg.slice(0, 80)}”` : ""}</div></td>
           <td className="small">{dayLabel(t.dueDate)}{t.dueTime ? ` · ${t.dueTime}` : ""}</td><td>{statusTag(t.status, boss)}</td>{owner && <td className="xs">{SOURCE[t.source] ?? t.source}</td>}</tr>
       ))}</tbody></table>
   );
@@ -97,7 +97,7 @@ export async function TodayTasks({ actor, base, userId }: { actor: FieldActor; b
       <TimeBar time={userId ? mins.get(userId) : undefined} goal={s.hours} />
       {rows.length === 0 ? <span className="small muted">No tasks for today yet. Your plan arrives by {hourLabel(s.hour)} on weekdays.</span> : (
         <>
-          <span className="small">{left === 0 ? "Everything for today is done." : `${left} of ${rows.length} left.`}</span>
+          <span className="small">{left === 0 ? "Everything for today is done." : `${left} of ${rows.length} left.`}{(() => { const m = rows.reduce((a, t) => a + (t.minutes ?? 0), 0); return m ? ` Today's checklist is about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""} of work — work it top to bottom.` : ""; })()}</span>
           <TaskTable rows={rows} base={base} owner={false} boss={boss} />
         </>
       )}
@@ -178,7 +178,7 @@ async function PlanCard({ actor }: { actor: FieldActor }) {
   return (
     <section className="card" style={{ gap: 12 }}>
       <span className="eyebrow">Daily AI plan</span>
-      <span className="xs muted">Every weekday at your send time, Nearest AI writes each assistant her own plan covering all the work: call-backs, drop-offs and card deliveries, professionals she invited who haven&apos;t signed up, ads sent back, new youth programs and organizations, check-ins with quiet organizations, school counselors, professionals where students voted — plus at most two side jobs a day that take turns (pop-ups, video educators, a new ad, Google Trends, training). Pop-ups and educators are never more than one task a day, and stop once the month&apos;s goals are met. Your every-weekday tasks come first. She gets it in the app and by email; you get a copy.{s.lastPlanDate ? ` Last plan: ${dayLabel(s.lastPlanDate)}.` : ""}</span>
+      <span className="xs muted">Every weekday at your send time each assistant gets a checklist that fills the hours of work below. Both get the same jobs in the same order, each in her own part of your area (your cities are split between them, county by county), 3 of her cities a day. Her call-backs and anything due come first; then votes first — her to-call list, new organizations to save, poster and card drop-offs, places students hang out — then professionals, only where a city still has open spots in that service (full ones drop off), check-ins or college counselors, one side job (the same for both) and her report last. Every task says how much work it is and about how long it takes. You get a copy listing both.{s.lastPlanDate ? ` Last plan: ${dayLabel(s.lastPlanDate)}.` : ""}</span>
       <ActionForm action={savePlanSettings} submitLabel="Save plan settings">
         <div className="grid3">
           <label className="row small" style={{ gap: 8 }}><input type="checkbox" name="on" defaultChecked={s.on} /> Send a plan every weekday</label>
@@ -207,7 +207,7 @@ export async function TaskDetail({ actor, base, id }: { actor: FieldActor; base:
     <div className="col" style={{ gap: 18 }}>
       <Link className="link xs" href={`${base}/tasks`}>← Tasks</Link>
       <section className="card" style={{ gap: 10 }}>
-        <div className="row between" style={{ flexWrap: "wrap" }}><span className="eyebrow">{dayLabel(t.dueDate)}{t.dueTime ? ` · ${t.dueTime}` : ""} · {KIND[t.kind]} · {from}</span>{statusTag(t.status, owner ? "you" : boss)}</div>
+        <div className="row between" style={{ flexWrap: "wrap" }}><span className="eyebrow">{dayLabel(t.dueDate)}{t.dueTime ? ` · ${t.dueTime}` : ""} · {KIND[t.kind]}{t.minutes ? ` · about ${t.minutes} min` : ""} · {from}</span>{statusTag(t.status, owner ? "you" : boss)}</div>
         <h2 className="disp h2">{t.title}</h2>
         {t.why && <p className="p small">{t.why}</p>}
         {t.placeId && <Link className="btn ghost sm" style={{ width: "auto", alignSelf: "flex-start" }} href={`${base}/org/${t.placeId}`}>Open the organization and log the call</Link>}

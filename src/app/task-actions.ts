@@ -215,7 +215,8 @@ export async function makePlanNow(_: FormState, form: FormData): Promise<FormSta
   const { makePlan } = await import("@/lib/field-plan");
   const r = await makePlan(a.user.id, day, { actorId: a.user.id });
   refresh();
-  return r.skipped ? { error: "That day already has an AI plan." } : { ok: `Plan made: ${r.made} tasks. Your assistant and you were sent a copy.` };
+  return r.skipped ? { error: "That day already has an AI plan, and every assistant was already sent hers." }
+    : { ok: r.made ? `Plan made: ${r.made} tasks. Your assistants and you were sent a copy.` : `Every assistant who hadn't been sent her plan was sent it now. You got a copy.` };
 }
 
 /**
