@@ -61,7 +61,7 @@ export async function voteServices(cityId: number) {
 }
 
 /** Save (or update) this browser's vote. Saved BEFORE the thank-you screen. */
-export async function submitVote(input: { state: string; cityId: number; schoolId: number | null; schoolOther: string; categories: string[]; online?: boolean; tap?: boolean; friend?: boolean }): Promise<{ ok: true; eventId?: string } | { error: string }> {
+export async function submitVote(input: { state: string; cityId: number; schoolId: number | null; schoolOther: string; categories: string[]; online?: boolean; tap?: boolean; friend?: boolean }): Promise<{ ok: true; eventId?: string; voucher?: VoucherResult } | { error: string }> {
   const state = String(input.state ?? "").toUpperCase().slice(0, 2);
   const city = Number.isInteger(input.cityId) ? await db.query.cities.findFirst({ where: and(eq(cities.id, input.cityId), eq(cities.state, state)) }) : null;
   if (!city) return { error: "Choose your state and the city you live in." };
@@ -82,7 +82,7 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   const picks = [...new Set((input.categories ?? []).map(String).filter((c) => valid.has(c) && !HIDDEN.has(c)))].slice(0, 20);
   if (!picks.length) return { error: "Pick at least one service you'd like in your city." };
   const sid = (await voteSession(true))!;
-  if (friend && friend.sessionId === sid) return { error: "This is your own share link — send it to a friend so they can vote and scratch too." };
+  if (friend && friend.sessionId === sid) return { error: "This is your own share link — send it to a friend so they can vote and get their own reward too." };
   const viewer = await getViewer();
   const userId = viewer?.user?.accountType === "student" ? viewer.user.id : null;
   const visit = online ? (await db.select().from(adVisits).where(eq(adVisits.sessionId, sid)).orderBy(sql`${adVisits.createdAt} desc`).limit(1))[0] : undefined;
@@ -93,6 +93,11 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   await db.insert(studentVotes).values({ sessionId: sid, ...values, ...(userId ? { userId, linkedAt: new Date() } : {}) })
     .onConflictDoUpdate({ target: studentVotes.sessionId, set: values });
   if (online) { await sendAdEvent("Vote", `vote-${sid}`); return { ok: true, eventId: `vote-${sid}` }; }
+  // Friend's share link on a voucher certificate: the friend gets the SAME voucher accepted — nothing to type.
+  if (friend && !friend.scratch) {
+    const b = await db.query.nearestCardBatches.findFirst({ where: eq(nearestCardBatches.id, friend.batchId) });
+    if (b) return { ok: true, voucher: await finishVoucher(b) };
+  }
   return { ok: true };
 }
 
@@ -202,7 +207,7 @@ export async function spinWheel() {
 
 /** "Share with a friend" link for this browser's scratch-off reward (null when it can't share). */
 export async function shareWithFriend() {
-  return myShareLink();
+  return myShareLink((await getViewer())?.user?.id ?? null);
 }
 
 /** Hold the reward for 3 days with an email. */

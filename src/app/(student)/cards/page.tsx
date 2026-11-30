@@ -4,6 +4,8 @@ import { myCards, cardLabel, validThruLabel, activateDays } from "@/lib/nearest-
 import { NearestCardForm } from "@/components/NearestCardForm";
 import { GrantedCard } from "@/components/GrantedCard";
 import { CardPlacesList } from "@/components/CardPlacesList";
+import { FriendShare } from "@/components/FriendShare";
+import { myShareLink } from "@/lib/friend-share";
 import { TopBar } from "@/components/TopBar";
 import { Tabs } from "@/components/Tabs";
 import { fmtDate, money } from "@/lib/time";
@@ -22,6 +24,8 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
   const [cards, days, settings] = await Promise.all([myCards(user.id), activateDays(), (await import("@/lib/settings")).getSettings()]);
   // Scratch-off rewards go back to the pool if the account isn't verified in time (Rules & Settings → vouchers.release_unverified_days).
   const keepDays = Number(settings["vouchers.release_unverified_days"] ?? 30) || 30;
+  // Share with a friend: same link as on the thank-you screen after the scratch-off (printed card or tap).
+  const share = await myShareLink(user.id).catch(() => null);
   const current = cards.filter((x) => x.state !== "used");
   const used = cards.filter((x) => x.state === "used");
   return (
@@ -58,6 +62,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
             {bookingId && <Link className="link xs" href={`/bookings/${bookingId}`}>See the booking (you can switch or remove the card there)</Link>}
           </div>
         ))}
+        {share && <FriendShare share={share} />}
         {used.length > 0 && <h3 className="eyebrow p">Used cards</h3>}
         {used.map(({ c, b, bookingId, bPaidAt }) => (
           <div key={c.id} className="card" style={{ gap: 4, opacity: 0.7 }}>

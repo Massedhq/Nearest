@@ -1682,6 +1682,7 @@ export const studentVotes = pgTable("student_votes", {
   // Share with a friend (2026-11-29): the card holder's own share code (/f/<code>) and, on a friend's vote, whose share link brought them.
   shareCode: text("share_code"),
   sharedByVoteId: uuid("shared_by_vote_id"),
+  shareBatchId: uuid("share_batch_id"), // the card/voucher the share link gives out (scratch pool row or voucher certificate)
   sourcePlaceId: uuid("source_place_id"),
   sourceText: text("source_text"),
   voucherTries: integer("voucher_tries").notNull().default(0),

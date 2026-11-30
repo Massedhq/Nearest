@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { scratchInfo, scratchCard, holdReward, shareWithFriend } from "@/app/vote-actions";
+import { FriendShare } from "@/components/FriendShare";
 import { GrantedCard } from "@/components/GrantedCard";
 
 type Won = { label: string; kind: string; holdUntil: string; line: string; email?: string | null; status?: string };
@@ -13,7 +14,7 @@ const REVEAL_AT = 0.45; // share of the silver scratched away before the rest fa
  * moment the student starts scratching; the silver only uncovers that saved result. One result per vote — coming back
  * shows the same reward. Separate from the online reward wheel.
  */
-export function ScratchOff({ signedIn }: { signedIn: boolean }) {
+export function ScratchOff({ signedIn, friend = false }: { signedIn: boolean; friend?: boolean }) {
   const [won, setWon] = useState<Won | null>(null);
   const [ready, setReady] = useState(false);
   const [revealed, setRevealed] = useState(false);
@@ -21,8 +22,7 @@ export function ScratchOff({ signedIn }: { signedIn: boolean }) {
   const [email, setEmail] = useState("");
   const [held, setHeld] = useState<string | null>(null);
   const [busy, start] = useTransition();
-  const [share, setShare] = useState<{ url: string; left: number; limit: number } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [share, setShare] = useState<{ url: string; left: number; limit: number; kind: "scratch" | "voucher" } | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const asked = useRef(false), down = useRef(false), moves = useRef(0), cleared = useRef(false), last = useRef<{ x: number; y: number } | null>(null);
 
@@ -97,7 +97,7 @@ export function ScratchOff({ signedIn }: { signedIn: boolean }) {
 
   const accountButtons = (
     <>
-      <Link className="btn" href={signedIn ? "/cards" : "/sign-up"}>{signedIn ? "Add it to my account" : "Finish creating my account"}</Link>
+      <Link className="btn" href={signedIn ? "/cards" : "/sign-up"}>{signedIn ? "Add it to my account" : friend ? "Create my free account" : "Finish creating my account"}</Link>
       {!signedIn && <Link className="btn ghost" href="/sign-in?redirect_url=/cards">I already have an account</Link>}
     </>
   );
@@ -136,37 +136,8 @@ export function ScratchOff({ signedIn }: { signedIn: boolean }) {
       )}
       {err && <p className="err" role="alert">{err}</p>}
       {(revealed || err) && accountButtons}
-      {share && <FriendShare share={share} copied={copied} onCopied={() => setCopied(true)} />}
+      {share && <FriendShare share={share} />}
     </div>
   );
 }
 
-const shareText = (url: string) => `I just voted for the beauty services I want in our city and scratched a Nearest GRANTED card for a reward. Vote and scratch for yours here: ${url}`;
-
-/** Share with a friend — copy the message (with the link) or open the phone's share sheet. */
-function FriendShare({ share, copied, onCopied }: { share: { url: string; left: number; limit: number }; copied: boolean; onCopied: () => void }) {
-  const text = shareText(share.url);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); onCopied(); } catch { window.prompt("Copy this and send it to your friend:", text); }
-  };
-  const send = async () => {
-    try { await navigator.share({ title: "Nearest GRANTED", text }); } catch { /* closed — nothing to do */ }
-  };
-  return (
-    <div className="card" style={{ gap: 8 }}>
-      <span className="b">Share with a friend</span>
-      {share.left > 0 ? (
-        <>
-          <span className="small">Send this to your friends so they can vote and scratch for their own reward — no card needed. You can share with {share.left} more {share.left === 1 ? "friend" : "friends"}.</span>
-          <div className="field"><label htmlFor="share-text">Your message</label>
-            <textarea id="share-text" readOnly rows={4} value={text} onFocus={(e) => e.currentTarget.select()} />
-          </div>
-          <button className="btn" type="button" onClick={copy}>{copied ? "Copied — now paste it to your friend" : "Copy message"}</button>
-          {typeof navigator !== "undefined" && "share" in navigator && <button className="btn ghost" type="button" onClick={send}>Send it</button>}
-        </>
-      ) : (
-        <span className="small">You&apos;ve shared with {share.limit} friends — that&apos;s the most for one card. Thank you!</span>
-      )}
-    </div>
-  );
-}
