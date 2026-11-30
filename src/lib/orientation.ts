@@ -45,6 +45,7 @@ export const SECTIONS: Section[] = [
       "GRANTED cards are printed cards with a scratch-off. A student scratches it, votes, and wins a reward: money off a service ($5 to $40) or a free service.",
       "The reward goes on the student's Nearest account when they sign up. They have {days} days to finish verifying with their school to keep it. Booking can wait. The reward stays on their account until professionals are live in their area.",
       "Cards go to organizations that work with students (youth programs, rec centers, church youth groups, Boys & Girls Clubs, YMCAs) in the areas where we need votes. Every card should turn into a vote, so we place them where the right students are, not everywhere.",
+      "One card can bring in friends too. After a student scratches, they get a Share with a friend message to copy and send. Their friends vote and scratch with no card of their own (a few friends per card). When you hand out cards, tell students to share it.",
     ],
   },
   {

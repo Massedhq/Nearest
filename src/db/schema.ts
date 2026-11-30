@@ -1672,20 +1672,23 @@ export const studentVotes = pgTable("student_votes", {
   userId: uuid("user_id").references(() => users.id),
   linkedAt: ts("linked_at"),
   pendingBatchId: uuid("pending_batch_id"), // voucher campaign entered on the thank-you screen, activated once they have an account
-  // physical = /card (printed voucher) | online = /vote (ads, the reward wheel). platform = facebook | instagram | google | other | direct.
+  // physical = /card (printed voucher) | tap | friend (share link) | online = /vote (ads, the reward wheel). platform = facebook | instagram | google | other | direct.
   channel: text("channel").notNull().default("physical"),
   platform: text("platform"),
   adVisitId: uuid("ad_visit_id"),
   // Where they got the card — asked right AFTER the number + code (saveVoucherSource): org = one of that distributor's locations (source_place_id), distributor = "<Name> gave it to me directly", other = not listed, someone = a person (older votes).
-  sourceKind: text("source_kind"), // org | other | someone (older votes) | distributor ("<Name> gave it to me directly") | tap (owner's tap link — tapUserId)
+  sourceKind: text("source_kind"), // org | other | someone (older votes) | distributor ("<Name> gave it to me directly") | tap (owner's tap link — tapUserId) | friend (a student's share link — sharedByVoteId)
   tapUserId: uuid("tap_user_id").references(() => users.id), // GRANTED tap link (2026-11-14): whose tap card opened this vote
+  // Share with a friend (2026-11-29): the card holder's own share code (/f/<code>) and, on a friend's vote, whose share link brought them.
+  shareCode: text("share_code"),
+  sharedByVoteId: uuid("shared_by_vote_id"),
   sourcePlaceId: uuid("source_place_id"),
   sourceText: text("source_text"),
   voucherTries: integer("voucher_tries").notNull().default(0),
   voucherTriedAt: ts("voucher_tried_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-}, (t) => [uniqueIndex("student_votes_session_idx").on(t.sessionId), index("student_votes_user_idx").on(t.userId), index("student_votes_city_idx").on(t.cityId)]);
+}, (t) => [uniqueIndex("student_votes_session_idx").on(t.sessionId), uniqueIndex("student_votes_share_code_idx").on(t.shareCode), index("student_votes_shared_by_idx").on(t.sharedByVoteId), index("student_votes_user_idx").on(t.userId), index("student_votes_city_idx").on(t.cityId)]);
 
 // A distributor's assignment of vouchers from one of their campaigns to one organization location (card_places).
 // quantity = assigned; delivered = physically handed over. Status planned | assigned | delivered | completed | cancelled.

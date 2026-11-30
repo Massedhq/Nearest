@@ -12,6 +12,7 @@ import { voteSourceOptions } from "@/lib/distribution";
 import { adVisits } from "@/db";
 import { readAttribution, sendAdEvent } from "@/lib/ad-tags";
 import { currentTap } from "@/lib/tap-links";
+import { currentFriendShare, myShareLink } from "@/lib/friend-share";
 import { spin, scratch, holdWithEmail, mySpin, liveOnlineCampaign, wheelSegments } from "@/lib/reward-wheel";
 
 /**
@@ -60,7 +61,7 @@ export async function voteServices(cityId: number) {
 }
 
 /** Save (or update) this browser's vote. Saved BEFORE the thank-you screen. */
-export async function submitVote(input: { state: string; cityId: number; schoolId: number | null; schoolOther: string; categories: string[]; online?: boolean; tap?: boolean }): Promise<{ ok: true; eventId?: string } | { error: string }> {
+export async function submitVote(input: { state: string; cityId: number; schoolId: number | null; schoolOther: string; categories: string[]; online?: boolean; tap?: boolean; friend?: boolean }): Promise<{ ok: true; eventId?: string } | { error: string }> {
   const state = String(input.state ?? "").toUpperCase().slice(0, 2);
   const city = Number.isInteger(input.cityId) ? await db.query.cities.findFirst({ where: and(eq(cities.id, input.cityId), eq(cities.state, state)) }) : null;
   if (!city) return { error: "Choose your state and the city you live in." };
@@ -71,19 +72,24 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   // Tap link (/t/<slug> → /card?tap=1): checked again here from the cookie — never trusted from the browser.
   const tap = !online && input.tap ? await currentTap() : null;
   if (!online && input.tap && !tap) return { error: "This tap link has ended. Ask the Nearest team member to tap again, or use a printed GRANTED card." };
+  // Share with a friend (/f/<code> → /card?friend=1): also re-checked from the cookie. Never the card holder's own vote.
+  const friend = !online && !tap && input.friend ? await currentFriendShare() : null;
+  if (!online && !tap && input.friend && !friend) return { error: "This share link has ended. You can still vote — ask your friend for their card's number and code, or use your own card." };
   // Where a printed card came from is asked AFTER the card is entered (saveVoucherSource) — the card names the distributor.
-  const kind = tap ? "tap" : "";
-  const sourceText = tap ? `Tap — ${tap.name}` : null;
+  const kind = tap ? "tap" : friend ? "friend" : "";
+  const sourceText = tap ? `Tap — ${tap.name}` : friend ? "A friend's share link" : null;
   const valid = new Set((await db.select({ name: categories.name }).from(categories)).map((c) => c.name));
   const picks = [...new Set((input.categories ?? []).map(String).filter((c) => valid.has(c) && !HIDDEN.has(c)))].slice(0, 20);
   if (!picks.length) return { error: "Pick at least one service you'd like in your city." };
   const sid = (await voteSession(true))!;
+  if (friend && friend.sessionId === sid) return { error: "This is your own share link — send it to a friend so they can vote and scratch too." };
   const viewer = await getViewer();
   const userId = viewer?.user?.accountType === "student" ? viewer.user.id : null;
   const visit = online ? (await db.select().from(adVisits).where(eq(adVisits.sessionId, sid)).orderBy(sql`${adVisits.createdAt} desc`).limit(1))[0] : undefined;
-  const values = { state, cityId: city.id, schoolId: school?.id ?? null, schoolOther: school ? null : other, categories: picks, ...(online || tap ? { sourceKind: kind || null, sourcePlaceId: null, sourceText } : {}),
-    channel: online ? "online" : tap ? "tap" : "physical", platform: online ? (visit?.platform ?? "direct") : null, adVisitId: visit?.id ?? null,
-    tapUserId: tap?.userId ?? null, ...(tap ? { pendingBatchId: tap.batchId } : {}), updatedAt: new Date() };
+  const values = { state, cityId: city.id, schoolId: school?.id ?? null, schoolOther: school ? null : other, categories: picks, ...(online || tap || friend ? { sourceKind: kind || null, sourcePlaceId: null, sourceText } : {}),
+    channel: online ? "online" : tap ? "tap" : friend ? "friend" : "physical", platform: online ? (visit?.platform ?? "direct") : null, adVisitId: visit?.id ?? null,
+    tapUserId: tap?.userId ?? null, ...(tap ? { pendingBatchId: tap.batchId } : {}),
+    ...(friend ? { pendingBatchId: friend.batchId, sharedByVoteId: friend.voteId } : {}), updatedAt: new Date() };
   await db.insert(studentVotes).values({ sessionId: sid, ...values, ...(userId ? { userId, linkedAt: new Date() } : {}) })
     .onConflictDoUpdate({ target: studentVotes.sessionId, set: values });
   if (online) { await sendAdEvent("Vote", `vote-${sid}`); return { ok: true, eventId: `vote-${sid}` }; }
@@ -192,6 +198,11 @@ export async function spinWheel() {
   if (!r.ok) return { error: r.error };
   await sendAdEvent("Spin", `spin-${r.spin.id}`);
   return { batchId: r.spin.batchId, label: r.spin.label, kind: r.spin.kind, holdUntil: r.spin.holdUntil.toISOString(), eventId: `spin-${r.spin.id}` };
+}
+
+/** "Share with a friend" link for this browser's scratch-off reward (null when it can't share). */
+export async function shareWithFriend() {
+  return myShareLink();
 }
 
 /** Hold the reward for 3 days with an email. */

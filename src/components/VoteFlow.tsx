@@ -19,7 +19,7 @@ const money = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
  * distributor's places + "<Name> gave it to me directly") → scratch-off / finish creating the account.
  * No account, county, graduation year, ID or parent approval is needed to vote.
  */
-export function VoteFlow({ states, signedIn, online = false, tap }: { states: string[]; signedIn: boolean; online?: boolean; tap?: { name: string } }) {
+export function VoteFlow({ states, signedIn, online = false, tap, friend = false, friendEnded = false }: { states: string[]; signedIn: boolean; online?: boolean; tap?: { name: string }; friend?: boolean; friendEnded?: boolean }) {
   const [step, setStep] = useState<"start" | "where" | "services" | "thanks">("start");
   const [state, setState] = useState("TX");
   const [cities, setCities] = useState<City[]>([]);
@@ -59,7 +59,7 @@ export function VoteFlow({ states, signedIn, online = false, tap }: { states: st
     setErr("");
     if (!picks.length) return setErr("Pick at least one service.");
     start(async () => {
-      const r = await submitVote({ state, cityId: city!.id, schoolId, schoolOther, categories: picks, online, tap: !!tap });
+      const r = await submitVote({ state, cityId: city!.id, schoolId, schoolOther, categories: picks, online, tap: !!tap, friend });
       if ("error" in r) return setErr(r.error);
       if (online && r.eventId) track("Vote", r.eventId);
       setStep("thanks"); window.scrollTo(0, 0);
@@ -95,6 +95,8 @@ export function VoteFlow({ states, signedIn, online = false, tap }: { states: st
       <Head />
       <span className="eyebrow" style={{ textAlign: "center" }}>Nearest GRANTED Certificate Voucher</span>
       {tap && <span className="xs muted" style={{ textAlign: "center" }}>Shared with you by {tap.name} from Nearest</span>}
+      {friend && <span className="xs muted" style={{ textAlign: "center" }}>A friend shared their Nearest GRANTED card with you — vote, then scratch for your own reward.</span>}
+      {friendEnded && <span className="xs muted" style={{ textAlign: "center" }}>That share link has been used up or ended. You can still vote — and if you have a GRANTED card, enter its number and code after.</span>}
       <h1 className="disp h1" style={{ textAlign: "center", margin: 0 }}>YOUR CITY.<br />YOUR CHOICE.</h1>
       <p className="muted" style={{ textAlign: "center", margin: 0 }}>Help us bring the beauty, grooming, wellness, and self-care professionals you want to your city at student-friendly prices.</p>
       <button className="btn" type="button" onClick={() => setStep("where")}>Let&apos;s get started</button>
@@ -163,7 +165,7 @@ export function VoteFlow({ states, signedIn, online = false, tap }: { states: st
       <div className="steps"><span className="on" /><span className="on" /><span className="on" /></div>
       <h1 className="disp h1" style={{ textAlign: "center", margin: 0 }}>Thank you for your vote!</h1>
       <p className="muted" style={{ textAlign: "center", margin: 0 }}>You&apos;ve helped Nearest identify the services students want in your city.</p>
-      {online ? <RewardWheel signedIn={signedIn} /> : tap || saved?.scratch ? <ScratchOff signedIn={signedIn} /> : <div className="lightbox" style={{ gap: 12 }}>
+      {online ? <RewardWheel signedIn={signedIn} /> : tap || friend || saved?.scratch ? <ScratchOff signedIn={signedIn} /> : <div className="lightbox" style={{ gap: 12 }}>
         <span className="b">Activate your GRANTED voucher</span>
         <span className="small">To activate your voucher and use it on Nearest, enter the 16-digit number and the security code printed on your voucher below, then finish creating your account.</span>
         {ask ? (

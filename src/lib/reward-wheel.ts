@@ -171,6 +171,12 @@ export async function scratch(viewer: { userId: string | null }): Promise<SpinRe
     if (had) return { ok: false, error: "You've already revealed a GRANTED reward. Your vote still counts." };
   }
   const set = await getSettings();
+  // Friend share link: the card holder's friend spots (vouchers.friend_shares) are checked again right before reserving.
+  if (vote.sharedByVoteId) {
+    const used = (await db.execute(sql`select count(*)::int as n from reward_spins rs join student_votes v on v.id = rs.vote_id
+      where v.shared_by_vote_id = ${vote.sharedByVoteId} and rs.channel = 'physical'`)).rows[0] as { n: number };
+    if (used.n >= Math.max(0, Number(set["vouchers.friend_shares"] ?? 3) || 0)) return { ok: false, error: "Your friend's share link has been used up. Your vote still counts." };
+  }
   const perHour = Number(set["vouchers.scratches_per_hour"] ?? 20) || 20;
   const ipHash = hashIp(await requestIp());
   const recent = (await db.execute(sql`select count(*)::int as n from reward_spins where ip_hash = ${ipHash} and channel = 'physical' and created_at > now() - interval '1 hour'`)).rows[0] as { n: number };

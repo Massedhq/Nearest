@@ -66,6 +66,7 @@ export const SETTINGS: Record<string, SettingDef> = {
   "vouchers.hold_minutes": { label: "GRANTED scratch-off — minutes a revealed reward is held without an email", group: "GRANTED vouchers", type: "number", unit: "minutes", value: 60 },
   "vouchers.hold_hours": { label: "GRANTED scratch-off — hours a revealed reward is held when the student enters an email", group: "GRANTED vouchers", type: "number", unit: "hours", value: 72 },
   "vouchers.scratches_per_hour": { label: "GRANTED scratch-off — most scratch-offs per hour from one network", group: "GRANTED vouchers", type: "number", value: 20 },
+  "vouchers.friend_shares": { label: "GRANTED scratch-off — friends each card holder can share with (Share with a friend link)", group: "GRANTED vouchers", type: "number", value: 3 },
   "vouchers.release_unverified_days": { label: "GRANTED scratch-off — days a student has to finish verifying before an unused reward goes back to the distributor's pool", group: "GRANTED vouchers", type: "number", unit: "days", value: 30 },
   "live.public": { label: "Nearest LIVE — show the live voting map to everyone (off = owners only)", group: "Nearest LIVE", type: "bool", value: false },
   "cards.max_total": { label: "Nearest Cards — most cards that can ever be made (all batches together)", group: "Fees", type: "number", value: 3000 },
