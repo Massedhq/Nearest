@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { db, teamAssistants, users, fieldTraining, educators, educatorContracts } from "@/db";
+import { db, teamAssistants, users, fieldTraining, educators, educatorContracts, cardPlaces } from "@/db";
+import { CopyText } from "@/components/CopyText";
+import { scriptsFor, type TaskScript } from "@/lib/field-scripts";
 import { ActionForm } from "@/components/ActionForm";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { TaskReportForm } from "./TaskReportForm";
@@ -203,12 +205,16 @@ export async function TaskDetail({ actor, base, id, viewAs = false }: { actor: F
   const canEdit = owner || t.source === "assistant";
   const boss = owner ? "you" : await ownerFirstName(t.ownerId);
   const from = t.source === "owner" ? (owner ? "From you" : `From ${boss}`) : SOURCE[t.source];
+  const org = t.placeId ? (await db.select({ name: cardPlaces.name }).from(cardPlaces).where(eq(cardPlaces.id, t.placeId)).limit(1))[0]?.name ?? null : null;
+  const me = (actor.assistant?.name ?? actor.user.firstName ?? "").split(" ")[0];
+  const script = scriptsFor(t.kind, t.title, { me, boss: await ownerFirstName(t.ownerId), org });
   return (
     <div className="col" style={{ gap: 18 }}>
       <Link className="link xs" href={`${base}/tasks`}>← Tasks</Link>
       <section className="card" style={{ gap: 10 }}>
         <div className="row between" style={{ flexWrap: "wrap" }}><span className="eyebrow">{dayLabel(t.dueDate)}{t.dueTime ? ` · ${t.dueTime}` : ""} · {KIND[t.kind]}{t.minutes ? ` · about ${t.minutes} min` : ""} · {from}</span>{statusTag(t.status, owner ? "you" : boss)}</div>
         <h2 className="disp h2">{t.title}</h2>
+        {script && <ScriptBlock s={script} />}
         {t.why && <p className="p small">{t.why}</p>}
         {t.placeId && <Link className="btn ghost sm" style={{ width: "auto", alignSelf: "flex-start" }} href={`${base}/org/${t.placeId}`}>Open the organization and log the call</Link>}
         {t.steps.length > 0 && <ol className="small" style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6 }}>{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>}
@@ -259,6 +265,26 @@ export async function TaskDetail({ actor, base, id, viewAs = false }: { actor: F
           </ActionForm>
         </section>
       )}
+    </div>
+  );
+}
+
+/** Phone + email scripts at the top of a call/email task (2026-12-01, owner). */
+function ScriptBlock({ s }: { s: TaskScript }) {
+  const pre = { whiteSpace: "pre-wrap" as const, margin: 0, overflowWrap: "anywhere" as const };
+  return (
+    <div className="col" style={{ gap: 10 }}>
+      <details open className="card" style={{ gap: 8 }}>
+        <summary className="b">Phone script</summary>
+        <p className="p small" style={pre}>{s.call}</p>
+        <div><CopyText text={s.call} label="Copy phone script" /></div>
+      </details>
+      <details open className="card" style={{ gap: 8 }}>
+        <summary className="b">Email script</summary>
+        <p className="small"><b>Subject:</b> {s.email.subject}</p>
+        <p className="p small" style={pre}>{s.email.body}</p>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><CopyText text={s.email.subject} label="Copy subject" /><CopyText text={s.email.body} label="Copy email" /></div>
+      </details>
     </div>
   );
 }
