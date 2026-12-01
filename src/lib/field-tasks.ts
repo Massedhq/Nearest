@@ -18,14 +18,17 @@ export const centralWeekday = (d = new Date()) => d.toLocaleDateString("en-US", 
 export const addDays = (ymd: string, n: number) => { const d = new Date(`${ymd}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const dayLabel = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
 
-export type TaskRow = typeof fieldTasks.$inferSelect & { calls: (typeof fieldTaskCalls.$inferSelect)[]; ownerName: string | null; startedByName?: string | null; completedByName?: string | null };
+export type TaskRow = typeof fieldTasks.$inferSelect & { calls: (typeof fieldTaskCalls.$inferSelect)[]; ownerName: string | null; startedByName?: string | null; completedByName?: string | null; assistantName?: string | null };
 
 /** First names for startedBy / completedBy (owner works an assistant's task, 2026-11-30). */
 async function whoNames<T extends typeof fieldTasks.$inferSelect>(rows: T[]) {
   const ids = [...new Set(rows.flatMap((t) => [t.startedBy, t.completedBy]).filter((x): x is string => !!x))];
   const names = new Map<string, string | null>();
   if (ids.length) for (const u of await db.select({ id: users.id, name: users.firstName }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.name);
-  return (t: T) => ({ startedByName: t.startedBy ? names.get(t.startedBy) ?? null : null, completedByName: t.completedBy ? names.get(t.completedBy) ?? null : null });
+  const aIds = [...new Set(rows.map((t) => t.assistantId).filter((x): x is string => !!x))];
+  const aNames = new Map<string, string>();
+  if (aIds.length) for (const a of await db.select({ id: teamAssistants.id, name: teamAssistants.name }).from(teamAssistants).where(inArray(teamAssistants.id, aIds))) aNames.set(a.id, (a.name ?? "").split(" ")[0]);
+  return (t: T) => ({ startedByName: t.startedBy ? names.get(t.startedBy) ?? null : null, completedByName: t.completedBy ? names.get(t.completedBy) ?? null : null, assistantName: t.assistantId ? aNames.get(t.assistantId) ?? null : null });
 }
 
 /** "Completed by Avy" / "Started by Nicole · Completed by Avy" — when the owner finished an assistant's task. */
@@ -33,6 +36,16 @@ export function byLine(t: TaskRow) {
   if (!t.completedBy || t.completedBy !== t.ownerId) return null;
   const done = `Completed by ${t.completedByName ?? "the owner"}`;
   return t.startedBy && t.startedBy !== t.ownerId && t.startedByName ? `Started by ${t.startedByName} · ${done}` : done;
+}
+
+/** Owner view (2026-12-01): who the task is for and where it stands — "For Nicole · Not started" / "Nicole started 9:14 AM" / "You're working on it". */
+export function forLine(t: TaskRow) {
+  const who = t.assistantName ? `For ${t.assistantName}` : "For the whole team";
+  const time = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" });
+  if (["done", "approved"].includes(t.status)) return who;
+  const started = t.startedAt && t.startedBy && t.startedBy !== t.ownerId ? `${t.startedByName ?? t.assistantName ?? "She"} started ${time(t.startedAt)}` : null;
+  const mine = t.ownerWorkingAt ? "you're working on it (she can't see that)" : null;
+  return [who, started ?? (mine ? null : "not started yet"), mine].filter(Boolean).join(" · ");
 }
 
 export async function tasksFor(scope: string | null, opts: { from?: string; to?: string; status?: string[]; templates?: boolean; assistantId?: string | null } = {}): Promise<TaskRow[]> {

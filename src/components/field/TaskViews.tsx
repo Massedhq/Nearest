@@ -6,7 +6,7 @@ import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { TaskReportForm } from "./TaskReportForm";
 import type { FieldActor } from "@/lib/team";
 import { mayWork, ownerFirstName, withOwnerName } from "@/lib/team";
-import { tasksFor, taskById, reportsFor, minutesToday, planSettings, type DayTime, TASK_STATUS, OUTCOMES, HOW, centralToday, addDays, dayLabel, hourLabel, byLine, workReport, type WorkRow, type TaskRow } from "@/lib/field-tasks";
+import { tasksFor, taskById, reportsFor, minutesToday, planSettings, type DayTime, TASK_STATUS, OUTCOMES, HOW, centralToday, addDays, dayLabel, hourLabel, byLine, forLine, workReport, type WorkRow, type TaskRow } from "@/lib/field-tasks";
 import { fieldPlaces, cardSupply, cardRequests } from "@/lib/field";
 import { fieldGoals, type Goals } from "@/lib/field-goals";
 import { LESSONS, lessonById } from "@/lib/training";
@@ -77,7 +77,7 @@ function TaskTable({ rows, base, owner, boss }: { rows: TaskRow[]; base: string;
       <tbody>{rows.map((t) => (
         <tr key={t.id}><td><Link className="link b" href={`${base}/task/${t.id}`}>{t.title}</Link>{t.priority === "high" && <> <span className="tag warn">Priority</span></>}
           <div className="xs muted">{["done", "approved"].includes(t.status) ? "☑ " : "☐ "}{KIND[t.kind] ?? t.kind}{t.minutes ? ` · about ${t.minutes} min` : ""}{t.calls.length ? ` · ${t.calls.length} in report` : ""}{t.needsMsg && t.status === "needs" ? ` · “${t.needsMsg.slice(0, 80)}”` : ""}</div></td>
-          <td className="small">{dayLabel(t.dueDate)}{t.dueTime ? ` · ${t.dueTime}` : ""}</td><td>{statusTag(t.status, boss)}{byLine(t) && <div className="xs muted" style={{ marginTop: 4 }}>{byLine(t)}</div>}</td>{owner && <td className="xs">{SOURCE[t.source] ?? t.source}</td>}</tr>
+          <td className="small">{dayLabel(t.dueDate)}{t.dueTime ? ` · ${t.dueTime}` : ""}</td><td>{statusTag(t.status, boss)}{owner && <div className="xs b" style={{ marginTop: 4 }}>{forLine(t)}</div>}{byLine(t) && <div className="xs muted" style={{ marginTop: 4 }}>{byLine(t)}</div>}</td>{owner && <td className="xs">{SOURCE[t.source] ?? t.source}</td>}</tr>
       ))}</tbody></table>
   );
 }
@@ -195,7 +195,7 @@ async function PlanCard({ actor }: { actor: FieldActor }) {
 
 /* ───────────── One task ───────────── */
 
-export async function TaskDetail({ actor, base, id }: { actor: FieldActor; base: string; id: string }) {
+export async function TaskDetail({ actor, base, id, viewAs = false }: { actor: FieldActor; base: string; id: string; viewAs?: boolean }) {
   const t = await taskById(id);
   if (!t || !mayWork(actor, t.ownerId)) return <div className="card warn small">This task isn&apos;t yours. <Link className="link" href={`${base}/tasks`}>Back to tasks</Link></div>;
   const owner = !actor.assistant;
@@ -214,10 +214,12 @@ export async function TaskDetail({ actor, base, id }: { actor: FieldActor; base:
         {t.steps.length > 0 && <ol className="small" style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6 }}>{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>}
         {t.backNote && <div className="card warn"><p className="p small"><b>{owner ? "Your note:" : `From ${boss}:`}</b> {t.backNote}</p></div>}
         {t.status === "needs" && t.needsMsg && <div className="card warn"><p className="p small"><b>{owner ? "She needs you to:" : `Sent to ${boss}:`}</b> {t.needsMsg}</p></div>}
+        {owner && <span className="small b">{forLine(t)}</span>}
         {byLine(t) && <span className="tag ok" style={{ alignSelf: "flex-start" }}>{byLine(t)}</span>}
         {owner && open && t.ownerWorkingAt && <span className="xs muted">You&apos;re working on this — only you can see that. When you finish, it shows on her list as completed by you and she gets 3–4 more tasks.</span>}
         <span className="xs muted">{t.startedAt ? `Started ${at(t.startedAt)}${t.startedByName ? ` by ${t.startedByName}` : ""}` : "Not started"}{t.doneAt ? ` · Finished ${at(t.doneAt)}` : ""}{t.approvedAt ? ` · Approved ${at(t.approvedAt)}` : ""}</span>
-        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+        {viewAs && <div className="card warn"><p className="p small">You&apos;re looking at her screen, so these buttons are hers — tapping them here doesn&apos;t work it for you. To work this task yourself, open it from your own Field team → Tasks and tap <b>Work on it myself</b>. <Link className="link b" href={`/admin/field/task/${t.id}`}>Open it there</Link></p></div>}
+        {!viewAs && <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
           {!owner && ["todo", "back"].includes(t.status) && <form action={startTask}><input type="hidden" name="id" value={t.id} /><button className="btn sm">Start working on it</button></form>}
           {owner && open && !t.ownerWorkingAt && <form action={startTask}><input type="hidden" name="id" value={t.id} /><button className="btn sm">Work on it myself</button></form>}
           {owner && t.status === "done" && <form action={approveTask}><input type="hidden" name="id" value={t.id} /><button className="btn sm">Approve</button></form>}
@@ -225,7 +227,7 @@ export async function TaskDetail({ actor, base, id }: { actor: FieldActor; base:
             <form action={markHandled} className="row" style={{ gap: 6 }}><input type="hidden" name="id" value={t.id} /><input name="note" className="fin" style={{ height: 40 }} placeholder="Note back (optional)" maxLength={600} /><button className="btn sm">Mark handled</button></form>
           )}
           {canEdit && <form action={deleteTask}><input type="hidden" name="id" value={t.id} /><ConfirmSubmit label="Delete task" ask="Delete this task and its report?" /></form>}
-        </div>
+        </div>}
         {owner && ["done", "approved"].includes(t.status) && (
           <form action={sendBackTask} className="row" style={{ gap: 6 }}><input type="hidden" name="id" value={t.id} /><input name="note" className="fin" style={{ flex: 1, height: 40 }} placeholder="What to fix or add" maxLength={800} /><button className="btn ghost sm">Send back</button></form>
         )}
@@ -233,20 +235,20 @@ export async function TaskDetail({ actor, base, id }: { actor: FieldActor; base:
 
       {(t.summary || t.calls.length > 0) && <ReportBlock t={t} />}
 
-      {!owner && open && t.status !== "todo" && (
+      {!viewAs && !owner && open && t.status !== "todo" && (
         <section className="card" style={{ gap: 12 }}>
           <span className="eyebrow">Need {boss}?</span>
           <ActionForm action={sendToOwner} submitLabel={`Send to ${boss}`} buttonClass="btn ghost sm"><input type="hidden" name="id" value={t.id} /><F label="What do they need to do?"><input name="msg" required maxLength={1000} placeholder={`Grace Church wants to talk to ${boss} before the pop-up — can you call Pastor Lee?`} /></F></ActionForm>
         </section>
       )}
-      {open && (owner ? !!t.ownerWorkingAt : t.status !== "todo") && (
+      {!viewAs && open && (owner ? !!t.ownerWorkingAt : t.status !== "todo") && (
         <section className="card" style={{ gap: 12 }}>
           <span className="eyebrow">Mark complete — your report</span>
           <span className="xs muted">List every call, email, text or visit. New places are added to Organizations in your area automatically.</span>
           <TaskReportForm id={t.id} outcomes={OUTCOMES} how={HOW} needsCalls={t.kind === "calls"} boss={owner ? "the owner" : boss} />
         </section>
       )}
-      {canEdit && open && (
+      {!viewAs && canEdit && open && (
         <section className="card" style={{ gap: 12 }}>
           <span className="eyebrow">Edit task</span>
           <ActionForm action={editTask} submitLabel="Save changes" buttonClass="btn ghost sm">
