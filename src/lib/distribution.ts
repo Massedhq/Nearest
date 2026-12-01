@@ -40,7 +40,7 @@ export async function distributorCampaigns(userId: string, includeDrafts = false
       coalesce((select sum(d.quantity) from voucher_distributions d where d.batch_id = b.id and ${ACTIVE}), 0)::int as assigned,
       coalesce((select sum(${DELIVERED}) from voucher_distributions d where d.batch_id = b.id), 0)::int as delivered,
       (select count(*) from nearest_cards c where c.batch_id = b.id and c.shared)::int as activated
-    from nearest_card_batches b where b.shared_number is not null and not b.scratch and b.distributor_id = ${userId} ${drafts}
+    from nearest_card_batches b where b.shared_number is not null and not b.scratch and b.purpose is null and b.distributor_id = ${userId} ${drafts}
     order by b.kind`)).rows as Campaign[];
   const cards = (await db.execute(sql`with p as (select b.shared_number, b.shared_code,
         (array_agg(b.id order by b.kind, b.amount_cents, b.id))[1] as id, sum(b.count)::int as count, bool_or(b.draft) as draft,

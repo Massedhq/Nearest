@@ -180,7 +180,7 @@ export function rulePlan(c: Awaited<ReturnType<typeof context>>, hours: number, 
       if (n.drops >= 3 * f) return null;
       const city = at(1 + n.drops++);
       return { title: `Ask 2 businesses in ${city} to approve a poster or card drop-off`, why: `A poster or cards at the counter keep bringing in votes after you leave. ${boss} gets an alert with what to bring.`, kind: "marketing", time: "", minutes: 15,
-        steps: [`Call boba and coffee shops, laundromats, libraries, barbershops, beauty supply stores or gyms in ${city}`, "Ask the manager if we can put up a poster or leave cards (never high schools)", "Each yes → Marketing drop-offs: who said yes, what they'll take, where it goes, how and when it gets there", "Log every ask, even the no's"] };
+        steps: [`Call boba and coffee shops, laundromats, libraries, barbershops, beauty supply stores or gyms in ${city}`, "Ask the manager if we can put up a poster or leave cards (never high schools)", "Each business → Community placements: a yes is Approved (who said yes, what they'll take, where it goes, how and when); a maybe is Follow-up required with a day; a no is Declined with why", "Two weeks up, then we take it down — the take-down task is made for you"] };
     },
     // d. Where students hang out.
     () => {

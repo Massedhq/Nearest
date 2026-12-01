@@ -13,6 +13,8 @@ import { adVisits } from "@/db";
 import { readAttribution, sendAdEvent } from "@/lib/ad-tags";
 import { currentTap } from "@/lib/tap-links";
 import { currentFriendShare, myShareLink } from "@/lib/friend-share";
+import { currentPoster, posterCampaignFor } from "@/lib/placements";
+import { currentGift } from "@/lib/parent-gift";
 import { spin, scratch, holdWithEmail, mySpin, liveOnlineCampaign, wheelSegments } from "@/lib/reward-wheel";
 
 /**
@@ -61,7 +63,7 @@ export async function voteServices(cityId: number) {
 }
 
 /** Save (or update) this browser's vote. Saved BEFORE the thank-you screen. */
-export async function submitVote(input: { state: string; cityId: number; schoolId: number | null; schoolOther: string; categories: string[]; online?: boolean; tap?: boolean; friend?: boolean }): Promise<{ ok: true; eventId?: string; voucher?: VoucherResult } | { error: string }> {
+export async function submitVote(input: { state: string; cityId: number; schoolId: number | null; schoolOther: string; categories: string[]; online?: boolean; tap?: boolean; friend?: boolean; poster?: boolean; gift?: boolean }): Promise<{ ok: true; eventId?: string; voucher?: VoucherResult; note?: string } | { error: string }> {
   const state = String(input.state ?? "").toUpperCase().slice(0, 2);
   const city = Number.isInteger(input.cityId) ? await db.query.cities.findFirst({ where: and(eq(cities.id, input.cityId), eq(cities.state, state)) }) : null;
   if (!city) return { error: "Choose your state and the city you live in." };
@@ -75,9 +77,15 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   // Share with a friend (/f/<code> → /card?friend=1): also re-checked from the cookie. Never the card holder's own vote.
   const friend = !online && !tap && input.friend ? await currentFriendShare() : null;
   if (!online && !tap && input.friend && !friend) return { error: "This share link has ended. You can still vote — ask your friend for their card's number and code, or use your own card." };
+  // Community placement QR (/d/<code> → /card?poster=1) and Parent Gift Referral QR (/g/<code> → /card?gift=1): re-checked
+  // from their cookies here, never trusted from the browser. A placement that's gone still lets them vote (no reward).
+  const poster = !online && !tap && !friend && input.poster ? await currentPoster() : null;
+  const gift = !online && !tap && !friend && !poster && input.gift ? await currentGift() : null;
+  if (!online && !tap && !friend && !poster && input.gift && !gift) return { error: "This gift card's campaign has ended. You can still vote and create your free Nearest account." };
   // Where a printed card came from is asked AFTER the card is entered (saveVoucherSource) — the card names the distributor.
-  const kind = tap ? "tap" : friend ? "friend" : "";
-  const sourceText = tap ? `Tap — ${tap.name}` : friend ? "A friend's share link" : null;
+  const kind = tap ? "tap" : friend ? "friend" : poster ? "poster" : gift ? "gift" : "";
+  const sourceText = tap ? `Tap — ${tap.name}` : friend ? "A friend's share link" : poster ? `Poster — ${poster.name}${poster.locationCode ? ` (${poster.locationCode})` : ""}` : gift ? `Parent Gift — ${gift.link.label}` : null;
+  const posterBatch = poster ? await posterCampaignFor(poster.ownerId) : null;
   const valid = new Set((await db.select({ name: categories.name }).from(categories)).map((c) => c.name));
   const picks = [...new Set((input.categories ?? []).map(String).filter((c) => valid.has(c) && !HIDDEN.has(c)))].slice(0, 20);
   if (!picks.length) return { error: "Pick at least one service you'd like in your city." };
@@ -86,13 +94,18 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   const viewer = await getViewer();
   const userId = viewer?.user?.accountType === "student" ? viewer.user.id : null;
   const visit = online ? (await db.select().from(adVisits).where(eq(adVisits.sessionId, sid)).orderBy(sql`${adVisits.createdAt} desc`).limit(1))[0] : undefined;
-  const values = { state, cityId: city.id, schoolId: school?.id ?? null, schoolOther: school ? null : other, categories: picks, ...(online || tap || friend ? { sourceKind: kind || null, sourcePlaceId: null, sourceText } : {}),
-    channel: online ? "online" : tap ? "tap" : friend ? "friend" : "physical", platform: online ? (visit?.platform ?? "direct") : null, adVisitId: visit?.id ?? null,
+  const values = { state, cityId: city.id, schoolId: school?.id ?? null, schoolOther: school ? null : other, categories: picks, ...(online || tap || friend || poster || gift ? { sourceKind: kind || null, sourcePlaceId: null, sourceText } : {}),
+    channel: online ? "online" : tap ? "tap" : friend ? "friend" : poster ? "poster" : gift ? "gift" : "physical",
+    ...(poster ? { dropoffId: poster.id, pendingBatchId: posterBatch?.id ?? null } : {}), ...(gift ? { giftLinkId: gift.link.id, pendingBatchId: gift.batch.id } : {}), platform: online ? (visit?.platform ?? "direct") : null, adVisitId: visit?.id ?? null,
     tapUserId: tap?.userId ?? null, ...(tap ? { pendingBatchId: tap.batchId } : {}),
     ...(friend ? { pendingBatchId: friend.batchId, sharedByVoteId: friend.voteId } : {}), updatedAt: new Date() };
   await db.insert(studentVotes).values({ sessionId: sid, ...values, ...(userId ? { userId, linkedAt: new Date() } : {}) })
     .onConflictDoUpdate({ target: studentVotes.sessionId, set: values });
   if (online) { await sendAdEvent("Vote", `vote-${sid}`); return { ok: true, eventId: `vote-${sid}` }; }
+  // Poster: the distributor's poster discount, nothing to type. No open poster campaign → the vote still counts.
+  if (poster) return posterBatch ? { ok: true, voucher: await finishVoucher(posterBatch) } : { ok: true, note: "Your vote counts. There's no GRANTED discount on this poster right now — you can still create your free Nearest account." };
+  // Parent Gift Referral: the campaign's free-service voucher, nothing to type.
+  if (gift) return { ok: true, voucher: await finishVoucher(gift.batch) };
   // Friend's share link on a voucher certificate: the friend gets the SAME voucher accepted — nothing to type.
   if (friend && !friend.scratch) {
     const b = await db.query.nearestCardBatches.findFirst({ where: eq(nearestCardBatches.id, friend.batchId) });
@@ -123,6 +136,8 @@ export async function enterVoucher(rawNumber: string, rawCode: string): Promise<
   if (!camp) return fail("We couldn't find that voucher number. Check the 16 digits and try again.");
   if (!camp.ok) return fail(camp.error);
   await db.update(studentVotes).set({ pendingBatchId: camp.batch.id }).where(eq(studentVotes.id, v.id));
+  // Poster discount (777) or Parent Gift number typed in by hand: no "where did you get it" question.
+  if (camp.batch.purpose) return finishVoucher(camp.batch);
   // Next: "Where did you get it?" — only this distributor's places + "<Name> gave it to me directly".
   const who = await distributorFor(camp.batch.distributorId);
   if (who) return { source: { name: who.name, places: await voteSourceOptions(who.id) } };
@@ -149,6 +164,8 @@ async function finishVoucher(batch: typeof nearestCardBatches.$inferSelect): Pro
     const r = await activateVoucher(viewer!.user!.id, batch);
     return "ok" in r && r.ok ? { ok: `Voucher accepted: ${benefitLine(batch.kind, batch.amountCents)}.${batch.kind === "free" ? ` ${FREE_REDEEM}` : ""} It's now linked to your student account.`, signedIn: true } : { error: (r as { error: string }).error };
   }
+  // Poster discount / Parent Gift: added the moment the account is created (verification only comes before booking).
+  if (batch.purpose) return { ok: `${batch.purpose === "gift" ? "Your free-service gift is ready" : "Voucher accepted"}: ${benefitLine(batch.kind, batch.amountCents)}.${batch.kind === "free" ? ` ${FREE_REDEEM}` : ""} It's added to your Nearest account as soon as you create it.`, signedIn: false };
   return { ok: batch.kind === "free"
     ? `Voucher accepted: ${benefitLine("free", 0)}. ${FREE_REDEEM} Your voucher will be linked to your student account after registration and verification.`
     : `Voucher accepted: ${benefitLine(batch.kind, batch.amountCents)}. It will be linked to your student account after you register and verify.`, signedIn: false };

@@ -52,7 +52,7 @@ export async function saveVoucherCampaign(_: FormState, form: FormData): Promise
     where shared_number = ${number} ${id ? sql`and id <> ${id}` : sql``}`)).rows as { id: string; distributorId: string | null; kind: string; status: string }[];
   if (others.some((o) => o.distributorId !== distributorId)) return { error: "That 16-digit number already belongs to another distributor. Each distributor has their own number." };
   if (others.some((o) => o.kind === kind && o.status === "active")) return { error: `This distributor already has a ${kind === "free" ? "free-service" : "discount"} campaign on that number. Edit it, or turn it off first.` };
-  const mine = (await db.execute(sql`select distinct shared_number as n from nearest_card_batches where distributor_id = ${distributorId} and shared_number is not null and status = 'active' ${id ? sql`and id <> ${id}` : sql``}`)).rows as { n: string }[];
+  const mine = (await db.execute(sql`select distinct shared_number as n from nearest_card_batches where distributor_id = ${distributorId} and shared_number is not null and purpose is null and status = 'active' ${id ? sql`and id <> ${id}` : sql``}`)).rows as { n: string }[];
   if (mine.some((m) => m.n !== number)) return { error: "This distributor already uses a different 16-digit number. Both of their campaigns use the same number." };
   const dist = (await db.execute(sql`select coalesce(nullif(trim(first_name || ' ' || coalesce(last_name, '')), ''), email) as n from users where id = ${distributorId}`)).rows[0] as { n: string };
   const batchName = s(form, "name", 80);
@@ -189,7 +189,7 @@ export async function saveDistributorVouchers(_: FormState, form: FormData): Pro
   if (wantF && !okCount(fCount)) return { error: "Enter how many free-service vouchers (for example 100)." };
   const { randomInt } = await import("crypto");
   // The distributor's one number: the one they already have, or a brand-new one.
-  const mine = (await db.execute(sql`select shared_number as n from nearest_card_batches where distributor_id = ${distributorId} and shared_number is not null
+  const mine = (await db.execute(sql`select shared_number as n from nearest_card_batches where distributor_id = ${distributorId} and shared_number is not null and purpose is null
     order by (status = 'active') desc, created_at desc limit 1`)).rows[0] as { n: string } | undefined;
   const number = mine?.n ?? (await newVoucherNumber());
   const results: string[] = [];

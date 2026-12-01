@@ -5,7 +5,12 @@ import { db } from "@/db";
 /** Admin → Nearest LIVE & Digital Rewards: counts only (main owner). Votes ≠ registrations ≠ activations. */
 export async function liveReports() {
   const [channels, platforms, daily, ads, segments, spinsRecent, campaigns] = await Promise.all([
-    db.execute(sql`select channel, count(*)::int as votes, count(*) filter (where user_id is not null)::int as registered from student_votes group by channel`),
+    db.execute(sql`select v.channel, count(*)::int as votes, count(*) filter (where v.user_id is not null)::int as registered,
+        count(*) filter (where sp.verification_status = 'verified')::int as verified,
+        count(*) filter (where exists (select 1 from nearest_cards c where c.shared and c.student_id = v.user_id))::int as rewarded,
+        count(*) filter (where exists (select 1 from nearest_cards c where c.shared and c.student_id = v.user_id and c.credit_id is not null))::int as redeemed,
+        count(*) filter (where exists (select 1 from bookings b where b.student_id = v.user_id and b.status = 'completed'))::int as booked
+      from student_votes v left join student_profiles sp on sp.user_id = v.user_id group by v.channel order by votes desc`),
     db.execute(sql`select coalesce(platform, 'physical') as platform, count(*)::int as votes from student_votes group by 1 order by votes desc`),
     db.execute(sql`select to_char(d, 'YYYY-MM-DD') as day, coalesce(x.physical, 0)::int as physical, coalesce(x.online, 0)::int as online
       from generate_series((now() at time zone 'America/Chicago')::date - 29, (now() at time zone 'America/Chicago')::date, interval '1 day') d
@@ -32,7 +37,7 @@ export async function liveReports() {
     db.execute(sql`select * from online_campaigns order by created_at desc`),
   ]);
   return {
-    channels: channels.rows as { channel: string; votes: number; registered: number }[],
+    channels: channels.rows as { channel: string; votes: number; registered: number; verified: number; rewarded: number; redeemed: number; booked: number }[],
     platforms: platforms.rows as { platform: string; votes: number }[],
     daily: daily.rows as { day: string; physical: number; online: number }[],
     ads: ads.rows as { platform: string; campaign: string; visits: number; votes: number; registered: number; spins: number; cards: number; spend: number | null }[],

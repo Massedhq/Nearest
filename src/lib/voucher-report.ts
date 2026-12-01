@@ -16,7 +16,7 @@ export async function voucherReport(f: VoucherFilters) {
   if (f.cityId) vw.push(sql`v.city_id = ${f.cityId}`);
   if (f.category) vw.push(sql`${f.category} = any(v.categories)`);
   const voteWhere = sql.join(vw, sql` and `);
-  const cw: SQL[] = [sql`b.shared_number is not null`];
+  const cw: SQL[] = [sql`b.shared_number is not null and b.purpose is null`]; // poster discounts + Parent Gift have their own pages
   if (f.distributorId) cw.push(sql`b.distributor_id = ${f.distributorId}`);
   if (f.kind === "discount" || f.kind === "free") cw.push(sql`b.kind = ${f.kind}`);
   const campWhere = sql.join(cw, sql` and `);

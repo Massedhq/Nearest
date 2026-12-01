@@ -68,6 +68,8 @@ export const SETTINGS: Record<string, SettingDef> = {
   "vouchers.scratches_per_hour": { label: "GRANTED scratch-off — most scratch-offs per hour from one network", group: "GRANTED vouchers", type: "number", value: 20 },
   "vouchers.friend_shares": { label: "GRANTED scratch-off — friends each card holder can share with (Share with a friend link)", group: "GRANTED vouchers", type: "number", value: 3 },
   "vouchers.release_unverified_days": { label: "GRANTED scratch-off — days a student has to finish verifying before an unused reward goes back to the distributor's pool", group: "GRANTED vouchers", type: "number", unit: "days", value: 30 },
+  "community.placement_days": { label: "Community placements — days a poster stays up at a business (the removal date is set from this)", group: "Community placements", type: "number", unit: "days", value: 14 },
+  "community.ending_soon_days": { label: "Community placements — flag a placement as ending soon this many days before its removal date", group: "Community placements", type: "number", unit: "days", value: 2 },
   "live.public": { label: "Nearest LIVE — show the live voting map to everyone (off = owners only)", group: "Nearest LIVE", type: "bool", value: false },
   "cards.max_total": { label: "Nearest Cards — most cards that can ever be made (all batches together)", group: "Fees", type: "number", value: 3000 },
   "cards.activate_days": { label: "Nearest Cards — days a student has to save a card to their account after it's handed out (then it goes inactive)", group: "Fees", type: "number", unit: "days", value: 30 },
@@ -94,7 +96,7 @@ export const SETTINGS: Record<string, SettingDef> = {
  */
 export function mainOwnerOnlySetting(key: string) {
   const g = SETTINGS[key]?.group;
-  return g === "Fees" || g === "Partner shop" || key.startsWith("partner.") || key.startsWith("cards.") || key.startsWith("vouchers.") || key.startsWith("live.") || key.startsWith("field.") || key === "growth.second_cohort_end" || key === "sub.termination_days";
+  return g === "Fees" || g === "Partner shop" || key.startsWith("partner.") || key.startsWith("cards.") || key.startsWith("vouchers.") || key.startsWith("live.") || key.startsWith("field.") || key.startsWith("community.") || key === "growth.second_cohort_end" || key === "sub.termination_days";
 }
 
 export const STATUS_KEYS = [

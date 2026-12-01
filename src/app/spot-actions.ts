@@ -11,7 +11,8 @@ import { notifyAdmins } from "@/lib/outreach";
 import { chicagoToUtc } from "@/lib/time";
 import { centralToday, addDays, dayLabel } from "@/lib/field-tasks";
 import { ORIENTATION_VERSION, SECTIONS, orientationDone } from "@/lib/orientation";
-import { AGES, AUDIENCE, DELIVERY, POSTER_SIZES, RESTOCK_DAYS, SPOT_KINDS, deliveryLine, materials, newQrCode } from "@/lib/field-spots";
+import { AGES, AUDIENCE, DELIVERY, POSTER_SIZES, SPOT_KINDS, deliveryLine, materials, newQrCode } from "@/lib/field-spots";
+import { BUSINESS_TYPES, CONTACT_METHODS, HEADLINES, MATERIALS, PICKABLE, RECOGNITION, STAGES, ensureLocationCodes, placementDays } from "@/lib/placements";
 
 /** Orientation, Spots & events and Marketing drop-offs (2026-11-29, owner). Everything re-checks the field actor and is logged. */
 type FormState = { error?: string; ok?: string };
@@ -112,47 +113,83 @@ export async function removeSpot(form: FormData) {
   refresh();
 }
 
-/* ───────────── Marketing drop-offs ───────────── */
+/* ───────────── Community placements (marketing drop-offs) ───────────── */
 
 const count = (form: FormData, k: string) => { const n = Number(s(form, k, 5) || "0"); return Number.isInteger(n) && n >= 0 && n <= 2000 ? n : NaN; };
+const ymd = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
+
+/** The placement-record fields both the add form and the edit form send (business details, outreach, poster, recognition). */
+function recordFields(form: FormData) {
+  const category = BUSINESS_TYPES[s(form, "category", 20)] ? s(form, "category", 20) : null;
+  const material = MATERIALS[s(form, "material", 20)] ? s(form, "material", 20) : null;
+  const headline = HEADLINES.includes(s(form, "headline", 120)) ? s(form, "headline", 120) : HEADLINES[0];
+  const contactMethod = CONTACT_METHODS[s(form, "method", 12)] ? s(form, "method", 12) : null;
+  const recognitionOk = form.get("recognitionOk") === "on";
+  const recognition = recognitionOk ? form.getAll("recognition").map(String).filter((x) => RECOGNITION[x]) : [];
+  return {
+    category, material, headline, contactMethod, recognitionOk, recognition,
+    phone: s(form, "phone", 40) || null, contactEmail: s(form, "contactEmail", 120) || null, decisionMaker: s(form, "decisionMaker", 100) || null,
+    approachedOn: ymd(s(form, "approachedOn", 10)) || null, followUpOn: ymd(s(form, "followUpOn", 10)) || null,
+    declineReason: s(form, "declineReason", 300) || null, feedback: s(form, "feedback", 1000) || null,
+    earlyRemovalOk: form.get("earlyRemovalOk") !== "off",
+  };
+}
+
+/** Follow-up day set → a "Follow up with <business>" task that day for whoever saved it (her own, or shared for the owner). */
+async function followUpTask(a: FieldActor, d: { id: string; name: string; ownerId: string; phone: string | null; decisionMaker: string | null }, on: string) {
+  const [as] = a.assistant ? await db.select({ id: teamAssistants.id }).from(teamAssistants).where(and(eq(teamAssistants.ownerId, d.ownerId), eq(teamAssistants.userId, a.user.id), eq(teamAssistants.status, "active"))).limit(1) : [];
+  await db.insert(fieldTasks).values({
+    ownerId: d.ownerId, assistantId: as?.id ?? null, kind: "marketing", dueDate: on, source: a.assistant ? "assistant" : "owner", createdBy: a.user.id, minutes: 15,
+    title: `Follow up with ${d.name} about the poster`, why: "They asked us to check back about putting up our poster.",
+    steps: [`Call or stop by ${d.name}${d.phone ? ` (${d.phone})` : ""}${d.decisionMaker ? ` and ask for ${d.decisionMaker}` : ""}`, "Ask if we can put up the poster or counter card for two weeks", "Update the placement's status"],
+  });
+}
 
 export async function saveDropoff(_: FormState, form: FormData): Promise<FormState> {
   const a = await actor();
   const name = s(form, "name", 120);
   if (!name) return { error: "Enter the business name." };
-  if (form.get("permission") !== "on") return { error: "Only save a business once they've said yes." };
+  const status = (PICKABLE as readonly string[]).includes(s(form, "status", 12)) ? s(form, "status", 12) : "approved";
+  const yes = status === "approved";
+  if (yes && form.get("permission") !== "on") return { error: "Only save it as Approved once they've said yes." };
   const approverName = s(form, "approver", 100);
-  if (!approverName) return { error: "Write who said yes (name and title)." };
+  if (yes && !approverName) return { error: "Write who said yes (name and title)." };
   const posters = count(form, "posters"), flyers = count(form, "flyers"), cards = count(form, "cards"), displays = count(form, "displays");
   if ([posters, flyers, cards, displays].some(Number.isNaN)) return { error: "Check the numbers (0–2,000)." };
-  if (!(posters + flyers + cards + displays)) return { error: "Add at least one thing they'll take." };
+  if (yes && !(posters + flyers + cards + displays)) return { error: "Add at least one thing they'll take." };
   const posterSize = posters ? (POSTER_SIZES.includes(s(form, "posterSize", 10)) ? s(form, "posterSize", 10) : POSTER_SIZES[0]) : null;
   const delivery = DELIVERY[s(form, "delivery", 10)] ? s(form, "delivery", 10) : "anyone";
   const deliverTo = s(form, "deliverTo", 100) || null;
-  if (delivery === "person" && !deliverTo) return { error: "Write who to hand it to." };
-  const deliverOn = s(form, "deliverOn", 10);
+  if (yes && delivery === "person" && !deliverTo) return { error: "Write who to hand it to." };
+  const deliverOn = yes ? s(form, "deliverOn", 10) : "";
   if (deliverOn && (!/^\d{4}-\d{2}-\d{2}$/.test(deliverOn) || deliverOn < centralToday())) return { error: "Check the drop-off day." };
   if (deliverOn && delivery !== "they") {
     const { dayProblem } = await import("@/lib/owner-calendar");
     const why = dayProblem(deliverOn, await ownerFirstName(a.ownerId));
     if (why) return { error: why };
   }
+  const rec = recordFields(form);
+  if (status === "declined" && !rec.declineReason) return { error: "Write why they said no." };
+  if (status === "follow_up" && !rec.followUpOn) return { error: "Pick the follow-up day." };
   const photo = s(form, "photo", 600);
   const p = await place(a, form);
   if (p.error) return { error: p.error };
-  if (!p.ok!.street) return { error: "Enter the street address." };
+  if (yes && !p.ok!.street) return { error: "Enter the street address." };
   const audience = AUDIENCE[s(form, "audience", 10)] ? s(form, "audience", 10) : "students";
   const { city, ...where } = p.ok!;
   const [row] = await db.insert(marketingDropoffs).values({
-    ...where, name, audience, approverName, approverContact: s(form, "contact", 120) || null, approvedOn: centralToday(),
+    ...where, name, audience, approverName: approverName || "", approverContact: s(form, "contact", 120) || null, approvedOn: yes ? centralToday() : null,
     posters, posterSize, flyers, cards, displays, placement: s(form, "placement", 60) || null, delivery, deliverTo,
     whenText: s(form, "when", 160) || null, deliverOn: deliverOn || null, notes: s(form, "notes", 1000) || null,
     photoUrl: /^https:\/\/[a-z0-9.-]+\.public\.blob\.vercel-storage\.com\/field\//.test(photo) ? photo : null,
-    qrCode: newQrCode(), createdBy: a.user.id,
+    qrCode: newQrCode(), createdBy: a.user.id, status, ...rec, approachedOn: rec.approachedOn ?? centralToday(),
   }).returning();
+  await ensureLocationCodes();
+  if (status === "follow_up" && rec.followUpOn) await followUpTask(a, row, rec.followUpOn);
+  await logActivity({ actorUserId: a.user.id, action: yes ? "field.dropoff_approved" : "field.placement_saved", targetType: "marketing_dropoff", targetId: row.id, after: { name, city, status, approverName, delivery, deliverTo, deliverOn } });
+  if (!yes) { refresh(); return { ok: `${name} saved as ${STAGES[status]}.` }; }
   const mats = materials(row);
   const line = deliveryLine(row, dayLabel);
-  await logActivity({ actorUserId: a.user.id, action: "field.dropoff_approved", targetType: "marketing_dropoff", targetId: row.id, after: { name, city, approverName, mats, delivery, deliverTo, deliverOn } });
   await tellOwner(a, row.ownerId, `New approval: ${name}, ${city}`,
     `Bring: ${mats}.\n${line}\nApproved by ${approverName}${row.approverContact ? ` (${row.approverContact})` : ""}.\n${row.address}${row.notes ? `\nNote: ${row.notes}` : ""}\nAdded by ${who(a)}.`,
     "/admin/field/dropoffs");
@@ -165,23 +202,93 @@ async function ownerName(id: string) {
   return o?.firstName || "Your owner";
 }
 
-/** Delivered: it's up. Sets a restock check RESTOCK_DAYS out — a task for whoever added it (or the owner). */
+async function placementFor(a: FieldActor, id: string) {
+  if (!ID.test(id)) return null;
+  const d = await db.query.marketingDropoffs.findFirst({ where: eq(marketingDropoffs.id, id) });
+  return d && may(a, d.ownerId) ? d : null;
+}
+
+/** Edit a placement's record (details, outreach, poster, recognition) — and move it along before installation. */
+export async function updatePlacement(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  const d = await placementFor(a, s(form, "id", 40));
+  if (!d) return { error: "Not found." };
+  if (a.assistant && d.createdBy !== a.user.id && d.ownerId !== a.ownerId) return { error: "Not yours." };
+  const rec = recordFields(form);
+  const want = s(form, "status", 12);
+  // Before it's installed the status can be picked; after that it moves with Installed / Extend / Removed only.
+  const status = ["up", "removed"].includes(d.status) ? d.status : (PICKABLE as readonly string[]).includes(want) ? want : d.status;
+  if (status === "approved" && d.status !== "approved" && !(s(form, "approver", 100) || d.approverName)) return { error: "Write who said yes before marking it Approved." };
+  if (status === "declined" && !rec.declineReason) return { error: "Write why they said no." };
+  if (status === "follow_up" && !rec.followUpOn) return { error: "Pick the follow-up day." };
+  const approver = s(form, "approver", 100) || d.approverName;
+  const set = { ...rec, status, approverName: approver, approverContact: s(form, "contact", 120) || d.approverContact, placement: s(form, "placement", 60) || d.placement,
+    notes: s(form, "notes", 1000) || null, approvedOn: status === "approved" && !d.approvedOn ? centralToday() : d.approvedOn, approachedOn: rec.approachedOn ?? d.approachedOn, updatedAt: new Date() };
+  await db.update(marketingDropoffs).set(set).where(eq(marketingDropoffs.id, d.id));
+  if (status === "follow_up" && rec.followUpOn && rec.followUpOn !== d.followUpOn) await followUpTask(a, { ...d, ...rec }, rec.followUpOn);
+  await logActivity({ actorUserId: a.user.id, action: "field.placement_edited", targetType: "marketing_dropoff", targetId: d.id,
+    before: { status: d.status, category: d.category, material: d.material, headline: d.headline, recognitionOk: d.recognitionOk }, after: { status, category: rec.category, material: rec.material, headline: rec.headline, recognitionOk: rec.recognitionOk } });
+  if (status === "approved" && d.status !== "approved") await tellOwner(a, d.ownerId, `New approval: ${d.name}`, `${d.name} said yes to a poster.\n${d.address ?? ""}\nAdded by ${who(a)}.`, `/admin/field/dropoffs/${d.id}`);
+  refresh();
+  return { ok: "Saved." };
+}
+
+/** The placement authorization: who approved it and when (typed name = their documented approval). */
+export async function recordAgreement(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  const d = await placementFor(a, s(form, "id", 40));
+  if (!d) return { error: "Not found." };
+  const signed = s(form, "signedName", 100);
+  if (signed.length < 2) return { error: "Type the name of the person who approved it (their signature)." };
+  if (form.get("confirm") !== "on") return { error: "Tick the box to confirm they approved the placement." };
+  const start = ymd(s(form, "startOn", 10)), end = ymd(s(form, "endOn", 10));
+  if (start && end && end < start) return { error: "The end date is before the start date." };
+  const { days } = await placementDays();
+  const startOn = start || d.startOn || null, endOn = end || (startOn ? addDays(startOn, days) : d.endOn);
+  await db.update(marketingDropoffs).set({ agreementName: signed, agreementAt: new Date(), agreementBy: a.user.id, startOn, endOn,
+    earlyRemovalOk: form.get("earlyRemovalOk") === "on", recognitionOk: form.get("recognitionOk") === "on", updatedAt: new Date() }).where(eq(marketingDropoffs.id, d.id));
+  await logActivity({ actorUserId: a.user.id, action: "field.placement_agreement", targetType: "marketing_dropoff", targetId: d.id, after: { signed, startOn, endOn } });
+  refresh();
+  return { ok: "Approval saved to this placement." };
+}
+
+/**
+ * Installed: it's up. Starts the placement period (community.placement_days, 14 — or the dates the business approved)
+ * and makes the take-down task for its last day for whoever added it (or the owner).
+ */
 export async function markDropoffUp(form: FormData) {
   const a = await actor();
   const id = s(form, "id", 40);
   if (!ID.test(id)) return;
   const d = await db.query.marketingDropoffs.findFirst({ where: eq(marketingDropoffs.id, id) });
   if (!d || !may(a, d.ownerId) || d.status !== "approved") return;
-  const restockOn = addDays(centralToday(), RESTOCK_DAYS);
+  const { days } = await placementDays();
+  const startOn = d.startOn && d.startOn >= centralToday() ? d.startOn : centralToday();
+  const endOn = d.endOn && d.endOn > startOn ? d.endOn : addDays(startOn, days);
   const [as] = d.createdBy ? await db.select({ id: teamAssistants.id }).from(teamAssistants).where(and(eq(teamAssistants.ownerId, d.ownerId), eq(teamAssistants.userId, d.createdBy), eq(teamAssistants.status, "active"))).limit(1) : [];
   const [task] = await db.insert(fieldTasks).values({
-    ownerId: d.ownerId, assistantId: as?.id ?? null, kind: "marketing", dueDate: restockOn, source: a.assistant ? "assistant" : "owner", createdBy: a.user.id,
-    title: `Check on materials at ${d.name}`, why: `Our materials went up ${dayLabel(centralToday())}. See if they need more cards or a new poster.`,
-    steps: [`Call or stop by ${d.name}${d.approverContact ? ` (${d.approverContact})` : ""} and ask for ${d.approverName}`, "Ask if the poster is still up and how many cards are left", "Write what they need in your report"],
+    ownerId: d.ownerId, assistantId: as?.id ?? null, kind: "marketing", dueDate: endOn, source: a.assistant ? "assistant" : "owner", createdBy: a.user.id, minutes: 20, priority: "high",
+    title: `Take down our poster at ${d.name}`, why: `Its ${days}-day placement ends ${dayLabel(endOn)}. We always remove our materials on time.`,
+    steps: [`Stop by ${d.name}${d.address ? ` (${d.address})` : ""}${d.approverName ? ` and let ${d.approverName} know` : ""}`, "Take down the poster / counter card and thank them", "Ask if they'd like it back or extended — then mark it Removed or Extended on the placement"],
   }).returning();
-  await db.update(marketingDropoffs).set({ status: "up", deliveredAt: new Date(), deliveredBy: a.user.id, restockOn, restockTaskId: task.id, updatedAt: new Date() }).where(eq(marketingDropoffs.id, id));
-  await logActivity({ actorUserId: a.user.id, action: "field.dropoff_up", targetType: "marketing_dropoff", targetId: id, after: { restockOn } });
+  await db.update(marketingDropoffs).set({ status: "up", deliveredAt: new Date(), deliveredBy: a.user.id, startOn, endOn, removalTaskId: task.id, updatedAt: new Date() }).where(eq(marketingDropoffs.id, id));
+  await logActivity({ actorUserId: a.user.id, action: "field.dropoff_up", targetType: "marketing_dropoff", targetId: id, after: { startOn, endOn } });
   refresh();
+}
+
+/** The business approved a longer stay: a new end date, the take-down task moves to it. */
+export async function extendPlacement(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  const d = await placementFor(a, s(form, "id", 40));
+  if (!d || d.status !== "up") return { error: "Only a placement that's up can be extended." };
+  const endOn = ymd(s(form, "endOn", 10));
+  if (!endOn || endOn <= centralToday() || (d.endOn && endOn <= d.endOn)) return { error: "Pick a new end date later than the current one." };
+  const note = s(form, "note", 300);
+  await db.update(marketingDropoffs).set({ endOn, extendedAt: new Date(), feedback: note ? [d.feedback, `Extended to ${endOn}: ${note}`].filter(Boolean).join("\n") : d.feedback, updatedAt: new Date() }).where(eq(marketingDropoffs.id, d.id));
+  if (d.removalTaskId) await db.update(fieldTasks).set({ dueDate: endOn, updatedAt: new Date() }).where(and(eq(fieldTasks.id, d.removalTaskId), sql`${fieldTasks.status} in ('todo','work','back')`));
+  await logActivity({ actorUserId: a.user.id, action: "field.placement_extended", targetType: "marketing_dropoff", targetId: d.id, before: { endOn: d.endOn }, after: { endOn, note } });
+  refresh();
+  return { ok: `Extended to ${dayLabel(endOn)}.` };
 }
 
 export async function markDropoffRemoved(form: FormData) {
@@ -189,9 +296,11 @@ export async function markDropoffRemoved(form: FormData) {
   const id = s(form, "id", 40);
   if (!ID.test(id)) return;
   const d = await db.query.marketingDropoffs.findFirst({ where: eq(marketingDropoffs.id, id) });
-  if (!d || !may(a, d.ownerId) || (a.assistant && d.createdBy !== a.user.id)) return;
-  await db.update(marketingDropoffs).set({ status: "removed", updatedAt: new Date() }).where(eq(marketingDropoffs.id, id));
-  await logActivity({ actorUserId: a.user.id, action: "field.dropoff_removed", targetType: "marketing_dropoff", targetId: id, before: { status: d.status } });
+  if (!d || !may(a, d.ownerId) || (a.assistant && d.createdBy !== a.user.id && d.status !== "up")) return;
+  await db.update(marketingDropoffs).set({ status: "removed", removedOn: centralToday(), updatedAt: new Date() }).where(eq(marketingDropoffs.id, id));
+  // The take-down is done — close its task (counted as finished by whoever removed it).
+  if (d.removalTaskId) await db.update(fieldTasks).set({ status: a.assistant ? "done" : "approved", doneAt: new Date(), completedBy: a.user.id, updatedAt: new Date() }).where(and(eq(fieldTasks.id, d.removalTaskId), sql`${fieldTasks.status} in ('todo','work','back')`));
+  await logActivity({ actorUserId: a.user.id, action: "field.dropoff_removed", targetType: "marketing_dropoff", targetId: id, before: { status: d.status }, after: { removedOn: centralToday() } });
   refresh();
 }
 

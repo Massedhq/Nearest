@@ -27,6 +27,12 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
   // Share with a friend: same link as on the thank-you screen after the scratch-off (printed card or tap).
   const share = await myShareLink(user.id).catch(() => null);
   const current = cards.filter((x) => x.state !== "used");
+  // Free-service gift waiting for a professional (2026-12-01): no professional in the student's school city offers a free service yet.
+  const { db } = await import("@/db"); const { sql } = await import("drizzle-orm");
+  const freeNear = current.some((x) => x.b.kind === "free") && profile.schoolId
+    ? (await db.execute(sql`select 1 from professional_profiles pp join schools sc on sc.city_id = pp.city_id
+        where sc.id = ${profile.schoolId} and pp.campaign_choice = 'agreed' and pp.searchable limit 1`)).rows.length > 0
+    : true;
   const used = cards.filter((x) => x.state === "used");
   return (
     <div className="scr">
@@ -56,7 +62,8 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
           <div key={c.id} className="card" style={{ gap: 4 }}>
             {b.channel === "digital" && <GrantedCard label={b.kind === "free" ? "Free service" : `${money(b.amountCents)} off`} kind={b.kind} number={c.number} code={c.code} validThru={validThruLabel(b.validThru)} />}
             <div className="row between"><span className="b">{cardLabel(b.kind, !!b.sharedNumber || b.channel === "digital")} •••• {c.number.slice(-4)}</span><span className={`tag ${state === "ready" ? "ok" : "warn"}`}>{state === "ready" ? "Ready to use" : "Chosen for a booking"}</span></div>
-            <span className="small">{b.kind === "free" ? "One eligible free service" : `${money(b.amountCents)} off`}</span>
+            <span className="small">{b.purpose === "gift" ? "Parent Gift — one eligible free service" : b.purpose === "poster" ? `Poster discount — ${money(b.amountCents)} off` : b.kind === "free" ? "One eligible free service" : `${money(b.amountCents)} off`}</span>
+            {b.kind === "free" && !freeNear && <span className="xs b">Waiting for a professional near you — no one in your area offers a free service yet. It stays on your account until one does.</span>}
             <span className="xs muted">Added {c.activatedAt ? fmtDate(c.activatedAt) : ""} • card valid thru {validThruLabel(b.validThru)}</span>
             {b.scratch && profile.verificationStatus !== "verified" && c.activatedAt && <span className="xs b">Finish verifying by {fmtDate(new Date(c.activatedAt.getTime() + keepDays * 86400000))} to keep this reward.</span>}
             {bookingId && <Link className="link xs" href={`/bookings/${bookingId}`}>See the booking (you can switch or remove the card there)</Link>}

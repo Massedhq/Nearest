@@ -11,6 +11,7 @@ import { adSlug } from "@/lib/ad-links";
 import { SITE_URL } from "@/lib/public/site";
 
 export const metadata = { title: "Nearest LIVE & Digital Rewards" };
+const SOURCE_LABEL: Record<string, string> = { physical: "Printed GRANTED cards & vouchers", tap: "Tap links", friend: "Share with a friend", online: "Online ads (reward wheel)", poster: "Community posters", gift: "Parent Gift Referral" };
 export const dynamic = "force-dynamic";
 
 const field = { borderRadius: 10, border: "1px solid #2A2A2D", background: "#0E0E10", color: "#ECE8E1", padding: "0 10px", height: 40 } as const;
@@ -51,6 +52,13 @@ export default async function LiveAdmin({ searchParams }: { searchParams: Promis
           <span className={`tag ${isPublic ? "ok" : ""}`}>{isPublic ? "Public" : "Owners only"}</span>
         </div>
         <AdLinks site={SITE_URL} campaigns={r.campaigns.map((c) => c.name)} />
+      </div>
+
+      <div className="card" style={{ gap: 10 }}>
+        <span className="eyebrow">Votes by where they came from</span>
+        <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>Source</th><th className="num">Votes</th><th className="num">Accounts</th><th className="num">Verified</th><th className="num">GRANTED rewards</th><th className="num">Rewards used</th><th className="num">Booked</th></tr></thead>
+          <tbody>{r.channels.map((c) => <tr key={c.channel}><td className="small">{SOURCE_LABEL[c.channel] ?? c.channel}</td><td className="num">{c.votes}</td><td className="num">{c.registered}</td><td className="num">{c.verified}</td><td className="num">{c.rewarded}</td><td className="num">{c.redeemed}</td><td className="num">{c.booked}</td></tr>)}</tbody></table></div>
+        <span className="xs muted">A vote isn&apos;t an account, an account isn&apos;t verified, and verified isn&apos;t booked — each is counted on its own. Every source feeds the same live map.</span>
       </div>
 
       <div className="card" style={{ gap: 10 }} id="wheel">

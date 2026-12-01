@@ -28,7 +28,8 @@ export async function friendLimit() {
 }
 
 /** A printed card / certificate batch that can be shared (never the online wheel's digital batches). */
-const printed = (b: Batch | undefined | null): b is Batch => !!b && !!b.sharedNumber && b.channel !== "digital" && !b.draft;
+// Poster discounts and Parent Gift vouchers (purpose set) are never shared with friends.
+const printed = (b: Batch | undefined | null): b is Batch => !!b && !!b.sharedNumber && b.channel !== "digital" && !b.draft && !b.purpose;
 
 /**
  * How many friends this card holder's link has used. Scratch-off: friends who scratched.
@@ -43,7 +44,7 @@ export async function friendsUsed(voteId: string, scratch: boolean) {
 
 /** The card/voucher this vote can share, if any. */
 async function shareableBatch(v: typeof studentVotes.$inferSelect, userId?: string | null): Promise<Batch | null> {
-  if (v.sharedByVoteId || v.channel === "online" || v.channel === "friend") return null;
+  if (v.sharedByVoteId || v.channel === "online" || v.channel === "friend" || v.channel === "poster" || v.channel === "gift") return null;
   const byId = async (id: string | null | undefined) => (id ? (await db.select().from(nearestCardBatches).where(eq(nearestCardBatches.id, id)).limit(1))[0] : undefined);
   // Scratch-off (printed card or tap): only once a reward is revealed and still held or added.
   const s = (await db.select().from(rewardSpins).where(eq(rewardSpins.voteId, v.id)).limit(1))[0];
@@ -60,7 +61,7 @@ async function shareableBatch(v: typeof studentVotes.$inferSelect, userId?: stri
   const owner = v.userId ?? userId;
   if (owner) {
     const r = (await db.execute(sql`select b.id from nearest_cards c join nearest_card_batches b on b.id = c.batch_id
-      where c.shared and c.student_id = ${owner} and b.shared_number is not null and not b.scratch and b.channel <> 'digital'
+      where c.shared and c.student_id = ${owner} and b.shared_number is not null and not b.scratch and b.channel <> 'digital' and b.purpose is null
       order by c.activated_at limit 1`)).rows[0] as { id: string } | undefined;
     const b = await byId(r?.id);
     if (printed(b)) return b;

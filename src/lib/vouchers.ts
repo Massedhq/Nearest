@@ -114,7 +114,7 @@ export async function attributeActivation(cardId: string, userId: string, batch:
   const v = (await db.select().from(studentVotes).where(eq(studentVotes.userId, userId)).limit(1))[0];
   if (!v?.sourceKind) { await db.update(nearestCards).set({ sourceMatch: "none" }).where(eq(nearestCards.id, cardId)); return; }
   // Tap link, or "<Name> gave it to me directly": the distributor handed it over themselves — no organization to match.
-  if (v.sourceKind === "tap" || v.sourceKind === "distributor" || v.sourceKind === "friend") { await db.update(nearestCards).set({ sourceText: v.sourceText, sourceMatch: "none" }).where(eq(nearestCards.id, cardId)); return; }
+  if (v.sourceKind === "tap" || v.sourceKind === "distributor" || v.sourceKind === "friend" || v.sourceKind === "poster" || v.sourceKind === "gift") { await db.update(nearestCards).set({ sourceText: v.sourceText, sourceMatch: "none" }).where(eq(nearestCards.id, cardId)); return; }
   let distributionId: string | null = null;
   if (v.sourceKind === "org" && v.sourcePlaceId && batch.distributorId) {
     const m = (await db.execute(sql`select d.id from voucher_distributions d join nearest_card_batches b on b.id = d.batch_id

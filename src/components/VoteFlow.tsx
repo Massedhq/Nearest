@@ -21,7 +21,7 @@ const money = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
  * distributor's places + "<Name> gave it to me directly") → scratch-off / finish creating the account.
  * No account, county, graduation year, ID or parent approval is needed to vote.
  */
-export function VoteFlow({ states, signedIn, online = false, tap, friend = false, friendEnded = false }: { states: string[]; signedIn: boolean; online?: boolean; tap?: { name: string }; friend?: boolean; friendEnded?: boolean }) {
+export function VoteFlow({ states, signedIn, online = false, tap, friend = false, friendEnded = false, poster, gift = false, giftEnded = false }: { states: string[]; signedIn: boolean; online?: boolean; tap?: { name: string }; friend?: boolean; friendEnded?: boolean; poster?: { name: string }; gift?: boolean; giftEnded?: boolean }) {
   const [step, setStep] = useState<"start" | "where" | "services" | "thanks">("start");
   const [state, setState] = useState("TX");
   const [cities, setCities] = useState<City[]>([]);
@@ -38,6 +38,8 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
   const [saved, setSaved] = useState<{ ok: string; signedIn: boolean; scratch?: boolean } | null>(null);
   // Share with a friend: set when a friend's link was on a voucher certificate (shown like a typed-in voucher, no scratch).
   const [friendVoucher, setFriendVoucher] = useState(false);
+  // Community poster with no discount left (the vote still counts).
+  const [note, setNote] = useState("");
   const [share, setShare] = useState<ShareLink | null>(null);
   const [ask, setAsk] = useState<{ name: string; places: Src[] } | null>(null);
   const [srcQ, setSrcQ] = useState("");
@@ -64,10 +66,11 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
     setErr("");
     if (!picks.length) return setErr("Pick at least one service.");
     start(async () => {
-      const r = await submitVote({ state, cityId: city!.id, schoolId, schoolOther, categories: picks, online, tap: !!tap, friend });
+      const r = await submitVote({ state, cityId: city!.id, schoolId, schoolOther, categories: picks, online, tap: !!tap, friend, poster: !!poster, gift });
       if ("error" in r) return setErr(r.error);
       if (online && r.eventId) track("Vote", r.eventId);
       if (r.voucher) { setFriendVoucher(true); if ("error" in r.voucher) setErr(r.voucher.error); else setSaved(r.voucher); }
+      if (r.note) setNote(r.note);
       setStep("thanks"); window.scrollTo(0, 0);
     });
   };
@@ -101,7 +104,9 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
   if (step === "start") return (
     <div className="body" style={{ gap: 16, maxWidth: 480, margin: "0 auto", width: "100%" }}>
       <Head />
-      <span className="eyebrow" style={{ textAlign: "center" }}>Nearest GRANTED Certificate Voucher</span>
+      <span className="eyebrow" style={{ textAlign: "center" }}>{poster ? "Vote to bring student prices to your city" : gift ? "Nearest GRANTED — Parent Gift" : "Nearest GRANTED Certificate Voucher"}</span>
+      {gift && <span className="xs muted" style={{ textAlign: "center" }}>A free-service gift for you — vote, then create your free account to receive it.</span>}
+      {giftEnded && <span className="xs muted" style={{ textAlign: "center" }}>This gift card&apos;s campaign has ended. You can still vote and create your free Nearest account.</span>}
       {tap && <span className="xs muted" style={{ textAlign: "center" }}>Shared with you by {tap.name} from Nearest</span>}
       {friend && <span className="xs muted" style={{ textAlign: "center" }}>A friend shared their Nearest GRANTED card with you — vote, then get your own reward.</span>}
       {friendEnded && <span className="xs muted" style={{ textAlign: "center" }}>That share link has been used up or ended. You can still vote — and if you have a GRANTED card, enter its number and code after.</span>}
@@ -173,9 +178,15 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
       <div className="steps"><span className="on" /><span className="on" /><span className="on" /></div>
       <h1 className="disp h1" style={{ textAlign: "center", margin: 0 }}>Thank you for your vote!</h1>
       <p className="muted" style={{ textAlign: "center", margin: 0 }}>You&apos;ve helped Nearest identify the services students want in your city.</p>
-      {online ? <RewardWheel signedIn={signedIn} /> : tap || (friend && !friendVoucher) || saved?.scratch ? <ScratchOff signedIn={signedIn} friend={friend} /> : <div className="lightbox" style={{ gap: 12 }}>
-        <span className="b">Activate your GRANTED voucher</span>
-        <span className="small">To activate your voucher and use it on Nearest, enter the 16-digit number and the security code printed on your voucher below, then finish creating your account.</span>
+      {(poster || gift) && !saved ? (
+        <div className="lightbox" style={{ gap: 12 }}>
+          {err && <p className="err" role="alert">{err}</p>}
+          {note && <span className="small">{note}</span>}
+          {signedIn ? <Link className="btn" href="/cards">Go to my account</Link> : <><Link className="btn" href="/sign-up">Create my free account</Link><Link className="btn ghost" href="/sign-in?redirect_url=/cards">I already have an account</Link></>}
+        </div>
+      ) : online ? <RewardWheel signedIn={signedIn} /> : tap || (friend && !friendVoucher) || saved?.scratch ? <ScratchOff signedIn={signedIn} friend={friend} /> : <div className="lightbox" style={{ gap: 12 }}>
+        <span className="b">{friendVoucher ? "Your GRANTED voucher" : "Activate your GRANTED voucher"}</span>
+        {!friendVoucher && <span className="small">To activate your voucher and use it on Nearest, enter the 16-digit number and the security code printed on your voucher below, then finish creating your account.</span>}
         {ask ? (
           <>
             <div className="field"><label htmlFor="v-src">Where did you get your card?</label>

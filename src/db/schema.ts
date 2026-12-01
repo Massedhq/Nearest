@@ -1592,6 +1592,10 @@ export const nearestCardBatches = pgTable("nearest_card_batches", {
   // and the distributor's own 4-digit code. A distributor's pool = their scratch rows on that number + code (one discount
   // row, one free row, e.g. 900 / 100); the reward is picked on screen with odds = what's left, so totals land exactly.
   scratch: boolean("scratch").notNull().default(false),
+  // Community placements + Parent Gift Referral (2026-12-01): "poster" = a distributor's poster discount (own 16-digit
+  // number, code 777); "gift" = the main owner's Parent Gift Referral free service (own number, 4-digit code). Null = the
+  // regular GRANTED cards / voucher certificates. Separate inventories — never mixed with the card pools.
+  purpose: text("purpose"),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
@@ -1679,6 +1683,9 @@ export const studentVotes = pgTable("student_votes", {
   // Where they got the card — asked right AFTER the number + code (saveVoucherSource): org = one of that distributor's locations (source_place_id), distributor = "<Name> gave it to me directly", other = not listed, someone = a person (older votes).
   sourceKind: text("source_kind"), // org | other | someone (older votes) | distributor ("<Name> gave it to me directly") | tap (owner's tap link — tapUserId) | friend (a student's share link — sharedByVoteId)
   tapUserId: uuid("tap_user_id").references(() => users.id), // GRANTED tap link (2026-11-14): whose tap card opened this vote
+  // Community placement QR (2026-12-01, channel "poster") and Parent Gift Referral QR (channel "gift") that opened this vote.
+  dropoffId: uuid("dropoff_id"),
+  giftLinkId: uuid("gift_link_id"),
   // Share with a friend (2026-11-29): the card holder's own share code (/f/<code>) and, on a friend's vote, whose share link brought them.
   shareCode: text("share_code"),
   sharedByVoteId: uuid("shared_by_vote_id"),
@@ -2337,7 +2344,32 @@ export const marketingDropoffs = pgTable("marketing_dropoffs", {
   opens: integer("opens").notNull().default(0),
   deliveredAt: timestamp("delivered_at", { withTimezone: true }), deliveredBy: uuid("delivered_by").references(() => users.id), deliveredPhoto: text("delivered_photo"),
   restockOn: text("restock_on"), restockTaskId: uuid("restock_task_id"),
+  // Community placements (2026-12-01): the full placement record. status adds prospect | contacted | follow_up | declined
+  // (before a yes); approved = said yes; up = installed/active (expired = up past end_on); removed.
+  category: text("category"), phone: text("phone"), contactEmail: text("contact_email"), decisionMaker: text("decision_maker"),
+  locationCode: text("location_code"), // NCP-0001 — shown on the poster and in reports (never a credential)
+  material: text("material"), headline: text("headline"),
+  approachedOn: text("approached_on"), contactMethod: text("contact_method"), declineReason: text("decline_reason"), followUpOn: text("follow_up_on"),
+  startOn: text("start_on"), endOn: text("end_on"), removedOn: text("removed_on"), extendedAt: timestamp("extended_at", { withTimezone: true }), removalTaskId: uuid("removal_task_id"),
+  feedback: text("feedback"), earlyRemovalOk: boolean("early_removal_ok").notNull().default(true),
+  recognitionOk: boolean("recognition_ok").notNull().default(false), recognition: jsonb("recognition").$type<string[]>().notNull().default([]),
+  agreementName: text("agreement_name"), agreementAt: timestamp("agreement_at", { withTimezone: true }), agreementBy: uuid("agreement_by").references(() => users.id),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }),
-}, (t) => [uniqueIndex("marketing_dropoffs_qr_idx").on(t.qrCode), index("marketing_dropoffs_owner_idx").on(t.ownerId, t.status)]);
+}, (t) => [uniqueIndex("marketing_dropoffs_qr_idx").on(t.qrCode), uniqueIndex("marketing_dropoffs_location_idx").on(t.locationCode), index("marketing_dropoffs_owner_idx").on(t.ownerId, t.status)]);
+
+// Parent Gift Referral QR links (2026-12-01, main owner only). One per printed card run: usenearest.com/g/<code> opens the
+// vote and, after it, the campaign's free-service voucher is added (no number or code to type). The code is a random
+// server-side id — never the campaign's 16-digit number or security code.
+export const giftLinks = pgTable("gift_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull(),
+  batchId: uuid("batch_id").notNull().references(() => nearestCardBatches.id),
+  label: text("label").notNull(),
+  cardsGiven: integer("cards_given").notNull().default(0),
+  opens: integer("opens").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("gift_links_code_idx").on(t.code)]);
