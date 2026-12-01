@@ -9,7 +9,7 @@ import { centralToday, dayLabel } from "@/lib/field-tasks";
 import { abs } from "@/lib/public/site";
 import { dropoffsFor, materials, deliveryLine } from "@/lib/field-spots";
 import {
-  BUSINESS_TYPES, CONTACT_METHODS, MATERIALS, PICKABLE, RECOGNITION, STAGES, ensureLocationCodes, placementDays, placementPerformance, posterCampaigns, rollUp, shownStage,
+  BUSINESS_TYPES, CONTACT_METHODS, MATERIALS, PICKABLE, RECOGNITION, STAGES, ensureLocationCodes, placementPerformance, posterCampaigns, rollUp, shownStage,
 } from "@/lib/placements";
 import { PlacementFields, stageTag } from "./SpotViews";
 import { extendPlacement, markDropoffRemoved, markDropoffUp, recordAgreement, updatePlacement } from "@/app/spot-actions";
@@ -26,7 +26,6 @@ export async function PlacementDetail({ actor, base, id }: { actor: FieldActor; 
   if (!d) return <div className="card warn small">This placement isn&apos;t in your area. <Link className="link" href={`${base}/dropoffs`}>Back</Link></div>;
   const today = centralToday();
   const st = shownStage(d, today);
-  const { days } = await placementDays();
   const owner = !actor.assistant;
   const qr = await QRCode.toDataURL(abs(`/d/${d.qrCode}`), { margin: 1, width: 300 });
   const perf = (await placementPerformance(actor.scope)).find((p) => p.id === d.id);
@@ -42,7 +41,7 @@ export async function PlacementDetail({ actor, base, id }: { actor: FieldActor; 
         {d.declineReason && <p className="p small" style={{ margin: 0 }}><b>Why no:</b> {d.declineReason}</p>}
         {["approved", "up", "removed"].includes(d.status) && <p className="p small" style={{ margin: 0 }}><b>Materials:</b> {materials(d) || (d.material ? MATERIALS[d.material] : "—")} · {deliveryLine(d, dayLabel)}</p>}
         {d.headline && <p className="p small" style={{ margin: 0 }}><b>Headline:</b> {d.headline}{d.material ? ` · ${MATERIALS[d.material] ?? d.material}` : ""}</p>}
-        {(d.startOn || d.endOn) && <p className="p small" style={{ margin: 0 }}><b>Placement:</b> {d.startOn ? dayLabel(d.startOn) : "—"} → {d.endOn ? dayLabel(d.endOn) : "—"}{d.extendedAt ? " (extended)" : ""}{d.removedOn ? ` · removed ${dayLabel(d.removedOn)}` : ""}{d.earlyRemovalOk ? " · they can ask us to take it down early" : ""}</p>}
+        {(d.startOn || d.endOn) && <p className="p small" style={{ margin: 0 }}><b>Placement:</b> {d.startOn ? dayLabel(d.startOn) : "—"} → {d.endOn ? dayLabel(d.endOn) : "until they ask"}{d.extendedAt ? " (extended)" : ""}{d.removedOn ? ` · removed ${dayLabel(d.removedOn)}` : ""}{d.earlyRemovalOk ? " · they can ask us to take it down early" : ""}</p>}
         <span className="xs muted">Public thank-you: {d.recognitionOk ? (d.recognition.length ? d.recognition.map((r) => RECOGNITION[r] ?? r).join(", ") : "yes") : "no"}</span>
         {d.feedback && <p className="p xs" style={{ margin: 0, whiteSpace: "pre-wrap" }}>Feedback: {d.feedback}</p>}
         <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
@@ -70,10 +69,11 @@ export async function PlacementDetail({ actor, base, id }: { actor: FieldActor; 
 
       {d.status === "up" && (
         <section className="card" style={{ gap: 10 }}>
-          <span className="eyebrow">They want it longer?</span>
-          <ActionForm action={extendPlacement} submitLabel="Extend" buttonClass="btn ghost sm">
+          <span className="eyebrow">Take-down day</span>
+          <span className="xs muted">There&apos;s no set time frame — it stays up until the business asks us to take it down. Only add a day if they gave one; a take-down task is made for it. Leave it blank to remove the day.</span>
+          <ActionForm action={extendPlacement} submitLabel="Save" buttonClass="btn ghost sm">
             <input type="hidden" name="id" value={d.id} />
-            <div className="grid2"><F label="New take-down day"><input name="endOn" type="date" min={today} required /></F><F label="Note"><input name="note" maxLength={300} placeholder="Manager asked for two more weeks" /></F></div>
+            <div className="grid2"><F label="Day they asked us to take it down"><input name="endOn" type="date" min={today} defaultValue={d.endOn ?? ""} /></F><F label="Note"><input name="note" maxLength={300} placeholder="Manager wants it down before the holidays" /></F></div>
           </ActionForm>
         </section>
       )}
@@ -84,11 +84,11 @@ export async function PlacementDetail({ actor, base, id }: { actor: FieldActor; 
         <details><summary className="link small">{d.agreementAt ? "Update the approval" : "Record their approval"}</summary>
           <ActionForm action={recordAgreement} submitLabel="Save approval">
             <input type="hidden" name="id" value={d.id} />
-            <p className="p xs" style={{ margin: 0 }}>Temporary promotional placement: {d.name} lets Nearest display {d.material ? MATERIALS[d.material] : "our materials"}{d.placement ? ` (${d.placement.toLowerCase()})` : ""} for {days} days, from the start day below. There&apos;s no charge and no payment either way. Nearest provides the materials and removes them at the end. The business can ask for early removal at any time. A poster doesn&apos;t mean the business endorses Nearest.</p>
+            <p className="p xs" style={{ margin: 0 }}>Temporary promotional placement: {d.name} lets Nearest display {d.material ? MATERIALS[d.material] : "our materials"}{d.placement ? ` (${d.placement.toLowerCase()})` : ""} from the start day below until the business asks for it to be removed (or the take-down day below, if they gave one). There&apos;s no charge and no payment either way. Nearest provides the materials and removes them at the end. The business can ask for early removal at any time. A poster doesn&apos;t mean the business endorses Nearest.</p>
             <div className="grid2">
               <F label="Approved by (typed name = their signature)"><input name="signedName" required maxLength={100} defaultValue={d.agreementName ?? d.approverName ?? ""} /></F>
               <F label="Start day"><input name="startOn" type="date" defaultValue={d.startOn ?? ""} /></F>
-              <F label={`End day (blank = ${days} days after start)`}><input name="endOn" type="date" defaultValue={d.endOn ?? ""} /></F>
+              <F label="Take-down day (only if they gave one)"><input name="endOn" type="date" defaultValue={d.endOn ?? ""} /></F>
             </div>
             <label className="check small"><input type="checkbox" name="earlyRemovalOk" defaultChecked={d.earlyRemovalOk} /> They can ask us to take it down early</label>
             <label className="check small"><input type="checkbox" name="recognitionOk" defaultChecked={d.recognitionOk} /> They&apos;re OK with being thanked publicly</label>
@@ -131,7 +131,7 @@ export async function PlacementsReport({ actor, base, from, to }: { actor: Field
   const sum = (k: "scans" | "votes" | "registered" | "rewards" | "redeemed" | "bookings") => rows.reduce((a, r) => a + r[k], 0);
   const kpis: [string, number][] = [
     ["Businesses approached", rows.length], ["Approved", yes.length], ["Active", rows.filter((r) => ["up", "extended"].includes(stage(r))).length],
-    ["Expired (take down)", rows.filter((r) => stage(r) === "expired").length], ["Removed", rows.filter((r) => r.status === "removed").length],
+    ["Take-down day passed", rows.filter((r) => stage(r) === "expired").length], ["Removed", rows.filter((r) => r.status === "removed").length],
     ["QR scans", sum("scans")], ["Votes", sum("votes")], ["Accounts", sum("registered")], ["Discounts added", sum("rewards")], ["Discounts used", sum("redeemed")], ["Bookings", sum("bookings")],
   ];
   const groups: [string, ReturnType<typeof rollUp>][] = [
@@ -159,7 +159,7 @@ export async function PlacementsReport({ actor, base, from, to }: { actor: Field
         <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>Business</th><th>City</th>{actor.scope === null && <th>Distributor</th>}<th>Status</th><th>Dates</th><th className="num">Scans</th><th className="num">Votes</th><th className="num">Accounts</th><th className="num">Discounts</th></tr></thead>
           <tbody>{yes.map((r) => (
             <tr key={r.id}><td><Link className="link b" href={`${base}/dropoffs/${r.id}`}>{r.name}</Link><div className="xs muted">{r.locationCode}</div></td><td className="small">{r.city ?? "—"}</td>{actor.scope === null && <td className="small">{r.distributor ?? "—"}</td>}
-              <td>{stageTag(stage(r))}</td><td className="xs">{r.startOn ? dayLabel(r.startOn) : "—"} → {r.endOn ? dayLabel(r.endOn) : "—"}</td>
+              <td>{stageTag(stage(r))}</td><td className="xs">{r.startOn ? dayLabel(r.startOn) : "—"} → {r.endOn ? dayLabel(r.endOn) : "until they ask"}</td>
               <td className="num">{r.scans}</td><td className="num">{r.votes}</td><td className="num">{r.registered}</td><td className="num">{r.rewards}</td></tr>
           ))}</tbody></table></div>
       </section>

@@ -195,7 +195,7 @@ function DropoffForm({ owner, boss }: { owner: boolean; boss: string }) {
         <F label="Hours or time"><input name="when" maxLength={160} placeholder="Tue after 2 PM / any time 7 AM–10 PM" /></F>
       </div>
       <F label="Notes"><textarea name="notes" maxLength={1000} placeholder="Label the envelope 'For Jay'." /></F>
-      <label className="check small"><input type="checkbox" name="permission" /> The business said yes to our materials for the placement period (and it isn&apos;t a high school) — tick for Approved</label>
+      <label className="check small"><input type="checkbox" name="permission" /> The business said yes to our materials (and it isn&apos;t a high school) — tick for Approved</label>
     </ActionForm>
   );
 }
@@ -218,7 +218,7 @@ export async function DropoffsView({ actor, base }: { actor: FieldActor; base: s
     <div className="col" style={{ gap: 18 }}>
       <section className="card" style={{ gap: 10 }}>
         <span className="eyebrow">Vote to bring student prices to your city</span>
-        <p className="p small" style={{ margin: 0 }}>Local businesses that let us put up a poster or counter card for two weeks. Each one gets its own QR code: students scan it, vote, and get a GRANTED discount when they create their account — nothing to type. We bring the materials and take them down on time. {owner ? "You get an alert each time an assistant saves a yes." : `${boss} gets an alert with what to bring, how and when.`} Always ask first, and no high schools.</p>
+        <p className="p small" style={{ margin: 0 }}>Local businesses that let us put up a poster or counter card. There&apos;s no set time frame — it stays up until the business asks us to take it down. Each one gets its own QR code: students scan it, vote, and get a GRANTED discount when they create their account — nothing to type. We bring the materials and take them down whenever they ask. {owner ? "You get an alert each time an assistant saves a yes." : `${boss} gets an alert with what to bring, how and when.`} Always ask first, and no high schools.</p>
         {owner && <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
           <Link className="btn ghost sm" style={{ width: "auto" }} href={`${base}/dropoffs/report`}>Results & report</Link>
         </div>}
@@ -303,7 +303,7 @@ function DropoffCard({ r, qr, actor, base, today }: { r: DropoffRow; qr: string;
         <div className="col" style={{ gap: 2 }}>
           <span className="small"><b>{r.votes}</b> votes · {r.registered} accounts</span>
           <span className="xs muted">{r.opens} scan{r.opens === 1 ? "" : "s"}</span>
-          {r.status === "up" && <span className="xs muted">Up {r.startOn ? dayLabel(r.startOn) : "—"} → take down {r.endOn ? dayLabel(r.endOn) : "—"}</span>}
+          {r.status === "up" && <span className="xs muted">Up since {r.startOn ? dayLabel(r.startOn) : "—"}{r.endOn ? ` · take down ${dayLabel(r.endOn)}` : ""}</span>}
         </div>
       </div>
       {mine && (

@@ -54,7 +54,7 @@ export const SECTIONS: Section[] = [
     list: [
       "Organizations & cards: find youth programs, rec centers, churches and clubs in your area and save them to your to-call list. Then call them, set up card drop-offs and meetings, and log every call, even no answer, with a call-back day.",
       "Spots & events: find places students hang out (skating rinks, malls, parks, games, events) and where professionals gather (beauty supply stores, cosmetology schools, expos). Write down when they're busy.",
-      "Community placements: get local businesses to say yes to our \"Vote to bring student prices to your city\" poster or counter card for two weeks. Write down exactly what they'll take, where it goes, who to hand it to and when, so {boss} knows what to bring.",
+      "Community placements: get local businesses to say yes to our \"Vote to bring student prices to your city\" poster or counter card. Write down exactly what they'll take, where it goes, who to hand it to and when, so {boss} knows what to bring.",
       "Professionals: find nail techs, lash techs, braiders, barbers and stylists in the cities where students voted, and send them the sign-up link.",
       "Side jobs when your plan has them: pop-ups, ads for {boss} to approve, video educators, Google Trends research and training.",
     ],
@@ -72,8 +72,8 @@ export const SECTIONS: Section[] = [
     id: "spots", title: "Spots, events and drop-offs",
     paras: [
       "Spots & events is for places people gather that you wouldn't call like an organization: the skating rink on Friday nights, a mall food court, a school game, a back-to-school event, a beauty supply store. Write down who's there (students or professionals), the busy days and times (or the event's date), and the ages. {boss} uses the votes near each spot to decide where a pop-up or visit is worth it. You scout and write it down. You don't approach students there.",
-      "Community placements (\"Vote to bring student prices to your city\") is for local businesses that let us put up a poster or counter card for two weeks: donut and coffee shops, restaurants, laundromats, beauty supply stores, barbershops, sneaker and clothing stores, apartment offices, rec centers. Ask the manager. Save every business you ask — Prospect, Contacted, Follow-up required (with a day), Declined (with why) or Approved. For a yes, write down who said yes, what they'll take, where it goes, and how it gets there.",
-      "{boss} gets an alert the moment you save a yes, with what to bring. Every location gets its own QR code and location number: students scan it, vote, and get a GRANTED discount when they make their account — nothing to type. When it goes up, tap Mark installed; a take-down task is made for the last day. We never leave materials up past the approved dates.",
+      "Community placements (\"Vote to bring student prices to your city\") is for local businesses that let us put up a poster or counter card — no set time frame, it stays up until they ask us to take it down: donut and coffee shops, restaurants, laundromats, beauty supply stores, barbershops, sneaker and clothing stores, apartment offices, rec centers. Ask the manager. Save every business you ask — Prospect, Contacted, Follow-up required (with a day), Declined (with why) or Approved. For a yes, write down who said yes, what they'll take, where it goes, and how it gets there.",
+      "{boss} gets an alert the moment you save a yes, with what to bring. Every location gets its own QR code and location number: students scan it, vote, and get a GRANTED discount when they make their account — nothing to type. When it goes up, tap Mark installed. If the business ever asks us to take it down, add that day on the placement — a take-down task is made for it.",
     ],
   },
   {

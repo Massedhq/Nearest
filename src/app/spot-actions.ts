@@ -12,7 +12,7 @@ import { chicagoToUtc } from "@/lib/time";
 import { centralToday, addDays, dayLabel } from "@/lib/field-tasks";
 import { ORIENTATION_VERSION, SECTIONS, orientationDone } from "@/lib/orientation";
 import { AGES, AUDIENCE, DELIVERY, POSTER_SIZES, SPOT_KINDS, deliveryLine, materials, newQrCode } from "@/lib/field-spots";
-import { BUSINESS_TYPES, CONTACT_METHODS, HEADLINES, MATERIALS, PICKABLE, RECOGNITION, STAGES, ensureLocationCodes, placementDays } from "@/lib/placements";
+import { BUSINESS_TYPES, CONTACT_METHODS, HEADLINES, MATERIALS, PICKABLE, RECOGNITION, STAGES, ensureLocationCodes } from "@/lib/placements";
 
 /** Orientation, Spots & events and Marketing drop-offs (2026-11-29, owner). Everything re-checks the field actor and is logged. */
 type FormState = { error?: string; ok?: string };
@@ -141,7 +141,7 @@ async function followUpTask(a: FieldActor, d: { id: string; name: string; ownerI
   await db.insert(fieldTasks).values({
     ownerId: d.ownerId, assistantId: as?.id ?? null, kind: "marketing", dueDate: on, source: a.assistant ? "assistant" : "owner", createdBy: a.user.id, minutes: 15,
     title: `Follow up with ${d.name} about the poster`, why: "They asked us to check back about putting up our poster.",
-    steps: [`Call or stop by ${d.name}${d.phone ? ` (${d.phone})` : ""}${d.decisionMaker ? ` and ask for ${d.decisionMaker}` : ""}`, "Ask if we can put up the poster or counter card for two weeks", "Update the placement's status"],
+    steps: [`Call or stop by ${d.name}${d.phone ? ` (${d.phone})` : ""}${d.decisionMaker ? ` and ask for ${d.decisionMaker}` : ""}`, "Ask if we can put up the poster or counter card", "Update the placement's status"],
   });
 }
 
@@ -242,9 +242,9 @@ export async function recordAgreement(_: FormState, form: FormData): Promise<For
   if (signed.length < 2) return { error: "Type the name of the person who approved it (their signature)." };
   if (form.get("confirm") !== "on") return { error: "Tick the box to confirm they approved the placement." };
   const start = ymd(s(form, "startOn", 10)), end = ymd(s(form, "endOn", 10));
-  if (start && end && end < start) return { error: "The end date is before the start date." };
-  const { days } = await placementDays();
-  const startOn = start || d.startOn || null, endOn = end || (startOn ? addDays(startOn, days) : d.endOn);
+  if (start && end && end < start) return { error: "The take-down day is before the start day." };
+  // No set time frame: an end day is saved only when the business gave one.
+  const startOn = start || d.startOn || null, endOn = end || null;
   await db.update(marketingDropoffs).set({ agreementName: signed, agreementAt: new Date(), agreementBy: a.user.id, startOn, endOn,
     earlyRemovalOk: form.get("earlyRemovalOk") === "on", recognitionOk: form.get("recognitionOk") === "on", updatedAt: new Date() }).where(eq(marketingDropoffs.id, d.id));
   await logActivity({ actorUserId: a.user.id, action: "field.placement_agreement", targetType: "marketing_dropoff", targetId: d.id, after: { signed, startOn, endOn } });
@@ -253,8 +253,8 @@ export async function recordAgreement(_: FormState, form: FormData): Promise<For
 }
 
 /**
- * Installed: it's up. Starts the placement period (community.placement_days, 14 — or the dates the business approved)
- * and makes the take-down task for its last day for whoever added it (or the owner).
+ * Installed: it's up. No set time frame — it stays until the business asks us to take it down. Only when the business
+ * gave a take-down day is a take-down task made for that day (for whoever added it, or the owner).
  */
 export async function markDropoffUp(form: FormData) {
   const a = await actor();
@@ -262,33 +262,46 @@ export async function markDropoffUp(form: FormData) {
   if (!ID.test(id)) return;
   const d = await db.query.marketingDropoffs.findFirst({ where: eq(marketingDropoffs.id, id) });
   if (!d || !may(a, d.ownerId) || d.status !== "approved") return;
-  const { days } = await placementDays();
   const startOn = d.startOn && d.startOn >= centralToday() ? d.startOn : centralToday();
-  const endOn = d.endOn && d.endOn > startOn ? d.endOn : addDays(startOn, days);
-  const [as] = d.createdBy ? await db.select({ id: teamAssistants.id }).from(teamAssistants).where(and(eq(teamAssistants.ownerId, d.ownerId), eq(teamAssistants.userId, d.createdBy), eq(teamAssistants.status, "active"))).limit(1) : [];
-  const [task] = await db.insert(fieldTasks).values({
-    ownerId: d.ownerId, assistantId: as?.id ?? null, kind: "marketing", dueDate: endOn, source: a.assistant ? "assistant" : "owner", createdBy: a.user.id, minutes: 20, priority: "high",
-    title: `Take down our poster at ${d.name}`, why: `Its ${days}-day placement ends ${dayLabel(endOn)}. We always remove our materials on time.`,
-    steps: [`Stop by ${d.name}${d.address ? ` (${d.address})` : ""}${d.approverName ? ` and let ${d.approverName} know` : ""}`, "Take down the poster / counter card and thank them", "Ask if they'd like it back or extended — then mark it Removed or Extended on the placement"],
-  }).returning();
-  await db.update(marketingDropoffs).set({ status: "up", deliveredAt: new Date(), deliveredBy: a.user.id, startOn, endOn, removalTaskId: task.id, updatedAt: new Date() }).where(eq(marketingDropoffs.id, id));
+  const endOn = d.endOn && d.endOn > startOn ? d.endOn : null;
+  const task = endOn ? await takeDownTask(a, d, endOn) : null;
+  await db.update(marketingDropoffs).set({ status: "up", deliveredAt: new Date(), deliveredBy: a.user.id, startOn, endOn, removalTaskId: task?.id ?? null, updatedAt: new Date() }).where(eq(marketingDropoffs.id, id));
   await logActivity({ actorUserId: a.user.id, action: "field.dropoff_up", targetType: "marketing_dropoff", targetId: id, after: { startOn, endOn } });
   refresh();
 }
 
-/** The business approved a longer stay: a new end date, the take-down task moves to it. */
+/** "Take down our poster at …" on the day the business asked for (for whoever added it, or the owner). */
+async function takeDownTask(a: FieldActor, d: typeof marketingDropoffs.$inferSelect, on: string) {
+  const [as] = d.createdBy ? await db.select({ id: teamAssistants.id }).from(teamAssistants).where(and(eq(teamAssistants.ownerId, d.ownerId), eq(teamAssistants.userId, d.createdBy), eq(teamAssistants.status, "active"))).limit(1) : [];
+  const [task] = await db.insert(fieldTasks).values({
+    ownerId: d.ownerId, assistantId: as?.id ?? null, kind: "marketing", dueDate: on, source: a.assistant ? "assistant" : "owner", createdBy: a.user.id, minutes: 20, priority: "high",
+    title: `Take down our poster at ${d.name}`, why: `${d.name} asked us to take our materials down on ${dayLabel(on)}.`,
+    steps: [`Stop by ${d.name}${d.address ? ` (${d.address})` : ""}${d.approverName ? ` and let ${d.approverName} know` : ""}`, "Take down the poster / counter card and thank them", "Then tap Mark removed on the placement"],
+  }).returning();
+  return task;
+}
+
+/**
+ * The business asked for a take-down day (or changed it, or no longer wants one). Sets end_on and makes / moves / closes
+ * the take-down task. Blank = stays up until they ask.
+ */
 export async function extendPlacement(_: FormState, form: FormData): Promise<FormState> {
   const a = await actor();
   const d = await placementFor(a, s(form, "id", 40));
-  if (!d || d.status !== "up") return { error: "Only a placement that's up can be extended." };
-  const endOn = ymd(s(form, "endOn", 10));
-  if (!endOn || endOn <= centralToday() || (d.endOn && endOn <= d.endOn)) return { error: "Pick a new end date later than the current one." };
+  if (!d || d.status !== "up") return { error: "Only a placement that's up can have a take-down day." };
+  const endOn = ymd(s(form, "endOn", 10)) || null;
+  if (endOn && endOn < centralToday()) return { error: "Pick today or a later day." };
   const note = s(form, "note", 300);
-  await db.update(marketingDropoffs).set({ endOn, extendedAt: new Date(), feedback: note ? [d.feedback, `Extended to ${endOn}: ${note}`].filter(Boolean).join("\n") : d.feedback, updatedAt: new Date() }).where(eq(marketingDropoffs.id, d.id));
-  if (d.removalTaskId) await db.update(fieldTasks).set({ dueDate: endOn, updatedAt: new Date() }).where(and(eq(fieldTasks.id, d.removalTaskId), sql`${fieldTasks.status} in ('todo','work','back')`));
-  await logActivity({ actorUserId: a.user.id, action: "field.placement_extended", targetType: "marketing_dropoff", targetId: d.id, before: { endOn: d.endOn }, after: { endOn, note } });
+  const open = sql`${fieldTasks.status} in ('todo','work','back')`;
+  let taskId = d.removalTaskId;
+  if (!endOn) { if (taskId) await db.delete(fieldTasks).where(and(eq(fieldTasks.id, taskId), open)); taskId = null; }
+  else if (taskId) await db.update(fieldTasks).set({ dueDate: endOn, updatedAt: new Date() }).where(and(eq(fieldTasks.id, taskId), open));
+  else taskId = (await takeDownTask(a, d, endOn)).id;
+  await db.update(marketingDropoffs).set({ endOn, removalTaskId: taskId, extendedAt: d.endOn && endOn && endOn > d.endOn ? new Date() : d.extendedAt,
+    feedback: note ? [d.feedback, `${endOn ? `Take-down day ${endOn}` : "No take-down day"}: ${note}`].filter(Boolean).join("\n") : d.feedback, updatedAt: new Date() }).where(eq(marketingDropoffs.id, d.id));
+  await logActivity({ actorUserId: a.user.id, action: "field.placement_takedown_day", targetType: "marketing_dropoff", targetId: d.id, before: { endOn: d.endOn }, after: { endOn, note } });
   refresh();
-  return { ok: `Extended to ${dayLabel(endOn)}.` };
+  return { ok: endOn ? `Take-down day set: ${dayLabel(endOn)}.` : "No take-down day — it stays up until they ask." };
 }
 
 export async function markDropoffRemoved(form: FormData) {

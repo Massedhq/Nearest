@@ -6,8 +6,9 @@ import { getSettings } from "@/lib/settings";
 
 /**
  * Community placements — "VOTE TO BRING STUDENT PRICES TO YOUR CITY." (2026-12-01, owner). A placement is a
- * marketing_dropoffs row: a local business that lets Nearest put up a poster / counter card for a set period
- * (community.placement_days, 14). Each location has its own QR (/d/<qr_code>) and location code (NCP-0001).
+ * marketing_dropoffs row: a local business that lets Nearest put up a poster / counter card. There's NO set time frame
+ * (owner, 2026-12-01): it stays up until the business asks us to take it down — a take-down day is only set when they
+ * give one. Each location has its own QR (/d/<qr_code>) and location code (NCP-0001).
  * Scanning the QR opens the normal vote (/card?poster=1, cookie nearest_poster). After the vote the student's
  * GRANTED discount comes from the distributor's POSTER campaign (nearest_card_batches.purpose = "poster": its own
  * 16-digit number, code 777) — nothing to type. The same number + 777 can also be typed on /card.
@@ -17,10 +18,10 @@ export const POSTER_COOKIE = "nearest_poster";
 export const POSTER_COOKIE_HOURS = 2;
 export const POSTER_CODE = "777";
 
-/** Every status a placement can have. "expired" is shown, never stored (up + past end_on). */
+/** Every status a placement can have. "expired" is shown, never stored (up + past the take-down day the business gave). */
 export const STAGES: Record<string, string> = {
   prospect: "Prospect", contacted: "Contacted", follow_up: "Follow-up required", declined: "Declined",
-  approved: "Approved", scheduled: "Scheduled", up: "Active", expired: "Expired — take it down", extended: "Extended", removed: "Removed",
+  approved: "Approved", scheduled: "Scheduled", up: "Active", expired: "Take-down day passed", extended: "Extended", removed: "Removed",
 };
 /** Statuses that can be picked on the form (the rest come from actions: installed, extended, removed). */
 export const PICKABLE = ["prospect", "contacted", "follow_up", "declined", "approved"] as const;
@@ -47,9 +48,10 @@ export const RECOGNITION: Record<string, string> = {
   certificate: "Digital participation certificate", social: "Social media thank-you", summary: "Campaign participation summary", directory: "Participating business list",
 };
 
+/** How many days before a business's own take-down day to flag it (no set placement period). */
 export async function placementDays() {
   const s = await getSettings();
-  return { days: Math.max(1, Number(s["community.placement_days"] ?? 14) || 14), soon: Math.max(0, Number(s["community.ending_soon_days"] ?? 2) || 0) };
+  return { soon: Math.max(0, Number(s["community.ending_soon_days"] ?? 2) || 0) };
 }
 
 /** The status people read: an installed placement past its end date shows as Expired; extended ones as Extended. */

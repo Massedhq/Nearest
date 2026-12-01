@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Community placements (Vote to bring student prices to your city), poster discounts with code 777, Parent Gift Referral (main owner only)"
+git commit -m "Community placements: no set time frame - posters stay up until the business asks"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
