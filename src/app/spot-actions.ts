@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
 import { db, cities, users, fieldSpots, marketingDropoffs, fieldTasks, teamOrientationAcks, teamAssistants } from "@/db";
-import { fieldActor, type FieldActor } from "@/lib/team";
+import { fieldActor, ownerFirstName, type FieldActor } from "@/lib/team";
 import { areaOwnerFor } from "@/lib/areas";
 import { logActivity } from "@/lib/log";
 import { sendEmail } from "@/lib/email";
@@ -132,6 +132,11 @@ export async function saveDropoff(_: FormState, form: FormData): Promise<FormSta
   if (delivery === "person" && !deliverTo) return { error: "Write who to hand it to." };
   const deliverOn = s(form, "deliverOn", 10);
   if (deliverOn && (!/^\d{4}-\d{2}-\d{2}$/.test(deliverOn) || deliverOn < centralToday())) return { error: "Check the drop-off day." };
+  if (deliverOn && delivery !== "they") {
+    const { dayProblem } = await import("@/lib/owner-calendar");
+    const why = dayProblem(deliverOn, await ownerFirstName(a.ownerId));
+    if (why) return { error: why };
+  }
   const photo = s(form, "photo", 600);
   const p = await place(a, form);
   if (p.error) return { error: p.error };

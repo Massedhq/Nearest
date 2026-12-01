@@ -77,8 +77,17 @@ export async function deleteTask(form: FormData) {
 export async function startTask(form: FormData) {
   const a = await actor();
   const t = await taskFor(a, s(form, "id", 40));
-  if (!t || !["todo", "back"].includes(t.status)) return;
-  await db.update(fieldTasks).set({ status: "work", startedAt: t.startedAt ?? new Date(), updatedAt: new Date() }).where(eq(fieldTasks.id, t.id));
+  if (!t) return;
+  // The owner working an assistant's task (2026-11-30): private — the task's status doesn't change and she isn't told.
+  if (!a.assistant) {
+    if (!["todo", "work", "back"].includes(t.status)) return;
+    await db.update(fieldTasks).set({ ownerWorkingAt: new Date(), updatedAt: new Date() }).where(eq(fieldTasks.id, t.id));
+    await logActivity({ actorUserId: a.user.id, action: "field.task_owner_working", targetType: "field_task", targetId: t.id, after: { title: t.title } });
+    refresh();
+    return;
+  }
+  if (!["todo", "back"].includes(t.status)) return;
+  await db.update(fieldTasks).set({ status: "work", startedAt: t.startedAt ?? new Date(), startedBy: t.startedBy ?? a.user.id, updatedAt: new Date() }).where(eq(fieldTasks.id, t.id));
   await logActivity({ actorUserId: a.user.id, action: "field.task_started", targetType: "field_task", targetId: t.id, after: { title: t.title } });
   if (a.assistant) await tellOwnerTask(t.ownerId, `${who(a)} started “${t.title}”`, `Started ${new Date().toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" })}.`, `/admin/field/task/${t.id}`);
   refresh();
@@ -165,8 +174,23 @@ export async function completeTask(_: FormState, form: FormData): Promise<FormSt
     const pick = (await cardSupply(t.ownerId)).find((x) => x.left >= cards);
     if (pick) await db.insert(voucherDistributions).values({ batchId: pick.id, placeId: calls[0].placeId, quantity: cards, delivered: 0, status: "planned", distributedAt: new Date(), notes: `From task: ${t.title}`.slice(0, 300), createdBy: a.user.id, requestedBy: a.assistant ? a.user.id : null });
   }
-  await db.update(fieldTasks).set({ status: "done", summary, cardsAsked: cards || null, doneAt: new Date(), updatedAt: new Date() }).where(eq(fieldTasks.id, t.id));
-  await logActivity({ actorUserId: a.user.id, action: "field.task_completed", targetType: "field_task", targetId: t.id, after: { title: t.title, calls: calls.length, cards } });
+  // The owner finishing an assistant's task: approved straight away, shown on her list as "Completed by <owner>", and
+  // she gets 3–4 more tasks for that day (owner 2026-11-30).
+  const byOwner = !a.assistant;
+  await db.update(fieldTasks).set({ status: byOwner ? "approved" : "done", summary, cardsAsked: cards || null, doneAt: new Date(), completedBy: a.user.id,
+    ...(byOwner ? { approvedAt: new Date() } : {}), updatedAt: new Date() }).where(eq(fieldTasks.id, t.id));
+  await logActivity({ actorUserId: a.user.id, action: "field.task_completed", targetType: "field_task", targetId: t.id, after: { title: t.title, calls: calls.length, cards, byOwner } });
+  if (byOwner && t.assistantId && t.dueDate >= centralToday()) {
+    const { topUpAfterOwner } = await import("@/lib/field-plan");
+    const added = await topUpAfterOwner(t.ownerId, t.assistantId, t.dueDate, t.startedBy ? 3 : 4);
+    const helper = await db.query.teamAssistants.findFirst({ where: (x, { eq: e }) => e(x.id, t.assistantId!) });
+    if (helper?.userId) {
+      const { inbox } = await import("@/lib/inbox");
+      await inbox(helper.userId, { kind: "field", title: `${a.user.firstName ?? "Your owner"} completed “${t.title}”`, body: added ? `${added} more task${added > 1 ? "s were" : " was"} added to your list for today.` : "It's off your list.", href: "/outreach" });
+    }
+    refresh();
+    return { ok: added ? `Done — it shows as completed by you, and ${added} more tasks went on her list.` : "Done — it shows as completed by you." };
+  }
   if (a.assistant) await tellOwnerTask(t.ownerId, `${who(a)} completed “${t.title}”`, `${summary.slice(0, 400)}${calls.length ? `\n${calls.length} call${calls.length === 1 ? "" : "s"} in the report.` : ""}${cards ? `\nAsked for ${cards} cards.` : ""}`, `/admin/field/task/${t.id}`);
   refresh(); revalidatePath("/admin/cards");
   return { ok: "Report sent." };

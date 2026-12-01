@@ -6,7 +6,7 @@ import {
   db, cities, cardPlaces, fieldContacts, fieldTouches, fieldSteps, fieldPopups, adDrafts, adSpend, platformSettings, prospects,
   teamAssistants, users, adminMembers, voucherDistributions, voucherDistributionEvents, areaCities, areaZips,
 } from "@/db";
-import { fieldActor, mayWork, type FieldActor, newTeamToken, TEAM_INVITE_DAYS, MAX_TEAM_ASSISTANTS } from "@/lib/team";
+import { fieldActor, mayWork, ownerFirstName, type FieldActor, newTeamToken, TEAM_INVITE_DAYS, MAX_TEAM_ASSISTANTS } from "@/lib/team";
 import { placeOwnerId, STEP_KINDS, TOUCH_KINDS, DEFAULT_CARDS_PER_ORG } from "@/lib/field";
 import { areaOwnerFor, applyStartingSplit } from "@/lib/areas";
 import { ORG_KINDS, locationKey } from "@/lib/distribution";
@@ -145,6 +145,13 @@ export async function fieldAddOrg(_: FormState, form: FormData): Promise<FormSta
   const drop = when(s(form, "dropDate", 10), s(form, "dropTime", 5));
   if ((s(form, "dropDate", 10) || s(form, "dropTime", 5)) && !drop) return { error: "Enter both the drop-off date and time." };
   if (drop && drop.getTime() < Date.now() - 86400000) return { error: "That drop-off date has passed." };
+  // Assistants book the owner only inside her open time (owner calendar, 2026-11-30).
+  if (a.assistant) {
+    const { bookingProblem } = await import("@/lib/owner-calendar");
+    const boss = await ownerFirstName(a.ownerId);
+    for (const at of [meet, drop]) if (at) { const why = await bookingProblem(a.ownerId, at, 60, boss); if (why) return { error: why }; }
+    if (meet && drop && Math.abs(meet.getTime() - drop.getTime()) < 90 * 60_000) return { error: `The meet-up and drop-off are too close together for ${boss} — leave at least an hour and a half between them.` };
+  }
 
   const spoke = s(form, "contactName", 100), spokeContact = s(form, "contact", 120), spokeTitle = s(form, "contactTitle", 80);
   const pm = s(form, "programManager", 100), pmContact = s(form, "programManagerContact", 120);
@@ -393,6 +400,11 @@ export async function fieldAddStep(_: FormState, form: FormData): Promise<FormSt
   const link = s(form, "link", 400);
   if (kind === "virtual" && link && !/^https?:\/\//i.test(link)) return { error: "The meeting link should start with https://" };
   const contactId = ID.test(s(form, "contactId", 40)) ? s(form, "contactId", 40) : null;
+  if (a.assistant) {
+    const { bookingProblem } = await import("@/lib/owner-calendar");
+    const why = await bookingProblem(f.ownerId, at, 60, await ownerFirstName(f.ownerId));
+    if (why) return { error: why };
+  }
   const day = await bookStep(a, f.place, f.ownerId, { kind, at, contactId, meetWith: s(form, "meetWith", 120) || null, link: link || null, notes: s(form, "notes", 1000) || null });
   refresh();
   return { ok: `${STEP_KINDS[kind]} saved for ${day}.` };

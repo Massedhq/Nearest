@@ -148,66 +148,67 @@ export function rulePlan(c: Awaited<ReturnType<typeof context>>, hours: number, 
     steps: ["Open Ads and read the note", "Make the changes", `Send it back to ${boss} for approval`] });
 
   // 2. The shared day — the same jobs for every assistant, in her own cities. Votes first, then professionals.
+  // Tasks are sized to what they really take (about 15 minutes each, owner 2026-11-30) — a 4-hour day is ~14–16 tasks.
   const list = [...(c.toCall ?? [])];
   const quiet = [...(c.quiet ?? [])];
   const pros = [...(c.pros ?? [])].sort((a, b) => b.votes - a.votes || Number(cities.includes(b.city)) - Number(cities.includes(a.city)) || b.open - a.open);
-  let schools = false, spots = 0, drops = 0, finds = 0, checkins = false, saves = 0, calls = 0;
-  const jobs: ((round: number) => PlanTask | null)[] = [
-    // a. Call the places she saved (oldest first).
+  const n = { calls: 0, finds: 0, saves: 0, drops: 0, spots: 0, checkins: 0, schools: 0 };
+  const f = Math.max(1, Math.ceil(hours / 4)); // longer days get more of each job
+  const jobs: (() => PlanTask | null)[] = [
+    // a. Call the places she saved (oldest first), 4 at a time.
     () => {
-      if (calls >= 3) return null;
-      calls++;
+      if (n.calls >= 4 * f) return null;
+      n.calls++;
       if (list.length) {
-        const batch = list.splice(0, 10);
-        return { title: `Call ${batch.length} organizations from your to-call list`, why: `You saved these and nobody has called them yet. Every yes is a place to leave GRANTED cards (${cardsLeft} left).`, kind: "calls", time: "", minutes: 5 * batch.length,
+        const batch = list.splice(0, 4);
+        return { title: `Call ${batch.length} organization${batch.length > 1 ? "s" : ""} from your to-call list`, why: `You saved these and nobody has called them yet. Every yes is a place to leave GRANTED cards${cardsLeft ? ` (${cardsLeft} left)` : ""}.`, kind: "calls", time: "", minutes: 15,
           steps: [...batch.map((x) => `${x.name}${x.city ? ` (${x.city})` : ""}${x.phone ? ` — ${x.phone}` : ""}`), "Ask for the program manager or teen director, offer GRANTED cards and book a drop-off", "Tap Log a call on each one, even no answer, and set a call-back day"] };
       }
-      const city = at(finds++);
-      return { title: `Find and call 8 youth programs in ${city}`, why: `Youth programs get GRANTED cards to students 13+${cardsLeft ? ` (${cardsLeft} cards left)` : ""}.`, kind: "calls", time: "", minutes: 45,
+      const city = at(n.finds++);
+      return { title: `Find and call 3 youth programs in ${city}`, why: `Youth programs get GRANTED cards to students 13+${cardsLeft ? ` (${cardsLeft} cards left)` : ""}.`, kind: "calls", time: "", minutes: 15,
         steps: [`Search Google Maps: "youth program ${city}", "rec center ${city}", "church youth ${city}", "Boys & Girls Club ${city}"`, "Call each one and ask for the program manager or teen director", "Offer GRANTED cards and book a drop-off", "Add each one under Organizations & cards and log every call"] };
     },
-    // b. Fill tomorrow's to-call list.
+    // b. Fill the to-call list for the next days.
     () => {
-      if (saves >= 1) return null;
-      saves++;
-      const city = at(finds++);
-      return { title: `Find and save 15 organizations in ${city} to your to-call list`, why: "Youth programs, rec centers, churches and nonprofits that serve students. These are the calls for the next days.", kind: "calls", time: "", minutes: 35,
-        steps: [`Search Google Maps and Google: youth programs, rec centers, church youth groups, Boys & Girls Clubs, YMCAs, nonprofits and libraries in ${city}`, "Skip anything already in Organizations & cards", "Organizations & cards → + Add places to call later (or + Paste a list): name, address, phone", "Save at least 15"] };
+      if (n.saves >= 2 * f) return null;
+      const city = at(n.saves++);
+      return { title: `Find and save 6 organizations in ${city} to your to-call list`, why: "Youth programs, rec centers, churches and nonprofits that serve students — the calls for the next days.", kind: "calls", time: "", minutes: 15,
+        steps: [`Search Google Maps and Google: youth programs, rec centers, church youth groups, Boys & Girls Clubs, YMCAs, nonprofits and libraries in ${city}`, "Skip anything already in Organizations & cards", "Organizations & cards → + Add places to call later (or + Paste a list): name, address, phone", "Save at least 6"] };
     },
     // c. Posters and cards at businesses where students go.
     () => {
-      if (drops >= 2) return null;
-      const city = at(1 + drops++);
-      return { title: `Get 4 businesses in ${city} to approve a poster or card drop-off`, why: `A poster or cards at the counter keep bringing in votes after you leave. ${boss} gets an alert with what to bring.`, kind: "marketing", time: "", minutes: 45,
-        steps: [`Call or stop by boba and coffee shops, laundromats, libraries, barbershops, beauty supply stores and gyms in ${city}`, "Ask the manager if we can put up a poster or leave cards (never high schools)", "Each yes → Marketing drop-offs: who said yes, what they'll take, where it goes, how and when it gets there", "Log every ask, even the no's"] };
+      if (n.drops >= 3 * f) return null;
+      const city = at(1 + n.drops++);
+      return { title: `Ask 2 businesses in ${city} to approve a poster or card drop-off`, why: `A poster or cards at the counter keep bringing in votes after you leave. ${boss} gets an alert with what to bring.`, kind: "marketing", time: "", minutes: 15,
+        steps: [`Call boba and coffee shops, laundromats, libraries, barbershops, beauty supply stores or gyms in ${city}`, "Ask the manager if we can put up a poster or leave cards (never high schools)", "Each yes → Marketing drop-offs: who said yes, what they'll take, where it goes, how and when it gets there", "Log every ask, even the no's"] };
     },
     // d. Where students hang out.
     () => {
-      if (spots >= 1) return null;
-      const city = at(2 + spots++);
-      return { title: `Find 3 places students hang out in ${city}`, why: "Spots show where students actually are, so pop-ups and visits pay off.", kind: "spots", time: "", minutes: 25,
+      if (n.spots >= 2 * f) return null;
+      const city = at(2 + n.spots++);
+      return { title: `Find 2 places students hang out in ${city}`, why: "Spots show where students actually are, so pop-ups and visits pay off.", kind: "spots", time: "", minutes: 15,
         steps: [`Look for skating rinks, malls, parks, games, youth nights and events in ${city} (Google Maps, Instagram, local event pages)`, "Write down the busy days and times (or the event date) and the ages", "Add each one under Spots & events — you scout, you don't approach students"] };
     },
     // e. Professionals — only where spots are still open.
     () => {
       const t = pros.shift();
       if (!t) return null;
-      const n = Math.min(5, Math.max(3, t.open));
-      return { title: `Find ${n} ${t.category.toLowerCase()} professionals in ${t.city}`, why: `${t.open} ${t.category} spot${t.open > 1 ? "s" : ""} still open in ${t.city}${t.votes ? ` and ${t.votes} student${t.votes > 1 ? "s" : ""} voted for it` : ""}. When the spots fill, this stops.`, kind: "pros", time: "", minutes: 8 * n,
+      const k = Math.min(2, t.open);
+      return { title: `Find ${k} ${t.category.toLowerCase()} professional${k > 1 ? "s" : ""} in ${t.city}`, why: `${t.open} ${t.category} spot${t.open > 1 ? "s" : ""} still open in ${t.city}${t.votes ? ` and ${t.votes} student${t.votes > 1 ? "s" : ""} voted for it` : ""}. When the spots fill, this stops.`, kind: "pros", time: "", minutes: 15,
         steps: [`Search Instagram, TikTok and Google for ${t.category.toLowerCase()} in ${t.city}`, "Check they work in or near the city and have recent work posted", "Add each one under Professionals and email the sign-up link", "Log who you reached"] };
     },
     // f. Check-ins, or college and trade school counselors.
     () => {
-      if (!checkins && quiet.length >= 2) {
-        checkins = true;
-        const q = quiet.splice(0, 5);
-        return { title: `Check in with ${q.length} organizations you haven't talked to in a week`, why: "Keep the cards moving: ask how they're going and if they need more.", kind: "calls", time: "", minutes: 6 * q.length,
+      if (!n.checkins && quiet.length >= 2) {
+        n.checkins++;
+        const q = quiet.splice(0, 3);
+        return { title: `Check in with ${q.length} organizations you haven't talked to in a week`, why: "Keep the cards moving: ask how they're going and if they need more.", kind: "calls", time: "", minutes: 15,
           steps: [...q.map((x) => `${x.name}${x.city ? ` (${x.city})` : ""}`), "Log each call; set a call-back day if needed"] };
       }
-      if (schools) return null;
-      schools = true;
+      if (n.schools >= f) return null;
+      n.schools++;
       const city = at(0);
-      return { title: `Call 3 college or trade school counselors near ${city}`, why: "Counselors can share Nearest as a student resource and take GRANTED cards.", kind: "schools", time: "", minutes: 30,
+      return { title: `Call 2 college or trade school counselors near ${city}`, why: "Counselors can share Nearest as a student resource and take GRANTED cards.", kind: "schools", time: "", minutes: 15,
         steps: [`Find colleges, community colleges and trade schools in or near ${city} (high schools go through the district — ${boss} handles those)`, "Call the counseling or student services office", "Ask if they'll share Nearest with students and take GRANTED cards", "Add each one under Organizations & cards and log the call"] };
     },
   ];
@@ -216,11 +217,11 @@ export function rulePlan(c: Awaited<ReturnType<typeof context>>, hours: number, 
   const side: PlanTask[] = [];
   if (!g.popups.met) side.push(g.popups.full
     ? { title: `Confirm the planned pop-ups${c.planned.length ? `: ${c.planned.map((p) => p.name).join(", ")}` : ""}`, why: `${g.popups.done} of ${g.popups.goal} pop-ups confirmed for ${g.month}.`, kind: "popups", time: "", minutes: 20, steps: ["Call each host to confirm the date, time and any fee", `Anything that costs money needs ${boss}'s OK first`, "Mark it Confirmed when it's set"] }
-    : { title: `Find 1 pop-up for ${g.month} in ${at(0)} or ${at(1)}`, why: `${g.popups.done} of ${g.popups.goal} pop-ups set for ${g.month} (all of Nearest).`, kind: "popups", time: "", minutes: 30, steps: ["Look for vendor markets this month, or ask an organization you already work with for free space", "Write down the vendor fee, date, address and host", "Add it under Pop-ups"] });
+    : { title: `Find 1 pop-up for ${g.month} in ${at(0)} or ${at(1)}`, why: `${g.popups.done} of ${g.popups.goal} pop-ups set for ${g.month} (all of Nearest).`, kind: "popups", time: "", minutes: 20, steps: ["Look for vendor markets this month, or ask an organization you already work with for free space", "Write down the vendor fee, date, address and host", "Add it under Pop-ups"] });
   if (!g.educators.met) side.push(c.edus.length && g.educators.done + g.educators.working >= g.educators.goal
     ? { title: "Follow up with the video educators in progress", why: `${g.educators.done} of ${g.educators.goal} educators done.`, kind: "edu", time: "", minutes: 20, steps: ["Open Video educators", "Check who still needs a price, an agreement or their video", "Message each one and log it"] }
-    : { title: "Find 2 educators for training videos", why: `${g.educators.done} of ${g.educators.goal} video educators done for all of Nearest.`, kind: "edu", time: "", minutes: 30, steps: ["Search Instagram, TikTok and YouTube for step-by-step tutorials", "Reach out using the script on Video educators", "Log them with their price"] });
-  side.push({ title: `Prepare a ${PLATFORMS[dayNo % PLATFORMS.length]} ad for ${at(0)} for ${boss} to approve`, why: "Ads bring students to vote and professionals to sign up.", kind: "ads", time: "", minutes: 30,
+    : { title: "Find 2 educators for training videos", why: `${g.educators.done} of ${g.educators.goal} video educators done for all of Nearest.`, kind: "edu", time: "", minutes: 20, steps: ["Search Instagram, TikTok and YouTube for step-by-step tutorials", "Reach out using the script on Video educators", "Log them with their price"] });
+  side.push({ title: `Prepare a ${PLATFORMS[dayNo % PLATFORMS.length]} ad for ${at(0)} for ${boss} to approve`, why: "Ads bring students to vote and professionals to sign up.", kind: "ads", time: "", minutes: 20,
     steps: [`Open Ads and start a ${PLATFORMS[dayNo % PLATFORMS.length]} draft`, `Set the city (${at(0)}) and who it's for (students or professionals)`, "Write the headline and text and add the creative link", `Send it to ${boss} for approval — never pay for anything`] });
   side.push({ title: `Google Trends: beauty searches around ${at(0)}`, why: `Shows ${boss} which services to recruit first.`, kind: "research", time: "", minutes: 20,
     steps: ["Open Google Trends, set Texas and the past 90 days", "Compare nails, lashes, braids, hair and barber", "Note the top 3 and the cities searching most", `Add it as a note in your report for ${boss}`] });
@@ -231,14 +232,14 @@ export function rulePlan(c: Awaited<ReturnType<typeof context>>, hours: number, 
   // middle, and the report last.
   const plan: PlanTask[] = [];
   let used = 0;
-  const add = (t: PlanTask | null) => { if (t && used + t.minutes <= budget - REPORT_MIN + 10) { plan.push(t); used += t.minutes; return true; } return false; };
+  const add = (t: PlanTask | null) => { if (t && used + t.minutes <= budget - REPORT_MIN + 5) { plan.push(t); used += t.minutes; return true; } return false; };
   for (const t of must) add(t);
   let sideAdded = !sideJob;
-  for (let round = 0; round < 4 && used < budget - REPORT_MIN - 10; round++) {
+  for (let round = 0; round < 8 && used < budget - REPORT_MIN - 10; round++) {
     for (const job of jobs) {
       if (used >= budget - REPORT_MIN - 10) break;
       if (!sideAdded && used >= (budget - REPORT_MIN) / 2) sideAdded = add(sideJob) || true;
-      add(job(round));
+      add(job());
     }
   }
   if (!sideAdded) add(sideJob);
@@ -383,4 +384,38 @@ export async function runFieldPlans() {
 
 export async function recentPlanDays(ownerId: string) {
   return db.selectDistinct({ day: fieldTasks.dueDate }).from(fieldTasks).where(and(eq(fieldTasks.ownerId, ownerId), eq(fieldTasks.source, "ai"), gte(fieldTasks.dueDate, centralToday()))).orderBy(desc(fieldTasks.dueDate)).limit(5);
+}
+
+/**
+ * The owner finished one of an assistant's tasks (2026-11-30): give her 3 or 4 more tasks for that day so her hours stay
+ * full. Same jobs as her plan (her cities, votes first), never a task she already has that day, added before her report.
+ */
+export async function topUpAfterOwner(ownerId: string, assistantId: string, day = centralToday(), count = 4) {
+  const team = (await assistantsOf(ownerId)).sort((a, b) => a.id.localeCompare(b.id));
+  const slot = team.findIndex((a) => a.id === assistantId);
+  if (slot < 0) return 0;
+  const a = team[slot];
+  const s = await planSettings(ownerId);
+  const owner = await db.query.users.findFirst({ where: (u, { eq: e }) => e(u.id, ownerId), columns: { firstName: true } });
+  const boss = owner?.firstName?.trim() || "the owner";
+  const have = await db.select({ id: fieldTasks.id, title: fieldTasks.title, seq: fieldTasks.seq }).from(fieldTasks)
+    .where(and(eq(fieldTasks.ownerId, ownerId), eq(fieldTasks.dueDate, day), eq(fieldTasks.assistantId, assistantId)));
+  const titles = new Set(have.map((t) => t.title));
+  const c = await context(ownerId, a, slot, team.length);
+  const MUST = /^(Call back|Confirm|Try another way|Follow up with|Fix the ad|Finish today's report)/;
+  const extra: PlanTask[] = [];
+  // Plans for the next days give fresh cities and jobs; take the first ones she doesn't have.
+  for (let k = 1; k <= 5 && extra.length < count; k++) {
+    for (const t of rulePlan(c, s.hours, slot, dayNumber(day) + k, boss)) {
+      if (extra.length >= count) break;
+      if (MUST.test(t.title) || titles.has(t.title)) continue;
+      titles.add(t.title); extra.push(t);
+    }
+  }
+  if (!extra.length) return 0;
+  const report = have.find((t) => t.title === "Finish today's report");
+  const top = Math.max(0, ...have.filter((t) => t !== report).map((t) => t.seq ?? 0));
+  await db.insert(fieldTasks).values(extra.map((t, i) => ({ ownerId, assistantId, title: t.title, why: t.why, steps: t.steps, dueDate: day, minutes: t.minutes, seq: top + 1 + i, kind: t.kind, source: "ai", createdBy: ownerId })));
+  if (report) await db.update(fieldTasks).set({ seq: top + extra.length + 1 }).where(eq(fieldTasks.id, report.id));
+  return extra.length;
 }

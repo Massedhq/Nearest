@@ -42,8 +42,8 @@ const KIND_TAG: Record<string, string> = { meeting: "Meeting", virtual: "Virtual
 
 export function FieldTabs({ base, at: on, owner }: { base: string; at: string; owner: boolean }) {
   const tabs = owner
-    ? [["", "Home"], ["/tasks", "Tasks"], ["/reports", "Reports"], ["/meetings", "Meetings"], ["/notes", "Note Room"], ["/orgs", "Organizations & cards"], ["/spots", "Spots & events"], ["/dropoffs", "Marketing drop-offs"], ["/popups", "Pop-ups"], ["/pros", "Professionals"], ["/educators", "Video educators"], ["/ads", "Ads"], ["/map", "Vote map"], ["/team", "My assistants"], ["/start", "Start here (what they read)"]]
-    : [["", "Today"], ["/tasks", "Tasks"], ["/meetings", "Meetings"], ["/notes", "Note Room"], ["/orgs", "Organizations & cards"], ["/spots", "Spots & events"], ["/dropoffs", "Marketing drop-offs"], ["/popups", "Pop-ups"], ["/pros", "Professionals"], ["/educators", "Video educators"], ["/ads", "Ads"], ["/map", "Vote map"], ["/training", "Training"], ["/start", "How Nearest works"], ["/guide", "How it works"]];
+    ? [["", "Home"], ["/tasks", "Tasks"], ["/reports", "Reports"], ["/calendar", "My calendar"], ["/meetings", "Meetings"], ["/notes", "Note Room"], ["/orgs", "Organizations & cards"], ["/spots", "Spots & events"], ["/dropoffs", "Marketing drop-offs"], ["/popups", "Pop-ups"], ["/pros", "Professionals"], ["/educators", "Video educators"], ["/ads", "Ads"], ["/map", "Vote map"], ["/team", "My assistants"], ["/start", "Start here (what they read)"]]
+    : [["", "Today"], ["/tasks", "Tasks"], ["/calendar", "Calendar"], ["/meetings", "Meetings"], ["/notes", "Note Room"], ["/orgs", "Organizations & cards"], ["/spots", "Spots & events"], ["/dropoffs", "Marketing drop-offs"], ["/popups", "Pop-ups"], ["/pros", "Professionals"], ["/educators", "Video educators"], ["/ads", "Ads"], ["/map", "Vote map"], ["/training", "Training"], ["/start", "How Nearest works"], ["/guide", "How it works"]];
   return (
     <FieldMenu base={base} on={on} tabs={tabs as [string, string][]} />
   );

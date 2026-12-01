@@ -6,7 +6,7 @@ import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { TaskReportForm } from "./TaskReportForm";
 import type { FieldActor } from "@/lib/team";
 import { mayWork, ownerFirstName, withOwnerName } from "@/lib/team";
-import { tasksFor, taskById, reportsFor, minutesToday, planSettings, type DayTime, TASK_STATUS, OUTCOMES, HOW, centralToday, addDays, dayLabel, hourLabel, type TaskRow } from "@/lib/field-tasks";
+import { tasksFor, taskById, reportsFor, minutesToday, planSettings, type DayTime, TASK_STATUS, OUTCOMES, HOW, centralToday, addDays, dayLabel, hourLabel, byLine, workReport, type WorkRow, type TaskRow } from "@/lib/field-tasks";
 import { fieldPlaces, cardSupply, cardRequests } from "@/lib/field";
 import { fieldGoals, type Goals } from "@/lib/field-goals";
 import { LESSONS, lessonById } from "@/lib/training";
@@ -77,7 +77,7 @@ function TaskTable({ rows, base, owner, boss }: { rows: TaskRow[]; base: string;
       <tbody>{rows.map((t) => (
         <tr key={t.id}><td><Link className="link b" href={`${base}/task/${t.id}`}>{t.title}</Link>{t.priority === "high" && <> <span className="tag warn">Priority</span></>}
           <div className="xs muted">{["done", "approved"].includes(t.status) ? "☑ " : "☐ "}{KIND[t.kind] ?? t.kind}{t.minutes ? ` · about ${t.minutes} min` : ""}{t.calls.length ? ` · ${t.calls.length} in report` : ""}{t.needsMsg && t.status === "needs" ? ` · “${t.needsMsg.slice(0, 80)}”` : ""}</div></td>
-          <td className="small">{dayLabel(t.dueDate)}{t.dueTime ? ` · ${t.dueTime}` : ""}</td><td>{statusTag(t.status, boss)}</td>{owner && <td className="xs">{SOURCE[t.source] ?? t.source}</td>}</tr>
+          <td className="small">{dayLabel(t.dueDate)}{t.dueTime ? ` · ${t.dueTime}` : ""}</td><td>{statusTag(t.status, boss)}{byLine(t) && <div className="xs muted" style={{ marginTop: 4 }}>{byLine(t)}</div>}</td>{owner && <td className="xs">{SOURCE[t.source] ?? t.source}</td>}</tr>
       ))}</tbody></table>
   );
 }
@@ -214,9 +214,12 @@ export async function TaskDetail({ actor, base, id }: { actor: FieldActor; base:
         {t.steps.length > 0 && <ol className="small" style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6 }}>{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>}
         {t.backNote && <div className="card warn"><p className="p small"><b>{owner ? "Your note:" : `From ${boss}:`}</b> {t.backNote}</p></div>}
         {t.status === "needs" && t.needsMsg && <div className="card warn"><p className="p small"><b>{owner ? "She needs you to:" : `Sent to ${boss}:`}</b> {t.needsMsg}</p></div>}
-        <span className="xs muted">{t.startedAt ? `Started ${at(t.startedAt)}` : "Not started"}{t.doneAt ? ` · Finished ${at(t.doneAt)}` : ""}{t.approvedAt ? ` · Approved ${at(t.approvedAt)}` : ""}</span>
+        {byLine(t) && <span className="tag ok" style={{ alignSelf: "flex-start" }}>{byLine(t)}</span>}
+        {owner && open && t.ownerWorkingAt && <span className="xs muted">You&apos;re working on this — only you can see that. When you finish, it shows on her list as completed by you and she gets 3–4 more tasks.</span>}
+        <span className="xs muted">{t.startedAt ? `Started ${at(t.startedAt)}${t.startedByName ? ` by ${t.startedByName}` : ""}` : "Not started"}{t.doneAt ? ` · Finished ${at(t.doneAt)}` : ""}{t.approvedAt ? ` · Approved ${at(t.approvedAt)}` : ""}</span>
         <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-          {["todo", "back"].includes(t.status) && <form action={startTask}><input type="hidden" name="id" value={t.id} /><button className="btn sm">Start working on it</button></form>}
+          {!owner && ["todo", "back"].includes(t.status) && <form action={startTask}><input type="hidden" name="id" value={t.id} /><button className="btn sm">Start working on it</button></form>}
+          {owner && open && !t.ownerWorkingAt && <form action={startTask}><input type="hidden" name="id" value={t.id} /><button className="btn sm">Work on it myself</button></form>}
           {owner && t.status === "done" && <form action={approveTask}><input type="hidden" name="id" value={t.id} /><button className="btn sm">Approve</button></form>}
           {owner && t.status === "needs" && (
             <form action={markHandled} className="row" style={{ gap: 6 }}><input type="hidden" name="id" value={t.id} /><input name="note" className="fin" style={{ height: 40 }} placeholder="Note back (optional)" maxLength={600} /><button className="btn sm">Mark handled</button></form>
@@ -236,7 +239,7 @@ export async function TaskDetail({ actor, base, id }: { actor: FieldActor; base:
           <ActionForm action={sendToOwner} submitLabel={`Send to ${boss}`} buttonClass="btn ghost sm"><input type="hidden" name="id" value={t.id} /><F label="What do they need to do?"><input name="msg" required maxLength={1000} placeholder={`Grace Church wants to talk to ${boss} before the pop-up — can you call Pastor Lee?`} /></F></ActionForm>
         </section>
       )}
-      {open && t.status !== "todo" && (
+      {open && (owner ? !!t.ownerWorkingAt : t.status !== "todo") && (
         <section className="card" style={{ gap: 12 }}>
           <span className="eyebrow">Mark complete — your report</span>
           <span className="xs muted">List every call, email, text or visit. New places are added to Organizations in your area automatically.</span>
@@ -278,7 +281,31 @@ function ReportBlock({ t }: { t: TaskRow }) {
 
 /* ───────────── Reports (owner) ───────────── */
 
-export async function ReportsView({ actor, base }: { actor: FieldActor; base: string }) {
+/** Who did the work — the owner's end-of-day report (owners only; assistants never see it). */
+async function WorkCard({ actor, base, day }: { actor: FieldActor; base: string; day: string }) {
+  const [today, week] = await Promise.all([workReport(actor.scope, day, day), workReport(actor.scope, addDays(day, -6), day)]);
+  const table = (rows: WorkRow[]) => (
+    <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>Who</th><th className="num">On her list</th><th className="num">She finished</th><th className="num">She started, you finished</th><th className="num">You finished (she never started)</th><th className="num">Not touched</th></tr></thead>
+      <tbody>{rows.map((r) => r.owner
+        ? <tr key={r.key}><td className="b">{r.name} · owner</td><td colSpan={5} className="small"><b>{r.ownerDone}</b> of the team&apos;s tasks finished by {r.name}</td></tr>
+        : <tr key={r.key}><td className="b">{r.name}</td><td className="num">{r.assigned}</td><td className="num b">{r.byHer}</td><td className="num">{r.startedFinishedByOwner}</td><td className="num">{r.finishedByOwner}</td><td className="num">{r.untouched}</td></tr>)}</tbody></table></div>
+  );
+  return (
+    <section className="card" style={{ gap: 12 }}>
+      <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
+        <span className="eyebrow">Who did the work · {dayLabel(day)}</span>
+        <span className="row" style={{ gap: 10 }}><Link className="link xs" href={`${base}/reports?day=${addDays(day, -1)}`}>← Day before</Link>{day < centralToday() && <Link className="link xs" href={`${base}/reports?day=${addDays(day, 1)}`}>Next day →</Link>}</span>
+      </div>
+      <span className="xs muted">Only you see this. Tasks on each assistant&apos;s list that day: what she finished, what she started and you finished, what you finished without her, and what nobody touched.</span>
+      {today.length === 0 ? <span className="small muted">No assistants yet.</span> : table(today)}
+      <span className="eyebrow">Last 7 days</span>
+      {week.length === 0 ? <span className="small muted">Nothing yet.</span> : table(week)}
+    </section>
+  );
+}
+
+export async function ReportsView({ actor, base, day: dayIn }: { actor: FieldActor; base: string; day?: string }) {
+  const day = dayIn && /^\d{4}-\d{2}-\d{2}$/.test(dayIn) && dayIn <= centralToday() ? dayIn : centralToday();
   const rows = await reportsFor(actor.scope, 60);
   const helpers = await db.select({ a: teamAssistants, owner: users.firstName }).from(teamAssistants).innerJoin(users, eq(users.id, teamAssistants.ownerId))
     .where(and(eq(teamAssistants.status, "active"), actor.scope ? eq(teamAssistants.ownerId, actor.scope) : sql`true`));
@@ -288,6 +315,7 @@ export async function ReportsView({ actor, base }: { actor: FieldActor; base: st
   const goals = await fieldGoals();
   return (
     <div className="col" style={{ gap: 18 }}>
+      <WorkCard actor={actor} base={base} day={day} />
       <GoalsCard goals={goals} />
       <section className="card" style={{ gap: 12 }}>
         <span className="eyebrow">Your assistants today</span>

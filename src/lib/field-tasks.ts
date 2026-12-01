@@ -18,7 +18,22 @@ export const centralWeekday = (d = new Date()) => d.toLocaleDateString("en-US", 
 export const addDays = (ymd: string, n: number) => { const d = new Date(`${ymd}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const dayLabel = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
 
-export type TaskRow = typeof fieldTasks.$inferSelect & { calls: (typeof fieldTaskCalls.$inferSelect)[]; ownerName: string | null };
+export type TaskRow = typeof fieldTasks.$inferSelect & { calls: (typeof fieldTaskCalls.$inferSelect)[]; ownerName: string | null; startedByName?: string | null; completedByName?: string | null };
+
+/** First names for startedBy / completedBy (owner works an assistant's task, 2026-11-30). */
+async function whoNames<T extends typeof fieldTasks.$inferSelect>(rows: T[]) {
+  const ids = [...new Set(rows.flatMap((t) => [t.startedBy, t.completedBy]).filter((x): x is string => !!x))];
+  const names = new Map<string, string | null>();
+  if (ids.length) for (const u of await db.select({ id: users.id, name: users.firstName }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.name);
+  return (t: T) => ({ startedByName: t.startedBy ? names.get(t.startedBy) ?? null : null, completedByName: t.completedBy ? names.get(t.completedBy) ?? null : null });
+}
+
+/** "Completed by Avy" / "Started by Nicole · Completed by Avy" — when the owner finished an assistant's task. */
+export function byLine(t: TaskRow) {
+  if (!t.completedBy || t.completedBy !== t.ownerId) return null;
+  const done = `Completed by ${t.completedByName ?? "the owner"}`;
+  return t.startedBy && t.startedBy !== t.ownerId && t.startedByName ? `Started by ${t.startedByName} · ${done}` : done;
+}
 
 export async function tasksFor(scope: string | null, opts: { from?: string; to?: string; status?: string[]; templates?: boolean; assistantId?: string | null } = {}): Promise<TaskRow[]> {
   const w = [scope ? eq(fieldTasks.ownerId, scope) : sql`true`];
@@ -32,7 +47,8 @@ export async function tasksFor(scope: string | null, opts: { from?: string; to?:
     .orderBy(asc(fieldTasks.dueDate), sql`${fieldTasks.priority} = 'high' desc`, asc(fieldTasks.dueTime), sql`${fieldTasks.seq} asc nulls last`, asc(fieldTasks.createdAt)).limit(400);
   const ids = rows.map((r) => r.t.id);
   const calls = ids.length ? await db.select().from(fieldTaskCalls).where(inArray(fieldTaskCalls.taskId, ids)).orderBy(asc(fieldTaskCalls.at)) : [];
-  return rows.map((r) => ({ ...r.t, ownerName: r.ownerName, calls: calls.filter((c) => c.taskId === r.t.id) }));
+  const names = await whoNames(rows.map((r) => r.t));
+  return rows.map((r) => ({ ...r.t, ownerName: r.ownerName, calls: calls.filter((c) => c.taskId === r.t.id), ...names(r.t) }));
 }
 
 export async function taskById(id: string): Promise<TaskRow | null> {
@@ -40,7 +56,7 @@ export async function taskById(id: string): Promise<TaskRow | null> {
   const [r] = await db.select({ t: fieldTasks, ownerName: users.firstName }).from(fieldTasks).leftJoin(users, eq(users.id, fieldTasks.ownerId)).where(eq(fieldTasks.id, id)).limit(1);
   if (!r) return null;
   const calls = await db.select().from(fieldTaskCalls).where(eq(fieldTaskCalls.taskId, id)).orderBy(asc(fieldTaskCalls.at));
-  return { ...r.t, ownerName: r.ownerName, calls };
+  return { ...r.t, ownerName: r.ownerName, calls, ...(await whoNames([r.t]))(r.t) };
 }
 
 /** Recent completed reports (newest first) for the owner's Reports page. */
@@ -114,3 +130,35 @@ export async function planSettings(ownerId: string) {
 }
 
 export const hourLabel = (h: number) => (h === 0 ? "12:00 AM (midnight)" : `${h % 12 || 12}:00 ${h < 12 ? "AM" : "PM"}`);
+
+export type WorkRow = { key: string; name: string; owner: boolean; ownerName: string | null; assigned: number; byHer: number; startedFinishedByOwner: number; finishedByOwner: number; untouched: number; ownerDone: number };
+
+/**
+ * Who did the work (owner only, 2026-11-30): for each assistant, the tasks on her list for the days from..to — how many
+ * she finished, how many she started but the owner finished, how many the owner finished without her starting, and how
+ * many nobody touched. Each owner's row = everything the owner finished on their assistants' lists.
+ */
+export async function workReport(scope: string | null, from: string, to: string): Promise<WorkRow[]> {
+  const sc = scope ? sql`and t.owner_id = ${scope}` : sql``;
+  const rows = (await db.execute(sql`select a.id as key, a.name, o.first_name as owner_name, a.owner_id,
+      count(t.id)::int as assigned,
+      count(t.id) filter (where t.status in ('done','approved') and (t.completed_by is null or t.completed_by <> t.owner_id))::int as by_her,
+      count(t.id) filter (where t.completed_by = t.owner_id and t.started_by is not null)::int as started_owner,
+      count(t.id) filter (where t.completed_by = t.owner_id and t.started_by is null)::int as owner_only,
+      count(t.id) filter (where t.status = 'todo' and t.started_at is null)::int as untouched
+    from team_assistants a join users o on o.id = a.owner_id
+    left join field_tasks t on t.assistant_id = a.id and t.repeat = 'once' and t.due_date between ${from} and ${to}
+    where (a.status = 'active' or t.id is not null) ${scope ? sql`and a.owner_id = ${scope}` : sql``}
+    group by a.id, a.name, o.first_name, a.owner_id order by o.first_name, a.name`)).rows as { key: string; name: string; owner_name: string | null; owner_id: string; assigned: number; by_her: number; started_owner: number; owner_only: number; untouched: number }[];
+  const owners = (await db.execute(sql`select t.owner_id as key, o.first_name as name, count(*)::int as done from field_tasks t join users o on o.id = t.owner_id
+    where t.completed_by = t.owner_id and t.repeat = 'once' and t.due_date between ${from} and ${to} ${sc} group by t.owner_id, o.first_name`)).rows as { key: string; name: string | null; done: number }[];
+  const out: WorkRow[] = [];
+  const ownerIds = [...new Set([...rows.map((r) => r.owner_id), ...owners.map((o) => o.key)])];
+  for (const id of ownerIds) {
+    const o = owners.find((x) => x.key === id);
+    const name = o?.name ?? rows.find((r) => r.owner_id === id)?.owner_name ?? "Owner";
+    out.push({ key: id, name: name ?? "Owner", owner: true, ownerName: null, assigned: 0, byHer: 0, startedFinishedByOwner: 0, finishedByOwner: 0, untouched: 0, ownerDone: o?.done ?? 0 });
+    for (const r of rows.filter((x) => x.owner_id === id)) out.push({ key: r.key, name: r.name, owner: false, ownerName: r.owner_name, assigned: r.assigned, byHer: r.by_her, startedFinishedByOwner: r.started_owner, finishedByOwner: r.owner_only, untouched: r.untouched, ownerDone: 0 });
+  }
+  return out;
+}

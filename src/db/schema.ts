@@ -2061,6 +2061,11 @@ export const fieldTasks = pgTable("field_tasks", {
   placeId: uuid("place_id"), // the organization a call-back task is for (2026-11-28)
   minutes: integer("minutes"), // about how long the task takes (daily plan checklist, 2026-11-30)
   seq: integer("seq"), // order in the day's checklist (daily plan, 2026-11-30)
+  // Owner works an assistant's task (2026-11-30): ownerWorkingAt = the owner opened it privately (the assistant never
+  // sees it); startedBy = who tapped Start (an assistant); completedBy = who finished it (owner or assistant).
+  ownerWorkingAt: timestamp("owner_working_at", { withTimezone: true }),
+  startedBy: uuid("started_by"),
+  completedBy: uuid("completed_by"),
   status: text("status").notNull().default("todo"), // todo | work | needs | done | approved | back
   needsMsg: text("needs_msg"),
   backNote: text("back_note"),

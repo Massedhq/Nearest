@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Field team: daily plan is a full-day checklist, same jobs per assistant in her own cities; plan sending fix"
+git commit -m "Field team: owner works assistant tasks, Who did the work report, owner calendar, more tasks a day"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
