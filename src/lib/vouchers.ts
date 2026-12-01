@@ -1,4 +1,5 @@
 import "server-only";
+import { claimPassSlot, hasPassReward, passCampaign, passState, PASS_MESSAGE, releasePassSlot } from "@/lib/pass-cards";
 import { randomUUID } from "crypto";
 import { cookies } from "next/headers";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -60,6 +61,12 @@ export async function checkCampaign(number: string, code: string): Promise<Campa
     if (!open.some((x) => x.claimed < x.count)) return { ok: false, error: "All rewards on this card have been given out. You can still create your free Nearest account." };
     return { ok: true, batch: open.sort((x, y) => x.kind.localeCompare(y.kind))[0] };
   }
+  // GRANTED Gold card typed in by hand: its own state (paused / stopped / maxed out) decides.
+  if (b.purpose === "gold") {
+    const st = passState(b, await passCampaign(b.passCampaignId));
+    if (st !== "active") return { ok: false, error: `${PASS_MESSAGE[st].title} ${PASS_MESSAGE[st].body ?? ""}`.trim() };
+    return { ok: true, batch: b };
+  }
   if (b.status !== "active") return { ok: false, error: "This voucher campaign has ended. You can still create your free Nearest account." };
   if (b.validThru.getTime() < Date.now()) return { ok: false, error: "This voucher has expired. You can still create your free Nearest account." };
   if (b.claimed >= b.count) return { ok: false, error: "All vouchers in this campaign have been claimed. You can still create your free Nearest account." };
@@ -71,6 +78,9 @@ export async function activateVoucher(userId: string, batch: typeof nearestCardB
   // A scratch-off card's reward is revealed on screen and added by claimSpin (src/lib/reward-wheel.ts), never here.
   if (batch.scratch) return { ok: false, error: "This GRANTED card is a scratch-off — vote at usenearest.com/card, enter the card, and scratch to reveal your reward." };
   const kind = batch.kind;
+  // GRANTED Gold: one reward per student across the whole Gold campaign (every card in it).
+  if (batch.purpose === "gold" && batch.passCampaignId && await hasPassReward(userId, batch.passCampaignId))
+    return { ok: false, error: "You already have a GRANTED Gold reward — it's one per student." };
   const same = (await db.execute(sql`select c.id, c.batch_id as "batchId" from nearest_cards c join nearest_card_batches b on b.id = c.batch_id
     where c.shared and c.student_id = ${userId} and c.status = 'activated' and b.kind = ${kind} limit 1`)).rows[0] as { id: string; batchId: string } | undefined;
   if (same) return same.batchId === batch.id
@@ -82,6 +92,19 @@ export async function activateVoucher(userId: string, batch: typeof nearestCardB
   if (online) return { ok: false, error: "You already have a GRANTED card from the online reward wheel — it's one GRANTED card per student." };
   const already = await db.query.nearestCards.findFirst({ where: and(eq(nearestCards.batchId, batch.id), eq(nearestCards.studentId, userId), eq(nearestCards.shared, true)) });
   if (already) return { ok: false, error: "This voucher is already activated on your account — choose it when you pay for a booking." };
+  // GRANTED Gold card: card limit + campaign total + both statuses checked and raised in one locked statement.
+  if (batch.purpose === "gold") {
+    const id = await claimPassSlot(batch, userId);
+    if (!id) {
+      const again = await db.query.nearestCards.findFirst({ where: and(eq(nearestCards.batchId, batch.id), eq(nearestCards.studentId, userId), eq(nearestCards.shared, true)) });
+      if (again) { await releasePassSlot(batch); return { ok: false, error: "This voucher is already activated on your account — choose it when you pay for a booking." }; }
+      const fresh = await db.query.nearestCardBatches.findFirst({ where: eq(nearestCardBatches.id, batch.id) });
+      const st = fresh ? passState(fresh, await passCampaign(fresh.passCampaignId)) : "stopped";
+      return { ok: false, error: st === "maxed" ? "MAXED OUT — all available GRANTED benefits on this card have been claimed. Your Nearest account still works." : st === "paused" ? "This GRANTED card is currently paused. Your Nearest account still works." : "This GRANTED card is no longer active. Your Nearest account still works." };
+    }
+    try { await attributeActivation(id, userId, batch); } catch (e) { console.error("attributeActivation", e); }
+    return { ok: true, id, amountCents: batch.amountCents, kind };
+  }
   // Bring the claim counter up to date (only ever raises it), then take one place and add the claim in ONE statement.
   // The UPDATE locks the campaign row, so concurrent claims queue and can never pass the campaign's limit.
   await db.execute(sql`update nearest_card_batches b set claimed = x.n
@@ -114,7 +137,7 @@ export async function attributeActivation(cardId: string, userId: string, batch:
   const v = (await db.select().from(studentVotes).where(eq(studentVotes.userId, userId)).limit(1))[0];
   if (!v?.sourceKind) { await db.update(nearestCards).set({ sourceMatch: "none" }).where(eq(nearestCards.id, cardId)); return; }
   // Tap link, or "<Name> gave it to me directly": the distributor handed it over themselves — no organization to match.
-  if (v.sourceKind === "tap" || v.sourceKind === "distributor" || v.sourceKind === "friend" || v.sourceKind === "poster" || v.sourceKind === "gift") { await db.update(nearestCards).set({ sourceText: v.sourceText, sourceMatch: "none" }).where(eq(nearestCards.id, cardId)); return; }
+  if (v.sourceKind === "tap" || v.sourceKind === "distributor" || v.sourceKind === "friend" || v.sourceKind === "poster" || v.sourceKind === "gift" || v.sourceKind === "gold") { await db.update(nearestCards).set({ sourceText: v.sourceText, sourceMatch: "none" }).where(eq(nearestCards.id, cardId)); return; }
   let distributionId: string | null = null;
   if (v.sourceKind === "org" && v.sourcePlaceId && batch.distributorId) {
     const m = (await db.execute(sql`select d.id from voucher_distributions d join nearest_card_batches b on b.id = d.batch_id

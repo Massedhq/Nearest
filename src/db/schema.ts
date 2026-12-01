@@ -1596,9 +1596,13 @@ export const nearestCardBatches = pgTable("nearest_card_batches", {
   // number, code 777); "gift" = the main owner's Parent Gift Referral free service (own number, 4-digit code). Null = the
   // regular GRANTED cards / voucher certificates. Separate inventories — never mixed with the card pools.
   purpose: text("purpose"),
+  // GRANTED Gold pass-along cards (2026-12-01, purpose "gold"): each physical card is one row — its own number, code,
+  // claim limit (count) and status (active | paused | stopped | maxed; draft = not on yet). pass_code = the card's QR id
+  // (/gc/<pass_code>, random, never the number or code); pass_opens = scans.
+  passCampaignId: uuid("pass_campaign_id"), passLabel: text("pass_label"), passCode: text("pass_code"), passOpens: integer("pass_opens").notNull().default(0),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: ts("created_at").notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex("nearest_card_batches_pass_code_idx").on(t.passCode)]);
 
 // Places Nearest gives Nearest Cards to (youth programs, community centers, churches, charities, shelters…). Any owner can
 // add a place and assign cards to it; students see places that still have cards (src/lib/card-places.ts).
@@ -1686,6 +1690,7 @@ export const studentVotes = pgTable("student_votes", {
   // Community placement QR (2026-12-01, channel "poster") and Parent Gift Referral QR (channel "gift") that opened this vote.
   dropoffId: uuid("dropoff_id"),
   giftLinkId: uuid("gift_link_id"),
+  passCardId: uuid("pass_card_id"), // GRANTED Gold card (nearest_card_batches row) that opened this vote (channel "gold")
   // Share with a friend (2026-11-29): the card holder's own share code (/f/<code>) and, on a friend's vote, whose share link brought them.
   shareCode: text("share_code"),
   sharedByVoteId: uuid("shared_by_vote_id"),
@@ -2358,6 +2363,21 @@ export const marketingDropoffs = pgTable("marketing_dropoffs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }),
 }, (t) => [uniqueIndex("marketing_dropoffs_qr_idx").on(t.qrCode), uniqueIndex("marketing_dropoffs_location_idx").on(t.locationCode), index("marketing_dropoffs_owner_idx").on(t.ownerId, t.status)]);
+
+// GRANTED Gold pass-along campaigns (2026-12-01, main owner only). A campaign groups Gold cards (nearest_card_batches
+// purpose "gold", pass_campaign_id) under an optional total limit. status draft | active | paused | stopped | maxed;
+// claimed is raised in the same statement as a card's claim, so the total can never be passed.
+export const passCampaigns = pgTable("pass_campaigns", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull().default("gold"),
+  name: text("name").notNull(),
+  totalCap: integer("total_cap"),
+  claimed: integer("claimed").notNull().default(0),
+  status: text("status").notNull().default("draft"),
+  validThru: timestamp("valid_thru", { withTimezone: true }).notNull(),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // Parent Gift Referral QR links (2026-12-01, main owner only). One per printed card run: usenearest.com/g/<code> opens the
 // vote and, after it, the campaign's free-service voucher is added (no number or code to type). The code is a random

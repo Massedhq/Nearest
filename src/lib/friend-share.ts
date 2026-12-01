@@ -44,7 +44,7 @@ export async function friendsUsed(voteId: string, scratch: boolean) {
 
 /** The card/voucher this vote can share, if any. */
 async function shareableBatch(v: typeof studentVotes.$inferSelect, userId?: string | null): Promise<Batch | null> {
-  if (v.sharedByVoteId || v.channel === "online" || v.channel === "friend" || v.channel === "poster" || v.channel === "gift") return null;
+  if (v.sharedByVoteId || v.channel === "online" || v.channel === "friend" || v.channel === "poster" || v.channel === "gift" || v.channel === "gold") return null;
   const byId = async (id: string | null | undefined) => (id ? (await db.select().from(nearestCardBatches).where(eq(nearestCardBatches.id, id)).limit(1))[0] : undefined);
   // Scratch-off (printed card or tap): only once a reward is revealed and still held or added.
   const s = (await db.select().from(rewardSpins).where(eq(rewardSpins.voteId, v.id)).limit(1))[0];

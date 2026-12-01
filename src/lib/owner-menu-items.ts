@@ -47,6 +47,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Business", label: "My card report", icon: "chart", href: "/admin/my-vouchers" },
   { section: "Business", label: "Nearest Cards", icon: "wallet", href: "/admin/cards", mainOnly: true },
   { section: "Business", label: "Parent Gift Referral", icon: "sparkle", href: "/admin/gift", mainOnly: true },
+  { section: "Business", label: "GRANTED Gold", icon: "sparkle", href: "/admin/gold", mainOnly: true },
   { section: "Business", label: "Sales Board", icon: "users", href: "/admin/sales-board", mainOnly: true },
   { section: "Business", label: "Insurance interest", icon: "shield", href: "/admin/insurance" },
   { section: "Owner", label: "Launch readiness", icon: "check", href: "/admin/launch" },

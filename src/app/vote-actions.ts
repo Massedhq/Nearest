@@ -15,6 +15,7 @@ import { currentTap } from "@/lib/tap-links";
 import { currentFriendShare, myShareLink } from "@/lib/friend-share";
 import { currentPoster, posterCampaignFor } from "@/lib/placements";
 import { currentGift } from "@/lib/parent-gift";
+import { currentPass, PASS_MESSAGE } from "@/lib/pass-cards";
 import { spin, scratch, holdWithEmail, mySpin, liveOnlineCampaign, wheelSegments } from "@/lib/reward-wheel";
 
 /**
@@ -63,7 +64,7 @@ export async function voteServices(cityId: number) {
 }
 
 /** Save (or update) this browser's vote. Saved BEFORE the thank-you screen. */
-export async function submitVote(input: { state: string; cityId: number; schoolId: number | null; schoolOther: string; categories: string[]; online?: boolean; tap?: boolean; friend?: boolean; poster?: boolean; gift?: boolean }): Promise<{ ok: true; eventId?: string; voucher?: VoucherResult; note?: string } | { error: string }> {
+export async function submitVote(input: { state: string; cityId: number; schoolId: number | null; schoolOther: string; categories: string[]; online?: boolean; tap?: boolean; friend?: boolean; poster?: boolean; gift?: boolean; gold?: boolean }): Promise<{ ok: true; eventId?: string; voucher?: VoucherResult; note?: string } | { error: string }> {
   const state = String(input.state ?? "").toUpperCase().slice(0, 2);
   const city = Number.isInteger(input.cityId) ? await db.query.cities.findFirst({ where: and(eq(cities.id, input.cityId), eq(cities.state, state)) }) : null;
   if (!city) return { error: "Choose your state and the city you live in." };
@@ -83,8 +84,11 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   const gift = !online && !tap && !friend && !poster && input.gift ? await currentGift() : null;
   if (!online && !tap && !friend && !poster && input.gift && !gift) return { error: "This gift card's campaign has ended. You can still vote and create your free Nearest account." };
   // Where a printed card came from is asked AFTER the card is entered (saveVoucherSource) — the card names the distributor.
-  const kind = tap ? "tap" : friend ? "friend" : poster ? "poster" : gift ? "gift" : "";
-  const sourceText = tap ? `Tap — ${tap.name}` : friend ? "A friend's share link" : poster ? `Poster — ${poster.name}${poster.locationCode ? ` (${poster.locationCode})` : ""}` : gift ? `Parent Gift — ${gift.link.label}` : null;
+  // GRANTED Gold card (/gc/<code> → /card?gold=1): re-checked from its cookie. A paused / stopped / maxed card still
+  // records the vote as a Gold vote — it just gives no reward.
+  const gold = !online && !tap && !friend && !poster && !gift && input.gold ? await currentPass() : null;
+  const kind = tap ? "tap" : friend ? "friend" : poster ? "poster" : gift ? "gift" : gold ? "gold" : "";
+  const sourceText = tap ? `Tap — ${tap.name}` : friend ? "A friend's share link" : poster ? `Poster — ${poster.name}${poster.locationCode ? ` (${poster.locationCode})` : ""}` : gift ? `Parent Gift — ${gift.link.label}` : gold ? `Gold — ${gold.card.passLabel ?? "card"}` : null;
   const posterBatch = poster ? await posterCampaignFor(poster.ownerId) : null;
   const valid = new Set((await db.select({ name: categories.name }).from(categories)).map((c) => c.name));
   const picks = [...new Set((input.categories ?? []).map(String).filter((c) => valid.has(c) && !HIDDEN.has(c)))].slice(0, 20);
@@ -94,9 +98,10 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   const viewer = await getViewer();
   const userId = viewer?.user?.accountType === "student" ? viewer.user.id : null;
   const visit = online ? (await db.select().from(adVisits).where(eq(adVisits.sessionId, sid)).orderBy(sql`${adVisits.createdAt} desc`).limit(1))[0] : undefined;
-  const values = { state, cityId: city.id, schoolId: school?.id ?? null, schoolOther: school ? null : other, categories: picks, ...(online || tap || friend || poster || gift ? { sourceKind: kind || null, sourcePlaceId: null, sourceText } : {}),
-    channel: online ? "online" : tap ? "tap" : friend ? "friend" : poster ? "poster" : gift ? "gift" : "physical",
-    ...(poster ? { dropoffId: poster.id, pendingBatchId: posterBatch?.id ?? null } : {}), ...(gift ? { giftLinkId: gift.link.id, pendingBatchId: gift.batch.id } : {}), platform: online ? (visit?.platform ?? "direct") : null, adVisitId: visit?.id ?? null,
+  const values = { state, cityId: city.id, schoolId: school?.id ?? null, schoolOther: school ? null : other, categories: picks, ...(online || tap || friend || poster || gift || gold ? { sourceKind: kind || null, sourcePlaceId: null, sourceText } : {}),
+    channel: online ? "online" : tap ? "tap" : friend ? "friend" : poster ? "poster" : gift ? "gift" : gold ? "gold" : "physical",
+    ...(poster ? { dropoffId: poster.id, pendingBatchId: posterBatch?.id ?? null } : {}), ...(gift ? { giftLinkId: gift.link.id, pendingBatchId: gift.batch.id } : {}),
+    ...(gold ? { passCardId: gold.card.id, pendingBatchId: gold.state === "active" ? gold.card.id : null } : {}), platform: online ? (visit?.platform ?? "direct") : null, adVisitId: visit?.id ?? null,
     tapUserId: tap?.userId ?? null, ...(tap ? { pendingBatchId: tap.batchId } : {}),
     ...(friend ? { pendingBatchId: friend.batchId, sharedByVoteId: friend.voteId } : {}), updatedAt: new Date() };
   await db.insert(studentVotes).values({ sessionId: sid, ...values, ...(userId ? { userId, linkedAt: new Date() } : {}) })
@@ -104,6 +109,11 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   if (online) { await sendAdEvent("Vote", `vote-${sid}`); return { ok: true, eventId: `vote-${sid}` }; }
   // Poster: the distributor's poster discount, nothing to type. No open poster campaign → the vote still counts.
   if (poster) return posterBatch ? { ok: true, voucher: await finishVoucher(posterBatch) } : { ok: true, note: "Your vote counts. There's no GRANTED discount on this poster right now — you can still create your free Nearest account." };
+  // GRANTED Gold: the voucher is added only once they have an account (signed in now, or at sign-up). Not active → no reward.
+  if (gold) {
+    if (gold.state !== "active") { const m = PASS_MESSAGE[gold.state]; return { ok: true, note: `${m.title} ${m.body ?? ""}`.trim() }; }
+    return { ok: true, voucher: await finishVoucher(gold.card) };
+  }
   // Parent Gift Referral: the campaign's free-service voucher, nothing to type.
   if (gift) return { ok: true, voucher: await finishVoucher(gift.batch) };
   // Friend's share link on a voucher certificate: the friend gets the SAME voucher accepted — nothing to type.
@@ -165,7 +175,7 @@ async function finishVoucher(batch: typeof nearestCardBatches.$inferSelect): Pro
     return "ok" in r && r.ok ? { ok: `Voucher accepted: ${benefitLine(batch.kind, batch.amountCents)}.${batch.kind === "free" ? ` ${FREE_REDEEM}` : ""} It's now linked to your student account.`, signedIn: true } : { error: (r as { error: string }).error };
   }
   // Poster discount / Parent Gift: added the moment the account is created (verification only comes before booking).
-  if (batch.purpose) return { ok: `${batch.purpose === "gift" ? "Your free-service gift is ready" : "Voucher accepted"}: ${benefitLine(batch.kind, batch.amountCents)}.${batch.kind === "free" ? ` ${FREE_REDEEM}` : ""} It's added to your Nearest account as soon as you create it.`, signedIn: false };
+  if (batch.purpose) return { ok: `${batch.purpose === "gift" ? "Your free-service gift is ready" : "Voucher accepted"}: ${benefitLine(batch.kind, batch.amountCents)}.${batch.kind === "free" ? ` ${FREE_REDEEM}` : ""} ${batch.purpose === "gold" ? " It's added the moment you create your Nearest account, while this card still has rewards left — scanning alone doesn't hold one." : " It's added to your Nearest account as soon as you create it."}`, signedIn: false };
   return { ok: batch.kind === "free"
     ? `Voucher accepted: ${benefitLine("free", 0)}. ${FREE_REDEEM} Your voucher will be linked to your student account after registration and verification.`
     : `Voucher accepted: ${benefitLine(batch.kind, batch.amountCents)}. It will be linked to your student account after you register and verify.`, signedIn: false };

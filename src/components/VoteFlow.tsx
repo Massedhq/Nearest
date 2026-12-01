@@ -21,7 +21,7 @@ const money = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
  * distributor's places + "<Name> gave it to me directly") → scratch-off / finish creating the account.
  * No account, county, graduation year, ID or parent approval is needed to vote.
  */
-export function VoteFlow({ states, signedIn, online = false, tap, friend = false, friendEnded = false, poster, gift = false, giftEnded = false }: { states: string[]; signedIn: boolean; online?: boolean; tap?: { name: string }; friend?: boolean; friendEnded?: boolean; poster?: { name: string }; gift?: boolean; giftEnded?: boolean }) {
+export function VoteFlow({ states, signedIn, online = false, tap, friend = false, friendEnded = false, poster, gift = false, giftEnded = false, gold = false, goldMessage }: { states: string[]; signedIn: boolean; online?: boolean; tap?: { name: string }; friend?: boolean; friendEnded?: boolean; poster?: { name: string }; gift?: boolean; giftEnded?: boolean; gold?: boolean; goldMessage?: { title: string; body?: string } }) {
   const [step, setStep] = useState<"start" | "where" | "services" | "thanks">("start");
   const [state, setState] = useState("TX");
   const [cities, setCities] = useState<City[]>([]);
@@ -66,7 +66,7 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
     setErr("");
     if (!picks.length) return setErr("Pick at least one service.");
     start(async () => {
-      const r = await submitVote({ state, cityId: city!.id, schoolId, schoolOther, categories: picks, online, tap: !!tap, friend, poster: !!poster, gift });
+      const r = await submitVote({ state, cityId: city!.id, schoolId, schoolOther, categories: picks, online, tap: !!tap, friend, poster: !!poster, gift, gold });
       if ("error" in r) return setErr(r.error);
       if (online && r.eventId) track("Vote", r.eventId);
       if (r.voucher) { setFriendVoucher(true); if ("error" in r.voucher) setErr(r.voucher.error); else setSaved(r.voucher); }
@@ -104,7 +104,9 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
   if (step === "start") return (
     <div className="body" style={{ gap: 16, maxWidth: 480, margin: "0 auto", width: "100%" }}>
       <Head />
-      <span className="eyebrow" style={{ textAlign: "center" }}>{poster ? "Vote to bring student prices to your city" : gift ? "Nearest GRANTED — Parent Gift" : "Nearest GRANTED Certificate Voucher"}</span>
+      <span className="eyebrow" style={{ textAlign: "center" }}>{poster ? "Vote to bring student prices to your city" : gift ? "Nearest GRANTED — Parent Gift" : gold ? "Nearest GRANTED Gold" : "Nearest GRANTED Certificate Voucher"}</span>
+      {gold && !goldMessage && <span className="xs muted" style={{ textAlign: "center" }}>Vote, then create your free account (or sign in) to receive a free-service voucher. Then pass the card to another student.</span>}
+      {goldMessage && <div className="lightbox" role="status" style={{ gap: 4, textAlign: "center" }}><b>{goldMessage.title}</b>{goldMessage.body && <span className="xs">{goldMessage.body}</span>}</div>}
       {gift && <span className="xs muted" style={{ textAlign: "center" }}>A free-service gift for you — vote, then create your free account to receive it.</span>}
       {giftEnded && <span className="xs muted" style={{ textAlign: "center" }}>This gift card&apos;s campaign has ended. You can still vote and create your free Nearest account.</span>}
       {tap && <span className="xs muted" style={{ textAlign: "center" }}>Shared with you by {tap.name} from Nearest</span>}
@@ -178,7 +180,7 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
       <div className="steps"><span className="on" /><span className="on" /><span className="on" /></div>
       <h1 className="disp h1" style={{ textAlign: "center", margin: 0 }}>Thank you for your vote!</h1>
       <p className="muted" style={{ textAlign: "center", margin: 0 }}>You&apos;ve helped Nearest identify the services students want in your city.</p>
-      {(poster || gift) && !saved ? (
+      {(poster || gift || gold) && !saved ? (
         <div className="lightbox" style={{ gap: 12 }}>
           {err && <p className="err" role="alert">{err}</p>}
           {note && <span className="small">{note}</span>}
