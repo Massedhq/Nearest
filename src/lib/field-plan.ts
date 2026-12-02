@@ -311,6 +311,21 @@ export async function makePlan(ownerId: string, day = centralToday(), opts: { fo
     const have = await db.select({ title: fieldTasks.title, time: fieldTasks.dueTime, minutes: fieldTasks.minutes }).from(fieldTasks).where(and(eq(fieldTasks.ownerId, ownerId), eq(fieldTasks.dueDate, day), eq(fieldTasks.source, "ai"),
       sql`(${fieldTasks.assistantId} = ${a.id} or ${fieldTasks.assistantId} is null)`)).orderBy(sql`${fieldTasks.seq} asc nulls last`, fieldTasks.dueTime, fieldTasks.createdAt);
     if (toldAlready && !opts.force) { if (have.length) copies.push(`${who} (sent earlier):\n${have.map(line).join("\n")}`); continue; }
+    // Owner's rule (2026-12-02): no new list while her last daily plan isn't finished. Only daily-plan tasks count
+    // (source "ai"); call-backs and take-down tasks come from her own work and never hold a plan back. A task sent to the
+    // owner for help ("needs") is still unfinished. "Make the plan now" (force) skips this.
+    if (!have.length && !opts.force) {
+      const left = await db.select({ title: fieldTasks.title, due: fieldTasks.dueDate }).from(fieldTasks).where(and(eq(fieldTasks.ownerId, ownerId), eq(fieldTasks.assistantId, a.id),
+        eq(fieldTasks.source, "ai"), sql`${fieldTasks.dueDate} < ${day}`, sql`${fieldTasks.status} in ('todo', 'work', 'needs', 'back')`)).orderBy(fieldTasks.dueDate, sql`${fieldTasks.seq} asc nulls last`);
+      if (left.length) {
+        const since = new Date(`${left[0].due}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" });
+        const leftList = left.map((t) => `☐ ${t.title}`).join("\n");
+        await tellAssistant(a, `Finish your list from ${since} first`, `No new list today — you still have ${left.length} task${left.length === 1 ? "" : "s"} left from your last plan. Finish ${left.length === 1 ? "it" : "them"} and your next list comes at the next send time:\n${leftList}`, "/outreach", ref);
+        told++;
+        copies.push(`${who}: no new list — still finishing ${since}'s list, ${left.length} task${left.length === 1 ? "" : "s"} left:\n${leftList}`);
+        continue;
+      }
+    }
     let list: string; let count: number;
     if (have.length && !opts.force) {
       // Her tasks were made but she was never told — tell her now.

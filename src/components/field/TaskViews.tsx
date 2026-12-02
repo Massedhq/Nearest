@@ -2,6 +2,7 @@ import Link from "next/link";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, teamAssistants, users, fieldTraining, educators, educatorContracts, cardPlaces } from "@/db";
 import { CopyText } from "@/components/CopyText";
+import { WorkDayCard } from "@/components/field/WorkDayViews";
 import { scriptsFor, type TaskScript } from "@/lib/field-scripts";
 import { ActionForm } from "@/components/ActionForm";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
@@ -351,6 +352,7 @@ export async function ReportsView({ actor, base, day: dayIn }: { actor: FieldAct
   const goals = await fieldGoals();
   return (
     <div className="col" style={{ gap: 18 }}>
+      <WorkDayCard actor={actor} base={base} day={day} />
       <WorkCard actor={actor} base={base} day={day} />
       <GoalsCard goals={goals} />
       <section className="card" style={{ gap: 12 }}>
