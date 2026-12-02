@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "GRANTED Gold student pass-along cards (main owner only, starts as draft)"
+git commit -m "Outreach scripts rewritten: Director of Outreach for Nearest, student initiative wording, event coordinator script, ready answers; scripts use the assigned assistant's name"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""

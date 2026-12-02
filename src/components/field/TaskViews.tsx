@@ -206,7 +206,8 @@ export async function TaskDetail({ actor, base, id, viewAs = false }: { actor: F
   const boss = owner ? "you" : await ownerFirstName(t.ownerId);
   const from = t.source === "owner" ? (owner ? "From you" : `From ${boss}`) : SOURCE[t.source];
   const org = t.placeId ? (await db.select({ name: cardPlaces.name }).from(cardPlaces).where(eq(cardPlaces.id, t.placeId)).limit(1))[0]?.name ?? null : null;
-  const me = (actor.assistant?.name ?? actor.user.firstName ?? "").split(" ")[0];
+  // The script speaks as the assistant the task is for — not whoever happens to be looking at it.
+  const me = (t.assistantName ?? actor.assistant?.name ?? actor.user.firstName ?? "").split(" ")[0];
   const script = scriptsFor(t.kind, t.title, { me, boss: await ownerFirstName(t.ownerId), org });
   return (
     <div className="col" style={{ gap: 18 }}>
@@ -285,6 +286,13 @@ function ScriptBlock({ s }: { s: TaskScript }) {
         <p className="p small" style={pre}>{s.email.body}</p>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><CopyText text={s.email.subject} label="Copy subject" /><CopyText text={s.email.body} label="Copy email" /></div>
       </details>
+      {s.answers && s.answers.length > 0 && (
+        <details className="card" style={{ gap: 8 }}>
+          <summary className="b">If they ask additional questions</summary>
+          <p className="p xs muted">Have these ready instead of explaining everything up front.</p>
+          {s.answers.map((x) => <p key={x.q} className="p small" style={{ overflowWrap: "anywhere" }}><b>{x.q}</b><br />{x.a}</p>)}
+        </details>
+      )}
     </div>
   );
 }
