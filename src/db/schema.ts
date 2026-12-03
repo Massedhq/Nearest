@@ -1600,6 +1600,8 @@ export const nearestCardBatches = pgTable("nearest_card_batches", {
   // claim limit (count) and status (active | paused | stopped | maxed; draft = not on yet). pass_code = the card's QR id
   // (/gc/<pass_code>, random, never the number or code); pass_opens = scans.
   passCampaignId: uuid("pass_campaign_id"), passLabel: text("pass_label"), passCode: text("pass_code"), passOpens: integer("pass_opens").notNull().default(0),
+  // Gold / Platinum relay (2026-12-03): the pickup the card is waiting at, the launch city, and replacement links.
+  passPickupId: uuid("pass_pickup_id"), passLaunchCity: text("pass_launch_city"), passReplaces: uuid("pass_replaces"), passReplacedBy: uuid("pass_replaced_by"),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("nearest_card_batches_pass_code_idx").on(t.passCode)]);
@@ -2375,6 +2377,11 @@ export const passCampaigns = pgTable("pass_campaigns", {
   claimed: integer("claimed").notNull().default(0),
   status: text("status").notNull().default("draft"),
   validThru: timestamp("valid_thru", { withTimezone: true }).notNull(),
+  // Relay rules (2026-12-03, owner): the holder has pass_hours (24–72) to pass the card and get the next person linked;
+  // a linked person has verify_days to finish registration + verification. pending = rewards stay pending until passed.
+  passHours: integer("pass_hours").notNull().default(48),
+  verifyDays: integer("verify_days").notNull().default(7),
+  pending: boolean("pending").notNull().default(true),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -2393,3 +2400,78 @@ export const giftLinks = pgTable("gift_links", {
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("gift_links_code_idx").on(t.code)]);
+
+/**
+ * Community business supporters (2026-12-02, owner): businesses that let Nearest place cards/materials (organizations,
+ * community placements, pop-up hosts) and said YES to being listed on the website. Name, kind, city and an OPTIONAL
+ * comment; logo optional (initials otherwise). Owners' adds are published right away; an assistant's add waits for the
+ * owner. A business can ask to come off any time (status removed). source = where it was added from.
+ */
+export const communitySupporters = pgTable("community_supporters", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id), // team (area owner)
+  name: text("name").notNull(),
+  kind: text("kind"), // "Coffee shop", "Church" … (shown)
+  cityName: text("city_name"),
+  state: text("state"),
+  comment: text("comment"), // optional, shown in quotes
+  logoUrl: text("logo_url"), // public Blob image; initials when empty
+  saidYesName: text("said_yes_name").notNull(), // who gave permission (internal)
+  saidYesTitle: text("said_yes_title"),
+  street: text("street"), zip: text("zip"), lat: doublePrecision("lat"), lng: doublePrecision("lng"), // map point (geocoded; city center if not found)
+  sourceType: text("source_type").notNull().default("manual"), // org | placement | popup | manual
+  sourceId: text("source_id"),
+  status: text("status").notNull().default("pending"), // pending | published | removed
+  addedBy: uuid("added_by").references(() => users.id),
+  approvedBy: uuid("approved_by").references(() => users.id),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
+  removedReason: text("removed_reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("community_supporters_status_idx").on(t.status, t.createdAt), uniqueIndex("community_supporters_source_idx").on(t.sourceType, t.sourceId)]);
+
+/**
+ * Gold (students) / Platinum (professionals) RELAY (2026-12-03, owner). Pickups = where a waiting card is handed out
+ * (a business with a release secret number, or an owner). Holds = the card's chain of holders: released at a pickup
+ * or passed with a 6-digit pass code; "linked" until the person is fully registered + verified, then "holding" (must
+ * pass within the campaign's pass_hours), "confirmed" once the next person completes, "last" when they took the last
+ * gift, "expired" when a deadline was missed. Public map shows cities only, never people.
+ */
+export const passPickups = pgTable("pass_pickups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  name: text("name").notNull(),
+  kind: text("kind").notNull().default("business"), // business | owner
+  street: text("street"), cityName: text("city_name"), state: text("state").default("TX"), zip: text("zip"),
+  lat: doublePrecision("lat"), lng: doublePrecision("lng"),
+  pinHash: text("pin_hash").notNull(), // release secret number (sha256 with the pickup id)
+  public: boolean("public").notNull().default(false), // shown on the map as a pickup (businesses only)
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const passHolds = pgTable("pass_holds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cardId: uuid("card_id").notNull(), // nearest_card_batches (purpose gold | platinum)
+  campaignId: uuid("campaign_id").notNull(),
+  seq: integer("seq").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  audience: text("audience").notNull(), // student | pro
+  via: text("via").notNull(), // release | pass
+  pickupId: uuid("pickup_id"), releasedBy: uuid("released_by"), prevHoldId: uuid("prev_hold_id"),
+  status: text("status").notNull().default("linked"), // linked | holding | confirmed | last | expired
+  cityName: text("city_name"),
+  linkedAt: timestamp("linked_at", { withTimezone: true }).notNull().defaultNow(),
+  readyAt: timestamp("ready_at", { withTimezone: true }), // claim complete
+  deadlineAt: timestamp("deadline_at", { withTimezone: true }),
+  passCode: text("pass_code"), passCodeAt: timestamp("pass_code_at", { withTimezone: true }),
+  rewardCardId: uuid("reward_card_id"),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }), expiredAt: timestamp("expired_at", { withTimezone: true }), expireReason: text("expire_reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("pass_holds_card_user_idx").on(t.cardId, t.userId), uniqueIndex("pass_holds_card_seq_idx").on(t.cardId, t.seq), index("pass_holds_status_idx").on(t.status)]);
+
+export const passPinTries = pgTable("pass_pin_tries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("pass_pin_tries_user_idx").on(t.userId, t.at)]);

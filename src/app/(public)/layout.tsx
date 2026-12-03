@@ -4,9 +4,11 @@ import { SITE_URL, SITE_NAME, SITE_TAGLINE, LOGO_PATH, SAME_AS, SUPPORT_EMAIL, a
 import "./public.css";
 
 /** Public resource center: anonymous, server-rendered, indexable. The app's own screens use their own layouts. */
-export default function PublicLayout({ children }: { children: React.ReactNode }) {
+export default async function PublicLayout({ children }: { children: React.ReactNode }) {
+  // LIVE MAP in the main navigation once the owner makes Nearest LIVE public (Rules & Settings → live.public).
+  const live = await (async () => { try { return (await (await import("@/lib/settings")).getSettings())["live.public"] === true; } catch { return false; } })();
   return (
-    <PublicShell>
+    <PublicShell live={live}>
       <JsonLd data={[
         { "@context": "https://schema.org", "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: SITE_NAME, alternateName: `Nearest — ${SITE_TAGLINE}`, url: SITE_URL, logo: abs(LOGO_PATH), sameAs: SAME_AS,
           contactPoint: [{ "@type": "ContactPoint", contactType: "customer support", email: SUPPORT_EMAIL }] },

@@ -1,3 +1,4 @@
+import { RelayBanner } from "@/components/RelayBanner";
 import Link from "next/link";
 import { SignOutButton } from "@clerk/nextjs";
 import { Icon } from "@/components/Icon";
@@ -44,6 +45,7 @@ export default async function Account() {
             {area && <span className="xs muted">{area.school}{profile.graduationYear ? ` • Class of ${profile.graduationYear}` : ""}</span>}
           </div>
         </div>
+        <RelayBanner userId={u.id} audience="student" />
         {campaign && (
           <Link className={`card${approved ? " ok" : ""}`} href={approved ? "/credits" : "/campaign"} style={{ textDecoration: "none", color: "inherit", gap: 4 }}>
             <span className="eyebrow">{approved ? "Your campaign reward" : campaign.entry ? "Your campaign" : "Join the campaign"}</span>

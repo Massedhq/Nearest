@@ -25,6 +25,7 @@
     "drizzle-orm": "^0.45.3",
     "html-to-image": "^1.11.13",
     "mammoth": "^1.8.0",
+    "maplibre-gl": "^5.24.1",
     "next": "16.3.6",
     "onnxruntime-web": "1.23.0",
     "qrcode": "^1.5.4",

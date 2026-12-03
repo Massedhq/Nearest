@@ -1,4 +1,5 @@
 "use server";
+import { GOLD_RELAY_NOTE } from "@/lib/relay-copy";
 import { and, asc, eq, ne, lte, sql } from "drizzle-orm";
 import { db, cities, schools, categories, studentVotes, professionalProfiles, proServices, cityCounties, counties, users, nearestCardBatches } from "@/db";
 import { liveProWhere } from "@/lib/search";
@@ -101,7 +102,7 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   const values = { state, cityId: city.id, schoolId: school?.id ?? null, schoolOther: school ? null : other, categories: picks, ...(online || tap || friend || poster || gift || gold ? { sourceKind: kind || null, sourcePlaceId: null, sourceText } : {}),
     channel: online ? "online" : tap ? "tap" : friend ? "friend" : poster ? "poster" : gift ? "gift" : gold ? "gold" : "physical",
     ...(poster ? { dropoffId: poster.id, pendingBatchId: posterBatch?.id ?? null } : {}), ...(gift ? { giftLinkId: gift.link.id, pendingBatchId: gift.batch.id } : {}),
-    ...(gold ? { passCardId: gold.card.id, pendingBatchId: gold.state === "active" ? gold.card.id : null } : {}), platform: online ? (visit?.platform ?? "direct") : null, adVisitId: visit?.id ?? null,
+    ...(gold ? { passCardId: gold.card.id, pendingBatchId: null } : {}), platform: online ? (visit?.platform ?? "direct") : null, adVisitId: visit?.id ?? null,
     tapUserId: tap?.userId ?? null, ...(tap ? { pendingBatchId: tap.batchId } : {}),
     ...(friend ? { pendingBatchId: friend.batchId, sharedByVoteId: friend.voteId } : {}), updatedAt: new Date() };
   await db.insert(studentVotes).values({ sessionId: sid, ...values, ...(userId ? { userId, linkedAt: new Date() } : {}) })
@@ -112,7 +113,9 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   // GRANTED Gold: the voucher is added only once they have an account (signed in now, or at sign-up). Not active → no reward.
   if (gold) {
     if (gold.state !== "active") { const m = PASS_MESSAGE[gold.state]; return { ok: true, note: `${m.title} ${m.body ?? ""}`.trim() }; }
-    return { ok: true, voucher: await finishVoucher(gold.card) };
+    // Gold relay (2026-12-03): the claim isn't made here. They create their account, finish verifying, then type the
+    // pass code from the person who handed them the card on their Cards page (src/lib/relay.ts).
+    return { ok: true, note: `${GOLD_RELAY_NOTE}` };
   }
   // Parent Gift Referral: the campaign's free-service voucher, nothing to type.
   if (gift) return { ok: true, voucher: await finishVoucher(gift.batch) };

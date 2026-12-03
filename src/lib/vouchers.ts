@@ -62,7 +62,9 @@ export async function checkCampaign(number: string, code: string): Promise<Campa
     return { ok: true, batch: open.sort((x, y) => x.kind.localeCompare(y.kind))[0] };
   }
   // GRANTED Gold card typed in by hand: its own state (paused / stopped / maxed out) decides.
-  if (b.purpose === "gold") {
+  if (b.purpose === "gold" || b.purpose === "platinum") {
+    // Relay cards (2026-12-03) are never typed in — they're claimed with a pass code on the Cards page.
+    if (b.purpose === "gold") return { ok: false, error: "This is a GRANTED Gold relay card. Scan its QR, vote, create your account and finish verifying — then type the pass code from the person who gave you the card on your Cards page." };
     const st = passState(b, await passCampaign(b.passCampaignId));
     if (st !== "active") return { ok: false, error: `${PASS_MESSAGE[st].title} ${PASS_MESSAGE[st].body ?? ""}`.trim() };
     return { ok: true, batch: b };

@@ -12,7 +12,8 @@ const NAV = [
 ];
 
 /** Header, navigation and footer for the public resource center (the app's own screens are untouched). */
-export function PublicShell({ children }: { children: React.ReactNode }) {
+export function PublicShell({ children, live = false }: { children: React.ReactNode; live?: boolean }) {
+  const nav = live ? [...NAV, { href: "/live", label: "LIVE MAP" }] : NAV;
   return (
     <div className="pub">
       <a className="pub-skip" href="#main">Skip to content</a>
@@ -23,7 +24,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
             <span>Nearest</span>
           </Link>
           <nav aria-label="Main" className="pub-nav">
-            <ul>{NAV.map((n) => <li key={n.href}><Link href={n.href}>{n.label}</Link></li>)}</ul>
+            <ul>{nav.map((n) => <li key={n.href}><Link href={n.href}>{n.label}</Link></li>)}</ul>
           </nav>
           <Link className="pub-btn sm" href={ROUTES.studentSignIn}>Sign in</Link>
         </div>
@@ -37,7 +38,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
           </div>
           <nav aria-label="Footer">
             <ul>
-              {NAV.map((n) => <li key={n.href}><Link href={n.href}>{n.label}</Link></li>)}
+              {nav.map((n) => <li key={n.href}><Link href={n.href}>{n.label}</Link></li>)}
               <li><Link href="/contact">Contact</Link></li>
             </ul>
           </nav>

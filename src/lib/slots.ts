@@ -34,6 +34,15 @@ export async function categoryCap(cityId: number, categoryId: number) {
   return (await secondOpening(cityId, categoryId)) ? cap : firstIn;
 }
 
+/**
+ * Spots open to THIS pro: a Platinum Card holder (2026-12-03) gets a guaranteed spot even after the city + service
+ * closes at its opening — but never past HARD_MAX (10). Everyone else: categoryCap.
+ */
+export async function capFor(userId: string, cityId: number, categoryId: number) {
+  const { hasPlatinum } = await import("./relay");
+  return (await hasPlatinum(userId)) ? HARD_MAX_PER_CATEGORY : categoryCap(cityId, categoryId);
+}
+
 export async function isCapExempt(p: Profile) {
   return Boolean(p.invitationId) || isManagedEntry(p.entryType) || (await isOwnerBusiness(p.userId));
 }
@@ -62,7 +71,7 @@ export async function slotStatus(p: Profile) {
   if (!p.slotCityId || !p.slotCategoryId) return null;
   const [{ firstIn }, cap, city, cat, taken] = await Promise.all([
     slotLimits(),
-    categoryCap(p.slotCityId, p.slotCategoryId),
+    capFor(p.userId, p.slotCityId, p.slotCategoryId),
     db.query.cities.findFirst({ where: eq(cities.id, p.slotCityId) }),
     db.query.categories.findFirst({ where: eq(categories.id, p.slotCategoryId) }),
     slotCount(p.slotCityId, p.slotCategoryId, p.userId),
@@ -87,7 +96,7 @@ export async function wouldOverfill(p: Profile, cityId: number | null, categoryI
   if (p.slotCityId === cityId && p.slotCategoryId) mine.add(p.slotCategoryId);
   for (const c of [...new Set(categoryIds)]) {
     if (mine.has(c)) continue;
-    const cap = await categoryCap(cityId, c);
+    const cap = await capFor(p.userId, cityId, c);
     if ((await slotCount(cityId, c, p.userId)) >= cap) {
       const [cat, city] = await Promise.all([db.query.categories.findFirst({ where: eq(categories.id, c) }), db.query.cities.findFirst({ where: eq(cities.id, cityId) })]);
       return `${cat?.name ?? "That category"} in ${city?.name ?? "this city"} is closed right now — all ${cap} spots are taken. Remove those services, or join the waitlist from the Join page.`;

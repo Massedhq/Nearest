@@ -21,7 +21,7 @@ export async function POST(request: Request) {
           throw new Error("Invalid upload.");
         }
         // Field team (owners + their assistants): photos of marketing drop-off spots and of materials once they're up.
-        if (u && pathname.startsWith(`field/${u.id}/dropoff/`)) {
+        if (u && (pathname.startsWith(`field/${u.id}/dropoff/`) || pathname.startsWith(`field/${u.id}/supporter/`))) { // + community supporter logos (2026-12-02)
           const { fieldActor } = await import("@/lib/team");
           if (!(await fieldActor())) throw new Error("Invalid upload.");
           return { allowedContentTypes: ["image/jpeg", "image/png", "image/webp"], maximumSizeInBytes: 15 * 1024 * 1024, addRandomSuffix: true };

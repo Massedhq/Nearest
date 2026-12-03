@@ -29,6 +29,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Professional Outreach", label: "Field team", icon: "pin", href: "/admin/field" },
   { section: "Professional Outreach", label: "Organizations & cards", icon: "pin", href: "/admin/field/orgs" },
   { section: "Professional Outreach", label: "Community placements", icon: "pin", href: "/admin/field/dropoffs" },
+  { section: "Professional Outreach", label: "Community supporters", icon: "users", href: "/admin/field/supporters" },
   { section: "Professional Outreach", label: "Spots & events", icon: "pin", href: "/admin/field/spots" },
   { section: "Professional Outreach", label: "Areas", icon: "map", href: "/admin/areas" },
   { section: "Professional Outreach", label: "Outreach meetings", icon: "cal", href: "/admin/meet" },
@@ -47,7 +48,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Business", label: "My card report", icon: "chart", href: "/admin/my-vouchers" },
   { section: "Business", label: "Nearest Cards", icon: "wallet", href: "/admin/cards", mainOnly: true },
   { section: "Business", label: "Parent Gift Referral", icon: "sparkle", href: "/admin/gift", mainOnly: true },
-  { section: "Business", label: "GRANTED Gold", icon: "sparkle", href: "/admin/gold", mainOnly: true },
+  { section: "Business", label: "GRANTED Gold & Platinum", icon: "sparkle", href: "/admin/gold", mainOnly: true },
   { section: "Business", label: "Sales Board", icon: "users", href: "/admin/sales-board", mainOnly: true },
   { section: "Business", label: "Insurance interest", icon: "shield", href: "/admin/insurance" },
   { section: "Owner", label: "Launch readiness", icon: "check", href: "/admin/launch" },
@@ -61,7 +62,7 @@ export const SECTIONS = ["Overview", "People", "Operations", "Professional Outre
 /** What Kisses and Lakeesha start with (owner's list, 2026-11-26). Learn at Nearest is view-only for them. */
 export const SIMPLE_MENU = [
   "/admin", "/admin/founding", "/admin/coverage", "/admin/service-coverage", "/admin/demand", "/live?back=/admin",
-  "/admin/outreach", "/admin/field/orgs", "/admin/field/dropoffs", "/admin/field/spots", "/admin/areas", "/admin/learn",
+  "/admin/outreach", "/admin/field/orgs", "/admin/field/dropoffs", "/admin/field/supporters", "/admin/field/spots", "/admin/areas", "/admin/learn",
   "/admin/sales", "/admin/examples", "/admin/marketplace", "/admin/my-vouchers", "/admin/insurance",
   "/admin/guide",
 ];

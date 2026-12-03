@@ -1,3 +1,4 @@
+import { RelayBanner } from "@/components/RelayBanner";
 import Image from "next/image";
 import { SideSwitch } from "@/components/SideSwitch";
 import Link from "next/link";
@@ -68,6 +69,7 @@ export default async function ProHome({ searchParams }: { searchParams: Promise<
       <div className="body">
         <div><p className="eyebrow p">{fmtDate(new Date(), { weekday: "long", month: "short", day: "numeric" })}</p><h1 className="disp h1">{greeting(now.minutes)}, {user.firstName}</h1></div>
         <SideSwitch side={view.side} canSwitch={view.canSwitch} back="/pro/home" />
+        {!building && <RelayBanner userId={user.id} audience="pro" />}
 
         <ProSpotCard profile={profile} />
 

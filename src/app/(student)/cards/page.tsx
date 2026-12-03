@@ -1,3 +1,4 @@
+import { RelayBanner } from "@/components/RelayBanner";
 import Link from "next/link";
 import { requireBrowsingStudent } from "@/lib/student";
 import { myCards, cardLabel, validThruLabel, activateDays } from "@/lib/nearest-cards";
@@ -38,6 +39,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
     <div className="scr">
       <TopBar title="Cards & activations" back="/account" />
       <div className="body">
+        <RelayBanner userId={user.id} audience="student" />
         {(sp.welcome || claimed.linked) && (
           <div className="card" style={{ gap: 6 }}>
             <span className="b">Welcome to Nearest — your vote is saved.</span>

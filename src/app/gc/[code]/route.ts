@@ -13,6 +13,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
   const g = await passByCode(code);
   if (!g) return NextResponse.redirect(new URL("/card", req.url));
   await db.execute(sql`update nearest_card_batches set pass_opens = pass_opens + 1 where id = ${g.card.id}`);
+  // Platinum (professionals): straight to professional sign-up — the claim happens on their account with the pass code.
+  if (g.card.purpose === "platinum") return NextResponse.redirect(new URL("/pro/sign-up?platinum=1", req.url));
   const res = NextResponse.redirect(new URL("/card?gold=1", req.url));
   res.cookies.set(PASS_COOKIE, code, { httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: PASS_COOKIE_HOURS * 3600 });
   return res;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SupporterAddLink } from "./SupporterViews";
 import QRCode from "qrcode";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -49,6 +50,7 @@ export async function PlacementDetail({ actor, base, id }: { actor: FieldActor; 
           {d.status !== "removed" && <form action={markDropoffRemoved}><input type="hidden" name="id" value={d.id} /><ConfirmSubmit label={d.status === "up" ? "Mark removed" : "Remove"} ask={`${d.status === "up" ? "Mark our materials at" : "Remove"} ${d.name}${d.status === "up" ? " as taken down?" : "?"}`} /></form>}
         </div>
       </section>
+      {["approved", "up", "removed"].includes(d.status) && <SupporterAddLink base={base} type="placement" id={d.id} />}
 
       <section className="card" style={{ gap: 10 }}>
         <span className="eyebrow">QR code & poster</span>

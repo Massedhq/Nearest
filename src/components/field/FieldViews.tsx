@@ -16,6 +16,7 @@ import { OrgAssignment } from "./TeamRoomViews";
 import { CALL_OUTCOMES } from "@/lib/field-calls";
 import { dayLabel } from "@/lib/field-tasks";
 import { FieldMenu } from "./FieldMenu";
+import { SupporterAddLink } from "./SupporterViews";
 import { TRACKING_FIELDS, trackingSaved } from "@/lib/tracking";
 import { liveReports } from "@/lib/live/reports";
 import { SITE_URL } from "@/lib/public/site";
@@ -42,8 +43,8 @@ const KIND_TAG: Record<string, string> = { meeting: "Meeting", virtual: "Virtual
 
 export function FieldTabs({ base, at: on, owner }: { base: string; at: string; owner: boolean }) {
   const tabs = owner
-    ? [["", "Home"], ["/tasks", "Tasks"], ["/reports", "Reports"], ["/calendar", "My calendar"], ["/meetings", "Meetings"], ["/notes", "Note Room"], ["/orgs", "Organizations & cards"], ["/spots", "Spots & events"], ["/dropoffs", "Community placements"], ["/popups", "Pop-ups"], ["/pros", "Professionals"], ["/educators", "Video educators"], ["/ads", "Ads"], ["/map", "Vote map"], ["/team", "My assistants"], ["/start", "Start here (what they read)"]]
-    : [["", "Today"], ["/tasks", "Tasks"], ["/calendar", "Calendar"], ["/meetings", "Meetings"], ["/notes", "Note Room"], ["/orgs", "Organizations & cards"], ["/spots", "Spots & events"], ["/dropoffs", "Community placements"], ["/popups", "Pop-ups"], ["/pros", "Professionals"], ["/educators", "Video educators"], ["/ads", "Ads"], ["/map", "Vote map"], ["/training", "Training"], ["/start", "How Nearest works"], ["/guide", "How it works"]];
+    ? [["", "Home"], ["/tasks", "Tasks"], ["/reports", "Reports"], ["/calendar", "My calendar"], ["/meetings", "Meetings"], ["/notes", "Note Room"], ["/orgs", "Organizations & cards"], ["/spots", "Spots & events"], ["/dropoffs", "Community placements"], ["/supporters", "Community supporters"], ["/popups", "Pop-ups"], ["/pros", "Professionals"], ["/educators", "Video educators"], ["/ads", "Ads"], ["/map", "Vote map"], ["/team", "My assistants"], ["/start", "Start here (what they read)"]]
+    : [["", "Today"], ["/tasks", "Tasks"], ["/calendar", "Calendar"], ["/meetings", "Meetings"], ["/notes", "Note Room"], ["/orgs", "Organizations & cards"], ["/spots", "Spots & events"], ["/dropoffs", "Community placements"], ["/supporters", "Community supporters"], ["/popups", "Pop-ups"], ["/pros", "Professionals"], ["/educators", "Video educators"], ["/ads", "Ads"], ["/map", "Vote map"], ["/training", "Training"], ["/start", "How Nearest works"], ["/guide", "How it works"]];
   return (
     <FieldMenu base={base} on={on} tabs={tabs as [string, string][]} />
   );
@@ -290,6 +291,7 @@ export async function OrgDetail({ actor, base, placeId, saved }: { actor: FieldA
       </div>
       {saved && <div className="card ok small">{saved.slice(0, 400)}</div>}
       <OrgAssignment actor={actor} place={place} ownerId={ownerId!} />
+      <SupporterAddLink base={base} type="org" id={place.id} />
 
       <section className="card" style={{ gap: 10 }}>
         <span className="eyebrow">About this organization</span>
@@ -479,6 +481,7 @@ export async function PopupsView({ actor, base, editId }: { actor: FieldActor; b
                 {r.status === "confirmed" && <div><Link className="link xs" href={`/pop-ups/${r.id}`} target="_blank">Public page</Link> <CopyButton text={`${SITE_URL}/pop-ups/${r.id}`} label="Copy" /></div>}</td>
               <td className="num">{r.signups ?? "—"}</td>
               <td><Link className="link xs" href={`${base}/popups?edit=${r.id}#form`}>Edit</Link>
+                <div><SupporterAddLink base={base} type="popup" id={r.id} compact /></div>
                 <form action={popupStatus} className="row" style={{ gap: 6, marginTop: 6 }}>
                   <input type="hidden" name="id" value={r.id} />
                   <select name="status" defaultValue={r.status} className="fin" style={{ height: 32 }}>{Object.entries(POPUP_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>

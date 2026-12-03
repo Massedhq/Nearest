@@ -18,8 +18,8 @@ import { db, nearestCardBatches, passCampaigns } from "@/db";
 export const PASS_COOKIE = "nearest_gold";
 export const PASS_COOKIE_HOURS = 2;
 
-export type PassState = "draft" | "active" | "paused" | "stopped" | "maxed" | "ended";
-export const PASS_STATE_LABEL: Record<PassState, string> = { draft: "Draft", active: "Active", paused: "Paused", stopped: "Stopped", maxed: "Maxed out", ended: "Past Valid thru" };
+export type PassState = "draft" | "active" | "paused" | "stopped" | "maxed" | "ended" | "inactive" | "retired";
+export const PASS_STATE_LABEL: Record<PassState, string> = { draft: "Draft", active: "Active", paused: "Paused", stopped: "Stopped", maxed: "Maxed out", ended: "Past Valid thru", inactive: "Inactive", retired: "Retired" };
 
 /** What a student sees when the card can't give a reward right now (the vote and sign-up still work). */
 export const PASS_MESSAGE: Record<Exclude<PassState, "active">, { title: string; body?: string }> = {
@@ -27,6 +27,8 @@ export const PASS_MESSAGE: Record<Exclude<PassState, "active">, { title: string;
   stopped: { title: "THIS GRANTED CARD IS NO LONGER ACTIVE.", body: "You can still vote and create your free Nearest account." },
   draft: { title: "THIS GRANTED CARD IS NO LONGER ACTIVE.", body: "You can still vote and create your free Nearest account." },
   ended: { title: "THIS GRANTED CARD IS NO LONGER ACTIVE.", body: "You can still vote and create your free Nearest account." },
+  inactive: { title: "THIS GRANTED CARD IS CURRENTLY INACTIVE.", body: "It stopped moving. You can still vote and create your free Nearest account." },
+  retired: { title: "THIS GRANTED CARD HAS BEEN RETIRED.", body: "The relay continues on another card. You can still vote and create your free Nearest account." },
   maxed: { title: "MAXED OUT", body: "All available GRANTED benefits on this card have been claimed. The card can no longer issue additional benefits. You can still vote and create your free Nearest account." },
 };
 
@@ -37,6 +39,8 @@ type Camp = typeof passCampaigns.$inferSelect;
 export function passState(card: Card, camp: Camp | null | undefined): PassState {
   if (!camp) return "stopped";
   if (camp.status === "stopped" || card.status === "stopped") return "stopped";
+  if (card.status === "retired") return "retired";
+  if (card.status === "inactive") return "inactive";
   if (camp.status === "draft" || card.draft) return "draft";
   if (camp.status === "paused" || card.status === "paused") return "paused";
   if (card.status === "maxed" || card.claimed >= card.count) return "maxed";
@@ -54,7 +58,7 @@ export async function passCampaign(id: string | null | undefined) {
 export async function passByCode(code: string) {
   if (!/^[0-9a-f]{12}$/.test(code)) return null;
   const card = (await db.select().from(nearestCardBatches).where(eq(nearestCardBatches.passCode, code)).limit(1))[0];
-  if (!card || card.purpose !== "gold") return null;
+  if (!card || (card.purpose !== "gold" && card.purpose !== "platinum")) return null;
   const camp = await passCampaign(card.passCampaignId);
   return { card, camp, state: passState(card, camp) };
 }
@@ -101,20 +105,20 @@ export async function hasPassReward(userId: string, campaignId: string) {
 /** Per-card numbers for the dashboard — all from real records (claims = vouchers on accounts, never scans). */
 export async function passCards(campaignId: string) {
   return (await db.execute(sql`select b.id, b.pass_label as label, b.shared_number as number, b.shared_code as code, b.count, b.claimed, b.status, b.draft,
-      b.valid_thru as "validThru", b.pass_code as "passCode", b.pass_opens as scans,
-      (select count(*) from nearest_cards c where c.batch_id = b.id and c.shared)::int as vouchers,
+      b.valid_thru as "validThru", b.pass_code as "passCode", b.pass_opens as scans, b.pass_pickup_id as "passPickupId",
+      b.claimed as vouchers,
       (select count(*) from student_votes v where v.pass_card_id = b.id)::int as votes,
       (select count(*) from student_votes v where v.pass_card_id = b.id and v.user_id is not null)::int as registered,
       (select count(*) from nearest_cards c where c.batch_id = b.id and c.shared and c.credit_id is not null)::int as redeemed
-    from nearest_card_batches b where b.purpose = 'gold' and b.pass_campaign_id = ${campaignId} order by b.created_at`)).rows as
-    { id: string; label: string | null; number: string; code: string; count: number; claimed: number; status: string; draft: boolean; validThru: string; passCode: string; scans: number; vouchers: number; votes: number; registered: number; redeemed: number }[];
+    from nearest_card_batches b where b.purpose in ('gold','platinum') and b.pass_campaign_id = ${campaignId} order by b.created_at`)).rows as
+    { id: string; label: string | null; number: string; code: string; count: number; claimed: number; status: string; draft: boolean; validThru: string; passCode: string; passPickupId: string | null; scans: number; vouchers: number; votes: number; registered: number; redeemed: number }[];
 }
 
 /** Campaign-wide analytics: cards, claims, scans, votes, accounts, redemptions, bookings after, and by city. */
 export async function passReport(campaignId: string) {
-  const r = (await db.execute(sql`with cards as (select id, count, claimed, pass_opens from nearest_card_batches where purpose = 'gold' and pass_campaign_id = ${campaignId})
+  const r = (await db.execute(sql`with cards as (select id, count, claimed, pass_opens from nearest_card_batches where purpose in ('gold','platinum') and pass_campaign_id = ${campaignId})
     select (select count(*) from cards)::int as cards, (select coalesce(sum(count), 0) from cards)::int as available,
-      (select count(*) from nearest_cards c where c.shared and c.batch_id in (select id from cards))::int as used,
+      (select coalesce(sum(claimed), 0) from cards)::int as used,
       (select coalesce(sum(pass_opens), 0) from cards)::int as scans,
       (select count(*) from student_votes v where v.pass_card_id in (select id from cards))::int as votes,
       (select count(*) from student_votes v where v.pass_card_id in (select id from cards) and v.user_id is not null)::int as accounts,

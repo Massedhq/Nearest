@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { SupporterAvatar } from "@/components/SupporterAvatar";
 import { previewPlaceholders, publishedSupporters } from "@/lib/supporters";
+import { publicCommunitySupporters } from "@/lib/community-supporters";
+import { BusinessTile } from "@/components/BusinessTile";
 import { JsonLd } from "@/components/public/JsonLd";
 import { pageMeta } from "@/lib/public/meta";
 import { SITE_URL, SITE_NAME, SITE_TAGLINE, LOGO_PATH, SAME_AS, SUPPORT_EMAIL, abs } from "@/lib/public/site";
@@ -24,6 +26,9 @@ export default async function Welcome() {
   const all = real.length ? real : previewPlaceholders();
   const circles = all.slice(0, 6); // up to six faces on the homepage; everyone is on /supporters
   const sample = !real.length && circles.length > 0;
+  // Community businesses that support Nearest (2026-12-02): published only; hidden until there's at least one.
+  const businesses = await publicCommunitySupporters(50).catch(() => []);
+  const tiles = businesses.slice(0, 6);
   return (
     <div className="scr">
       <JsonLd data={[
@@ -56,6 +61,19 @@ export default async function Welcome() {
             </div>
             <Link className="small" href="/supporters" style={{ color: "#C9C4BA", textDecoration: "none" }}>{all.length > 6 ? `Meet all ${all.length} supporters` : "Meet our supporters"} <span aria-hidden="true">→</span></Link>
             {sample && <span className="xs muted">Sample profiles · Concept only</span>}
+          </section>
+        )}
+        {tiles.length > 0 && (
+          <section aria-label="Community businesses that support Nearest" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, margin: "10px 0 6px" }}>
+            <h2 className="disp" style={{ fontSize: 22, textAlign: "center" }}>Community businesses that support Nearest</h2>
+            <div className="row" style={{ gap: 6, justifyContent: "center", flexWrap: "nowrap" }}>
+              {tiles.map((b) => (
+                <Link key={b.id} href={`/supporters?tab=businesses#b-${b.id}`} aria-label={`${b.name}${b.place ? ` — ${b.place}` : ""}`} style={{ textDecoration: "none" }}>
+                  <BusinessTile logo={b.logo} initials={b.initials} size={46} />
+                </Link>
+              ))}
+            </div>
+            <Link className="small" href="/supporters?tab=businesses" style={{ color: "#C9C4BA", textDecoration: "none" }}>{businesses.length > 6 ? `Meet all ${businesses.length} community supporters` : "Meet our community supporters"} <span aria-hidden="true">→</span></Link>
           </section>
         )}
         <p className="xs muted" style={{ textAlign: "center", margin: "6px 0 0" }}>By continuing you agree to the Nearest <Link className="link" href="/terms" style={{ fontSize: "inherit" }}>Terms</Link> and <Link className="link" href="/privacy" style={{ fontSize: "inherit" }}>Privacy Policy</Link>.</p>

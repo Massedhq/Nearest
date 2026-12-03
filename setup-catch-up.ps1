@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Daily work report for owners (hours, minutes and what each assistant worked on, since Mon Nov 30); no new daily plan until the last one is finished"
+git commit -m "GRANTED Gold + Platinum relay (pickups, secret number release, pass codes, pending rewards, inactive + move remaining gifts) and Nearest LIVE as a real street map"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
