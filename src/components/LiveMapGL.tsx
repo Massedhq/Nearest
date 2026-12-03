@@ -34,6 +34,13 @@ function el(html: string, title: string) {
   return d;
 }
 
+/** Straight-line miles between two [lng, lat] points (for "nearest pickups" — not driving distance). */
+function miles(a: [number, number], b: [number, number]) {
+  const r = Math.PI / 180, dLat = (b[1] - a[1]) * r, dLng = (b[0] - a[0]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLng / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+}
+
 export function LiveMapGL({ initial }: { initial: LiveMapData }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
@@ -41,6 +48,7 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
   const [data, setData] = useState(initial);
   const [tab, setTab] = useState<Tab>("gold");
   const [sel, setSel] = useState<string | null>(null);
+  const [near, setNear] = useState<{ name: string; point: [number, number] } | null>(null);
   const [cardFilter, setCardFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("live");
   const [cat, setCat] = useState("");
@@ -137,7 +145,7 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
     const j = await r.json();
     if (!r.ok) { setMsg(j.error ?? "Not found."); return; }
     map.current?.flyTo({ center: j.point, zoom: j.zoom });
-    setMsg(j.name);
+    setMsg(j.name); setNear({ name: j.name, point: j.point });
   }
 
   const cityNames = useMemo(() => [...new Set([...data.spots.map((s) => s.city), ...data.votes.map((v) => v.city)])].sort(), [data]);
@@ -197,27 +205,35 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
         {tab === "gold" && !selected && (
           <div className="nlive-list">
             {cards.length === 0 && <p>No Gold or Platinum cards are out yet. Check back soon.</p>}
-            {cards.map((c) => <button key={c.id} type="button" onClick={() => setSel(c.id)}><b>{c.label}</b> <em className={`st-${c.state}`}>{c.stateLabel}</em><span>{c.claimed} of {c.total} gifts claimed · {c.waitingAt ? `waiting at ${c.waitingAt}` : c.lastCity ? `last claim: ${c.lastCity}` : c.launchCity ? `launching in ${c.launchCity}` : ""}</span></button>)}
+            {near && (() => {
+              const pick = cards.filter((c) => c.available && c.point).map((c) => ({ c, mi: miles(near.point, c.point!) })).sort((x, y) => x.mi - y.mi).slice(0, 5);
+              return <><h3 style={{ margin: "4px 0" }}>Waiting at pickups near {near.name}</h3>
+                {pick.length === 0 && <p>No cards are waiting at a store yet. Check back soon.</p>}
+                {pick.map(({ c, mi }) => <button key={`n-${c.id}`} type="button" onClick={() => setSel(c.id)}><b>{c.label}</b> <em className="st-active">Available for pickup</em><span>{c.waitingAt ?? "A pickup"} · {mi < 0.1 ? "here" : `${mi.toFixed(1)} mi`}</span></button>)}
+                <h3 style={{ margin: "10px 0 4px" }}>All cards</h3></>;
+            })()}
+            {cards.map((c) => <button key={c.id} type="button" onClick={() => setSel(c.id)}><b>{c.label}</b> <em className={c.available ? "st-active" : `st-${c.state}`}>{c.available ? "Available for pickup" : c.state === "active" && c.claimed > 0 ? "Circulating" : c.stateLabel}</em><span>{c.claimed} of {c.total} claims · {c.available ? `waiting at ${c.waitingAt}` : c.lastCity ? `last registered location: ${c.lastCity}` : c.launchCity ? `starting in ${c.launchCity}` : ""}</span></button>)}
           </div>
         )}
         {tab === "gold" && selected && (
           <div className="nlive-detail">
             <button type="button" className="nlive-back" onClick={() => { setSel(null); setCardFilter("all"); }}>← All cards</button>
-            <h2>{selected.label} <em className={`st-${selected.state}`}>{selected.stateLabel}</em></h2>
+            <h2>{selected.label} <em className={selected.available ? "st-active" : `st-${selected.state}`}>{selected.available ? "Available for pickup" : selected.state === "active" && selected.claimed > 0 ? "Circulating" : selected.stateLabel}</em></h2>
             <div className="nlive-kv">
               <span>Card</span><b>{selected.audience === "pro" ? "Platinum — professionals" : "Gold — students"}</b>
-              <span>Launched in</span><b>{selected.launchCity ?? "—"}</b>
-              <span>Last confirmed claim</span><b>{selected.lastCity ? `${selected.lastCity} · ${fmt(selected.lastAt)}` : "No claims yet"}</b>
-              <span>Gifts</span><b>{selected.claimed} claimed · {selected.remaining} remaining of {selected.total}</b>
-              <span>Handoffs</span><b>{selected.handoffs}</b>
-              {selected.waitingAt && <><span>Waiting at</span><b>{selected.waitingAt}</b></>}
+              <span>Started</span><b>{selected.launchCity ? `${selected.launchCity}, TX` : "—"}</b>
+              <span>Total claims</span><b>{selected.claimed} of {selected.total} · {selected.remaining} left</b>
+              {selected.lastCity ? <><span>Last registered location</span><b>{selected.lastCity} · {fmt(selected.lastAt)}</b></> : <><span>Journey</span><b>JOURNEY NOT STARTED</b></>}
+              {selected.available && selected.waitingAt && <><span>Waiting at</span><b>{selected.waitingAt}{selected.waitingAddress ? <><br /><span style={{ fontWeight: 400 }}>{selected.waitingAddress}</span></> : null}</b></>}
               {selected.state === "active" && left(selected.countdown, now) && <><span>Circulation</span><b>{left(selected.countdown, now)}</b></>}
             </div>
             {selected.state === "inactive" && <p className="nlive-warn">This card stopped moving. Nearest will decide where the relay continues.</p>}
             {selected.replacedBy && <p className="nlive-warn">The relay continues on {selected.replacedBy}.</p>}
+            {selected.available && selected.directions && <a className="nlive-dir" href={selected.directions} target="_blank" rel="noreferrer">Get directions</a>}
+            {selected.available && <p className="nlive-note">At the store, scan the Nearest QR by the counter. The card stays with the employee until it&apos;s released to you.</p>}
             <h3>Journey</h3>
             <ol className="nlive-journey">{selected.journey.map((j, i) => <li key={i}><b>{j.event}</b>{j.city ? ` — ${j.city}` : ""}<span>{j.who ? `${j.who} · ` : ""}{fmt(j.at)}</span></li>)}</ol>
-            <p className="nlive-note">Lines connect claim cities in order — not driving routes.</p>
+            <p className="nlive-note">Lines connect claim cities in order — not driving routes. The last registered location is where the card was last claimed, not where it is now.</p>
           </div>
         )}
         {tab === "votes" && (vSel
@@ -266,6 +282,7 @@ const CSS = `
 .nlive-detail h3{font-size:14px;margin:12px 0 4px}
 .nlive-back{border:0;background:none;color:#8A6D12;font-weight:700;cursor:pointer;padding:0}
 .nlive-kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.nlive-kv span{color:#6B675E}
+.nlive-dir{display:block;text-align:center;background:#111;color:#fff;border-radius:999px;padding:11px;font-weight:800;text-decoration:none;margin:8px 0}
 .nlive-journey{margin:0;padding-left:18px;font-size:14px}.nlive-journey li{margin:4px 0}.nlive-journey span{display:block;font-size:12px;color:#6B675E}
 .nlive em{font-style:normal;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;background:#EEE;letter-spacing:.04em;text-transform:uppercase}
 .nlive .st-active{background:#E3F2E8;color:#1F6B3E}.nlive .st-inactive,.nlive .st-stopped{background:#FBE7E5;color:#9B2C22}.nlive .st-maxed,.nlive .st-paused{background:#FFF4D6;color:#7A5B00}

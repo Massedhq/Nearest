@@ -9,8 +9,10 @@ import { saveInterests } from "@/app/verify-actions";
 export const metadata = { title: "Your interests" };
 
 export default async function Interests() {
-  const { profile } = await requireStudent();
+  const { profile, user } = await requireStudent();
   if (profile.verificationStatus === "unverified" && !profile.selfieOnlyAt) redirect("/verify");
+  // Came from a GRANTED Gold Card and already sent their ID or confirmed their school email: back to the card (they voted already).
+  if (profile.verificationStatus !== "unverified") { const to = await (await import("@/lib/relay")).relayNext(user.id); if (to) redirect(to); }
   const cats = await db.select({ id: categories.id, name: categories.name }).from(categories).where(eq(categories.active, true)).orderBy(asc(categories.sort));
   const mine = new Set(profile.interests ?? []);
   return (

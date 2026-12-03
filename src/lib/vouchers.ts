@@ -207,6 +207,10 @@ export async function claimVote(userId: string): Promise<{ linked: boolean; vouc
 export async function afterStudentCreated(userId: string): Promise<string> {
   try {
     const r = await claimVote(userId);
+    // Scanned a GRANTED Gold Card (the card's QR or a store's QR): verification comes next, then back to the card.
+    const { currentPass } = await import("./pass-cards");
+    const g = await currentPass().catch(() => null);
+    if (g?.card.purpose === "gold") return "/verify";
     // Online voters with a reward-wheel result go to Cards & activations too — claimSpin adds the card there.
     const { mySpin } = await import("./reward-wheel");
     const spun = await mySpin().catch(() => null);

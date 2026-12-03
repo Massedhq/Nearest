@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getViewer } from "@/lib/viewer";
-import { linkByCode, releaseCard, startPass, type Audience } from "@/lib/relay";
+import { answerHandoff, linkByCode, linkByScan, releaseCard, startPass, type Audience, type Spot } from "@/lib/relay";
 
 /** Gold (students) / Platinum (pros) relay — the person's own account. The audience comes from the account type. */
 type FormState = { error?: string; ok?: string };
@@ -15,7 +15,7 @@ async function who(): Promise<{ id: string; a: Audience } | null> {
   return { id: v.user.id, a: t === "student" ? "student" : "pro" };
 }
 
-/** The store employee (or owner) picks the pickup on this phone and types its secret number. */
+/** The store employee types the store's secret number on this phone (the store comes from the QR they scanned). */
 export async function releaseRelayCard(_: FormState, f: FormData): Promise<FormState> {
   const w = await who();
   if (!w) return { error: "Sign in first." };
@@ -24,20 +24,38 @@ export async function releaseRelayCard(_: FormState, f: FormData): Promise<FormS
   return "ok" in r ? { ok: r.ok } : { error: r.error };
 }
 
-/** "Pass the card" — makes (or shows again) the 6-digit pass code. */
+/** "Pass the card" — opens the handoff and shows the backup 6-digit code. */
 export async function passRelayCard(_: FormState, _f: FormData): Promise<FormState> {
   const w = await who();
   if (!w) return { error: "Sign in first." };
   const r = await startPass(w.id, w.a);
   refresh();
-  return "code" in r ? { ok: `Your pass code is ${r.code}. Give it to the next person with the card.` } : { error: r.error };
+  return "code" in r ? { ok: "Ready to pass. Have the next person scan the card." } : { error: r.error };
 }
 
-/** The next person types the pass code from whoever handed them the card. */
-export async function linkRelayCard(_: FormState, f: FormData): Promise<FormState> {
+/** The next person, after scanning the card: their location → the holder is asked to approve. */
+export async function claimRelayHere(spot: Spot): Promise<FormState> {
   const w = await who();
   if (!w) return { error: "Sign in first." };
-  const r = await linkByCode(w.id, w.a, s(f, "code", 12));
+  const r = await linkByScan(w.id, w.a, spot);
+  refresh();
+  return "ok" in r ? { ok: r.ok } : { error: r.error };
+}
+
+/** Backup: the next person types the holder's 6-digit code (with their location). */
+export async function linkRelayCode(code: string, spot: Spot): Promise<FormState> {
+  const w = await who();
+  if (!w) return { error: "Sign in first." };
+  const r = await linkByCode(w.id, w.a, String(code).slice(0, 12), spot);
+  refresh();
+  return "ok" in r ? { ok: r.ok } : { error: r.error };
+}
+
+/** The holder: "Yes, approve" / "That's not them". */
+export async function answerRelay(_: FormState, f: FormData): Promise<FormState> {
+  const w = await who();
+  if (!w) return { error: "Sign in first." };
+  const r = await answerHandoff(w.id, s(f, "hold", 40), s(f, "yes", 3) === "1");
   refresh();
   return "ok" in r ? { ok: r.ok } : { error: r.error };
 }

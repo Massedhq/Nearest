@@ -2447,8 +2447,9 @@ export const passPickups = pgTable("pass_pickups", {
   pinHash: text("pin_hash").notNull(), // release secret number (sha256 with the pickup id)
   public: boolean("public").notNull().default(false), // shown on the map as a pickup (businesses only)
   active: boolean("active").notNull().default(true),
+  qrCode: text("qr_code"), // the store's own QR → usenearest.com/pk/<qr_code> (2026-12-03)
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex("pass_pickups_qr_idx").on(t.qrCode)]);
 
 export const passHolds = pgTable("pass_holds", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2467,6 +2468,10 @@ export const passHolds = pgTable("pass_holds", {
   passCode: text("pass_code"), passCodeAt: timestamp("pass_code_at", { withTimezone: true }),
   rewardCardId: uuid("reward_card_id"),
   confirmedAt: timestamp("confirmed_at", { withTimezone: true }), expiredAt: timestamp("expired_at", { withTimezone: true }), expireReason: text("expire_reason"),
+  // Handoff (2026-12-03): a scan of the card needs the holder's Approve tap; typing the 6-digit code counts as approval.
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  // Where the claim happened (private — the public map shows the city only). pickup | device
+  lat: doublePrecision("lat"), lng: doublePrecision("lng"), locationSource: text("location_source"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("pass_holds_card_user_idx").on(t.cardId, t.userId), uniqueIndex("pass_holds_card_seq_idx").on(t.cardId, t.seq), index("pass_holds_status_idx").on(t.status)]);
 

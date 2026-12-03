@@ -3,39 +3,84 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { ActionForm } from "@/components/ActionForm";
 import { CopyText } from "@/components/CopyText";
-import { CARD_NAME, myRelay, passSuggestions, type Audience } from "@/lib/relay";
+import { RelayHere } from "@/components/RelayHere";
+import { CARD_NAME, myRelay, passSuggestions, relayContext, type Audience } from "@/lib/relay";
 import { PRO_PASS_TIPS, STUDENT_PASS_TIPS } from "@/lib/relay-copy";
-import { linkRelayCard, passRelayCard, releaseRelayCard } from "@/app/relay-actions";
+import { answerRelay, passRelayCard, releaseRelayCard } from "@/app/relay-actions";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const F = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="field"><label>{label}</label>{children}</div>;
+const GOLD = { gap: 10, border: "1.5px solid #E3C58A" } as const;
+
+/** Claims used / left on this card, with a bar (STEP 14 — the card's own limit, never a fixed 10). */
+export function ClaimsLeft({ total, claimed }: { total: number; claimed: number }) {
+  const left = Math.max(0, total - claimed);
+  const pct = total ? Math.min(100, Math.round((claimed / total) * 100)) : 0;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, background: "#0E0E10", borderRadius: 12, padding: 10 }}>
+      <div className="row between small"><b>{claimed} of {total} claims used</b><span style={{ color: "#E3C58A", fontWeight: 700 }}>{left} left</span></div>
+      <div style={{ height: 8, borderRadius: 99, background: "#2A2A2E", overflow: "hidden" }} role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={claimed}>
+        <div style={{ width: `${pct}%`, height: "100%", background: "#E3C58A", borderRadius: 99 }} />
+      </div>
+    </div>
+  );
+}
+
+const Done = ({ text }: { text: string }) => <div className="card small" style={{ gap: 3, borderColor: "#2E5A43" }}><b style={{ color: "#9FD8B8", letterSpacing: ".04em" }}>ALL CLAIMS COMPLETED</b><span>{text}</span></div>;
 
 /**
  * Gold / Platinum relay box (2026-12-03, owner) — top of the student's Account + Cards and the pro's Home.
- * Shows "Ready for a Gold/Platinum Card" (or what's left), the store-employee release (pickup + secret number), the
- * pass-code box for someone handed the card, and — for the holder — "Pass the card" with the deadline and who to pass it to.
- * Hidden when no relay is running for this audience and the person has never had a card.
+ * In order of what the person needs: the holder's Approve request → holding the card (Pass the card, claims left,
+ * backup code) → a scan waiting for approval / finishing registration → done. With no card yet, the card they scanned
+ * (cookie) decides: waiting at a store → the employee releases it here; being passed → share location.
  */
 export async function RelayBanner({ userId, audience }: { userId: string; audience: Audience }) {
   const live = (await db.execute(sql`select 1 from pass_campaigns where kind = ${audience === "student" ? "gold" : "platinum"} and status = 'active' limit 1`)).rows.length > 0;
   const r = await myRelay(userId, audience);
-  if (!live && !r.hold) return null;
+  const ctx = r.hold ? null : await relayContext(userId, audience);
+  if (!live && !r.hold && !ctx) return null;
   const name = CARD_NAME[audience];
-  const h = r.hold;
+  const next = audience === "student" ? "student" : "professional";
   const reward = audience === "student" ? "free-service voucher" : "guaranteed spot";
+  const h = r.hold;
 
   if (h?.status === "holding") {
+    const left = Math.max(0, h.total - h.claimed);
     const sugg = audience === "pro" ? await passSuggestions(userId) : null;
+    if (h.approve) {
+      return (
+        <section className="card" style={GOLD}>
+          <span className="eyebrow">{h.label}</span>
+          <b className="disp h3" style={{ margin: 0 }}>{h.approve.name} wants to claim your card</b>
+          <span className="small">{h.approve.name} scanned {h.label}{h.approve.city ? ` near ${h.approve.city}` : ""}. Is this the person you&apos;re passing it to?</span>
+          <ActionForm action={answerRelay} submitLabel="Yes, approve"><input type="hidden" name="hold" value={h.approve.id} /><input type="hidden" name="yes" value="1" /></ActionForm>
+          <ActionForm action={answerRelay} submitLabel="That's not them" buttonClass="btn ghost"><input type="hidden" name="hold" value={h.approve.id} /><input type="hidden" name="yes" value="0" /></ActionForm>
+        </section>
+      );
+    }
     return (
-      <section className="card" style={{ gap: 10, border: "1.5px solid #E3C58A" }}>
-        <span className="eyebrow">{h.label} · you have the card</span>
-        <b className="disp h3" style={{ margin: 0 }}>Pass the card</b>
-        <span className="small">Give the card and your pass code to the next {audience === "student" ? "student" : "professional"}{h.deadline ? <> by <b>{when(h.deadline)}</b></> : null}. They must enter your code and fully register and verify — your {reward} {r.hold?.reward === "activated" ? "is confirmed" : "is secured"} once they do. Help them finish quickly.</span>
+      <section className="card" style={GOLD}>
+        <span className="eyebrow">{h.passCode ? "Ready to pass" : `${h.label} · you have the card`}</span>
+        <b className="disp h3" style={{ margin: 0 }}>{h.passCode ? h.label : "Pass the card"}</b>
         {h.passCode
-          ? <div className="row" style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}><span className="disp" style={{ fontSize: 30, letterSpacing: 4 }}>{h.passCode}</span><CopyText text={`I'm passing you a Nearest ${name}. Create your account at usenearest.com${audience === "pro" ? "/pro" : ""}, finish verifying, then enter my pass code ${h.passCode} on your ${audience === "student" ? "Cards page" : "Home page"}.`} label="Copy message" /></div>
-          : <ActionForm action={passRelayCard} submitLabel="Pass the card" buttonClass="btn"><input type="hidden" name="x" value="1" /></ActionForm>}
-        {h.nextLinked && <div className="card ok small">They entered your code. As soon as they finish registering and verifying, your {reward} is confirmed.</div>}
-        {audience === "student" && h.reward === "pending" && <span className="xs muted">Your free-service voucher is pending until then. If the card isn&apos;t passed in time, it runs out.</span>}
+          ? <span className="small">Have the next {next} scan the QR on the card or tap it with their phone. They vote, sign up and verify, then you tap Approve.</span>
+          : <span className="small">Your {reward} is {h.reward === "activated" ? "confirmed" : "pending"} — it&apos;s secured once the next {next} finishes signing up.{h.deadline ? <> Pass it by <b>{when(h.deadline)}</b>.</> : null}</span>}
+        <ClaimsLeft total={h.total} claimed={h.claimed} />
+        {left === 1
+          ? <div className="card small" style={{ gap: 3, borderColor: "#E3C58A" }}><b style={{ color: "#E3C58A", letterSpacing: ".04em" }}>FINAL CLAIM AVAILABLE</b><span>The next eligible {next} will be the last person to claim this card.</span></div>
+          : <span className="small">Tell them: <b>&ldquo;{left} claims are left on this card.&rdquo;</b></span>}
+        {h.passCode ? (
+          <>
+            <span className="xs muted" style={{ fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase" }}>Scan not working? Give them this code</span>
+            <span className="disp" style={{ fontSize: 32, letterSpacing: 5, whiteSpace: "nowrap" }}>{h.passCode.replace(/(\d{3})(\d{3})/, "$1 $2")}</span>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <CopyText text={h.passCode} label="Copy code" />
+              <a className="btn ghost sm" style={{ width: "auto" }} href={`sms:?&body=${encodeURIComponent(`Here's my Nearest ${name} code: ${h.passCode}. Type it on your ${audience === "student" ? "Cards page" : "Home page"} at usenearest.com.`)}`}>Text it</a>
+            </div>
+            {h.deadline && <span className="xs muted">The code works once. Pass the card by {when(h.deadline)}.</span>}
+            {h.nextLinked && <div className="card ok small">Approved. As soon as they finish signing up and verifying, your {reward} is confirmed.</div>}
+          </>
+        ) : <ActionForm action={passRelayCard} submitLabel="Pass the card" buttonClass="btn"><input type="hidden" name="x" value="1" /></ActionForm>}
         {sugg && (
           <details open={sugg.mineFull}><summary className="link small">Who can I give it to?</summary>
             {sugg.mineFull && <p className="p small"><b>Congratulations — you took the last spot for {sugg.mine} in {sugg.city}.</b> No more {sugg.mine} professionals can be accepted there, so pass the card to someone in one of these services instead:</p>}
@@ -51,39 +96,74 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
   }
   if (h?.status === "linked") {
     return (
-      <section className="card" style={{ gap: 8, border: "1.5px solid #E3C58A" }}>
+      <section className="card" style={GOLD}>
         <span className="eyebrow">{h.label}</span>
-        <b>Finish registering to claim your {name}</b>
-        <span className="small">Complete your registration and verification{h.verifyBy ? <> by <b>{when(h.verifyBy)}</b></> : null}. {audience === "pro" ? "Your guaranteed spot is held for you while you finish." : ""}</span>
-        {!r.ready.ready && r.ready.href && <Link className="btn sm" style={{ width: "auto", alignSelf: "flex-start" }} href={r.ready.href}>{r.ready.missing}</Link>}
+        {h.waitingApproval
+          ? <><b>Waiting for the card holder to approve</b><span className="small">They got a message on their phone. Ask them to open Nearest and tap &ldquo;Yes, approve&rdquo;.</span></>
+          : <><b>Finish registering to claim your {name}</b>
+              <span className="small">Complete your registration and verification{h.verifyBy ? <> by <b>{when(h.verifyBy)}</b></> : null}. {audience === "pro" ? "Your guaranteed spot is held for you while you finish." : ""}</span>
+              {!r.ready.ready && r.ready.href && <Link className="btn sm" style={{ width: "auto", alignSelf: "flex-start" }} href={r.ready.href}>{r.ready.missing}</Link>}</>}
+        <ClaimsLeft total={h.total} claimed={h.claimed} />
       </section>
     );
   }
   if (h && (h.status === "confirmed" || h.status === "last")) {
-    return <div className="card small" style={{ gap: 4 }}><b>{h.label} — {h.status === "last" ? "you took the last gift" : "passed on"}</b><span className="muted">Your {reward} is confirmed. Thank you for keeping the relay going.</span></div>;
+    const over = h.total > 0 && h.claimed >= h.total;
+    return (
+      <section className="card small" style={{ gap: 6 }}>
+        <b>{h.label} — {h.status === "last" ? "you took the last claim" : "passed on"}</b>
+        <span className="muted">Your {reward} is confirmed. Thank you for keeping the relay going.</span>
+        {over && <Done text="This card has finished its journey." />}
+      </section>
+    );
   }
 
-  // No card yet: ready badge, store-employee release, or a pass code from whoever handed it over.
+  // The card they scanned is waiting at a store: the employee releases it right here.
+  if (ctx?.mode === "release") {
+    return (
+      <section className="card" style={GOLD}>
+        <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
+          <span className="eyebrow">GRANTED {audience === "student" ? "Gold" : "Platinum"}</span>
+          {r.ready.ready || audience === "pro" ? <span className="tag ok">Ready for a {name}</span> : <span className="tag warn">Not ready yet</span>}
+        </div>
+        <b className="disp h3" style={{ margin: 0 }}>{ctx.label}</b>
+        <span className="small">Waiting at <b>{ctx.pickup}</b>{ctx.city ? ` · ${ctx.city}` : ""}</span>
+        <ClaimsLeft total={ctx.total} claimed={ctx.claimed} />
+        {r.ready.ready || audience === "pro" ? (
+          <ActionForm action={releaseRelayCard} submitLabel="Verified — release the card">
+            <input type="hidden" name="pickup" value={ctx.pickupId} />
+            <b className="small">Store employee: release {ctx.label}</b>
+            <F label="Secret number"><input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} required /></F>
+            <span className="xs muted">Employees: check that this screen says &ldquo;Ready for a {name}&rdquo;, type your store&apos;s secret number, then hand over the card.</span>
+          </ActionForm>
+        ) : <Link className="btn" href={r.ready.href ?? "/verify"}>{r.ready.missing ?? "Verify you're a student"}</Link>}
+      </section>
+    );
+  }
+  // The card they scanned is being passed to them.
+  if (ctx?.mode === "incoming") {
+    return (
+      <section className="card" style={GOLD}>
+        <span className="eyebrow">{ctx.label} is being passed to you</span>
+        <ClaimsLeft total={ctx.total} claimed={ctx.claimed} />
+        {audience === "student" && !r.ready.ready
+          ? <><span className="small">Verify you&apos;re a student to claim it.</span><Link className="btn" href={r.ready.href ?? "/verify"}>{r.ready.missing ?? "Verify you're a student"}</Link></>
+          : <><b>Claim {ctx.label}</b><span className="small">Share your location, then {ctx.holder} taps Approve on their phone.</span><RelayHere mode="scan" label={ctx.label} /></>}
+        <details><summary className="link small">Got a 6-digit code instead?</summary><RelayHere mode="code" label={ctx.label} /></details>
+      </section>
+    );
+  }
+
+  // No card yet.
   return (
     <section className="card" style={{ gap: 10 }}>
       <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
         <span className="eyebrow">GRANTED {audience === "student" ? "Gold" : "Platinum"}</span>
         {r.ready.ready ? <span className="tag ok">Ready for a {name}</span> : <span className="tag warn">Not ready yet</span>}
       </div>
-      {!r.ready.ready && <span className="small">{audience === "student" ? `To receive a ${name} you must be fully registered and verified.` : `Your account is set up to receive a ${name}. After you get it, finish your full profile and ID check to complete the claim.`} {r.ready.href && <Link className="link" href={r.ready.href}>{r.ready.missing}</Link>}</span>}
-      {(r.ready.ready || audience === "pro") && r.pickups.length > 0 && (
-        <details><summary className="link small">Store employee: release a {name}</summary>
-          <ActionForm action={releaseRelayCard} submitLabel="Verified — release the card">
-            <F label="Where is the card being handed out?"><select name="pickup" required defaultValue=""><option value="" disabled>Choose</option>{r.pickups.map((p) => <option key={p.id} value={p.id}>{p.name}{p.city ? ` — ${p.city}` : ""}{p.label ? ` (${p.label})` : ""}</option>)}</select></F>
-            <F label="Secret number"><input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} required /></F>
-            <span className="xs muted">Employees: check that this screen says &ldquo;Ready for a {name}&rdquo;, then type your location&apos;s secret number.</span>
-          </ActionForm>
-        </details>
-      )}
-      <details><summary className="link small">Someone handed you the card? Enter their pass code</summary>
-        <ActionForm action={linkRelayCard} submitLabel="Link the card">
-          <F label="6-digit pass code"><input name="code" inputMode="numeric" maxLength={7} required placeholder="123456" /></F>
-        </ActionForm>
+      <span className="small">Find a {name} waiting at a store near you on <Link className="link" href="/live">Nearest LIVE</Link>, then scan the store&apos;s Nearest QR when you get there.{!r.ready.ready && r.ready.href ? <> First, <Link className="link" href={r.ready.href}>{(r.ready.missing ?? "").replace(/\.$/, "").toLowerCase()}</Link>.</> : null}</span>
+      <details><summary className="link small">Someone handed you the card? Enter their code</summary>
+        <RelayHere mode="code" label={`the ${name}`} />
       </details>
     </section>
   );

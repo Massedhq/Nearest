@@ -24,7 +24,7 @@ const ym = (d: Date | string) => new Date(d).toLocaleDateString("sv-SE", { timeZ
 const mmyy = (d: Date | string) => new Date(d).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "2-digit", year: "2-digit" });
 const TAG: Record<string, string> = { draft: "", active: "ok", paused: "warn", stopped: "bad", maxed: "warn", ended: "bad", inactive: "bad", retired: "" };
 const when = (d: Date | string | null) => (d ? new Date(d).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
-type HoldRow = { id: string; card_id: string; seq: number; status: string; via: string; city_name: string | null; first_name: string | null; email: string | null; linked_at: string; ready_at: string | null; deadline_at: string | null; pass_code: string | null; reward: string | null; expire_reason: string | null; pickup: string | null };
+type HoldRow = { id: string; card_id: string; seq: number; status: string; via: string; city_name: string | null; lat: number | null; lng: number | null; location_source: string | null; approved_at: string | null; first_name: string | null; email: string | null; linked_at: string; ready_at: string | null; deadline_at: string | null; pass_code: string | null; reward: string | null; expire_reason: string | null; pickup: string | null };
 const CAMP_LABEL: Record<string, string> = { draft: "Draft", active: "Active", paused: "Paused", stopped: "Stopped", maxed: "Maxed out" };
 
 /**
@@ -35,7 +35,10 @@ const CAMP_LABEL: Record<string, string> = { draft: "Draft", active: "Active", p
 export default async function GoldPage() {
   await requireMainOwner({ page: true });
   const camps = await db.select().from(passCampaigns).orderBy(desc(passCampaigns.createdAt));
+  // Every pickup gets its own store QR (usenearest.com/pk/<code>) the first time this page opens.
+  await db.execute(sql`update pass_pickups set qr_code = substr(md5(random()::text || id::text), 1, 12) where qr_code is null`);
   const pickups = await db.select().from(passPickups).orderBy(passPickups.cityName, passPickups.name);
+  const storeQrs = new Map(await Promise.all(pickups.filter((p) => p.qrCode).map(async (p) => [p.id, await QRCode.toDataURL(abs(`/pk/${p.qrCode}`), { margin: 1, width: 320 })] as const)));
   const holds = (await db.execute(sql`select h.*, u.first_name, u.email, c.status as reward, p.name as pickup from pass_holds h join users u on u.id = h.user_id
     left join nearest_cards c on c.id = h.reward_card_id left join pass_pickups p on p.id = h.pickup_id order by h.seq`)).rows as HoldRow[];
   const cityOpts = DFW_CITIES.map((c) => c.name).sort();
@@ -50,7 +53,7 @@ export default async function GoldPage() {
       <datalist id="dfw-cities">{cityOpts.map((n) => <option key={n} value={n} />)}</datalist>
       <div className="col" style={{ gap: 18 }}>
         <section className="card" style={{ gap: 8 }}>
-          <p className="p small" style={{ margin: 0 }}>The relay — yours only. <b>Gold</b> = students (one free service each). <b>Platinum</b> = professionals (a guaranteed spot, never past 10 in a city and service). A card waits at a pickup; the employee (or you) releases it on the person&apos;s phone with the pickup&apos;s secret number — students must already show &ldquo;Ready for a Gold Card&rdquo; (fully registered + verified). The claim completes once they&apos;re fully registered and verified, using one gift. They tap &ldquo;Pass the card&rdquo; and give the next person their 6-digit pass code; their reward stays pending until the next person finishes. The last gift is confirmed right away. Missed time → that reward runs out, the gift goes back on the card, the card goes Inactive and you&apos;re told: put it back at a pickup and tap Activate, or move the remaining gifts to a new card in another city. Confirmed rewards are never taken back. The public map shows cities only.</p>
+          <p className="p small" style={{ margin: 0 }}>The relay — yours only. <b>Gold</b> = students (one free service each). <b>Platinum</b> = professionals (a guaranteed spot, never past 10 in a city and service). A card waits at a pickup. The student scans the store&apos;s QR, votes, signs up and verifies (school email, or school ID + live selfie — pending counts), and the employee types the store&apos;s secret number on their phone to release it (Stop 1 = the store). They tap &ldquo;Pass the card&rdquo;; the next person scans the card, votes, signs up, verifies and shares their location, then the holder taps Approve (or the next person types the 6-digit backup code). Their reward stays pending until the next person finishes. The last gift is confirmed right away. Missed time → that reward runs out, the gift goes back on the card, the card goes Inactive and you&apos;re told: put it back at a pickup and tap Activate, or move the remaining gifts to a new card in another city. Confirmed rewards are never taken back. The public map shows cities only.</p>
           <p className="xs muted" style={{ margin: 0 }}>Everything starts as a draft. A card gives rewards only while it AND its campaign are Active. Paused = no new rewards (you can resume). Stopped = ended for good. Maxed out = its limit was reached — raise the limit and tap Activate to give more. Rewards already given always stay on students&apos; accounts. Free services come from professionals&apos; one free service each — keep limits within what&apos;s available.</p>
         </section>
 
@@ -144,8 +147,9 @@ export default async function GoldPage() {
                               </ActionForm>
                             </details>
                           )}
-                          {chain.length > 0 && <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>#</th><th>Person</th><th>How</th><th>City</th><th>Status</th><th>Deadline</th><th></th></tr></thead>
-                            <tbody>{chain.map((h) => <tr key={h.id}><td className="num">{h.seq}</td><td className="small">{h.first_name ?? "—"}<div className="xs muted">{h.email}</div></td><td className="xs">{h.via === "release" ? `Released${h.pickup ? ` at ${h.pickup}` : ""}` : "Passed"}</td><td className="small">{h.city_name ?? "—"}</td>
+                          {chain.length > 0 && <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>#</th><th>Person</th><th>How</th><th>City</th><th>Exact spot (private)</th><th>Status</th><th>Deadline</th><th></th></tr></thead>
+                            <tbody>{chain.map((h) => <tr key={h.id}><td className="num">{h.seq}</td><td className="small">{h.first_name ?? "—"}<div className="xs muted">{h.email}</div></td><td className="xs">{h.via === "release" ? `Released${h.pickup ? ` at ${h.pickup}` : ""}` : h.approved_at ? "Passed" : "Scanned — waiting for the holder's Approve"}</td><td className="small">{h.city_name ?? "Location unavailable"}</td>
+                              <td className="xs">{h.lat != null && h.lng != null ? <a className="link" href={`https://www.google.com/maps/search/?api=1&query=${h.lat},${h.lng}`} target="_blank" rel="noreferrer">{h.location_source === "pickup" ? "Store" : "Phone location"} · map</a> : "—"}</td>
                               <td className="xs">{HOLD_LABEL[h.status] ?? h.status}{h.reward ? ` · voucher ${h.reward}` : ""}{h.expire_reason ? ` — ${h.expire_reason}` : ""}{h.pass_code && h.status === "holding" ? ` · code ${h.pass_code}` : ""}</td>
                               <td className="xs">{h.status === "holding" ? when(h.deadline_at) : h.status === "linked" ? `finishing since ${when(h.linked_at)}` : "—"}</td>
                               <td>{h.status === "holding" && <form action={resolveHold}><input type="hidden" name="id" value={h.id} /><input type="hidden" name="to" value="confirm" /><ConfirmSubmit label="Confirm anyway" ask="Confirm this person's reward now, without waiting for the next person?" /></form>}</td></tr>)}</tbody></table></div>}
@@ -172,6 +176,17 @@ export default async function GoldPage() {
           <span className="xs muted">Where a waiting card is handed out. Employees release it on the person&apos;s phone by typing the secret number — never share it with students or pros. &ldquo;Show on the map&rdquo; lists a business as a Gold/Platinum pickup on Nearest LIVE (only if they agreed). Owner pickups are never shown.</span>
           {pickups.map((p) => (
             <details key={p.id}><summary className="link small">{p.name} — {p.cityName}{p.kind === "owner" ? " (owner)" : ""}{p.public ? " · on the map" : ""}{p.active ? "" : " · off"}</summary>
+              {p.qrCode && storeQrs.get(p.id) && (
+                <div className="row" style={{ gap: 12, alignItems: "center", flexWrap: "wrap", margin: "8px 0" }}>
+                  <img src={storeQrs.get(p.id)} alt={`Store QR for ${p.name}`} width={110} height={110} style={{ borderRadius: 8, background: "#fff" }} />
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <b className="small">Store QR — put it by the counter</b>
+                    <span className="xs muted">{abs(`/pk/${p.qrCode}`)}</span>
+                    <span className="xs muted">Scanning it shows the store and the card waiting there → vote → account → verification → the employee releases it.</span>
+                    <a className="link xs" href={storeQrs.get(p.id)} download={`store-qr-${p.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`}>Download store QR</a>
+                  </div>
+                </div>
+              )}
               <ActionForm action={savePickup} submitLabel="Save"><input type="hidden" name="id" value={p.id} /><PickupFields p={p} /></ActionForm>
             </details>
           ))}

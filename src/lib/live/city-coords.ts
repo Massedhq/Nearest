@@ -23,3 +23,23 @@ export function cityPoint(name: string | null | undefined): [number, number] | n
   const k = name.trim().toLowerCase();
   return DFW_COORDS[k] ?? TX_COORDS[k] ?? null;
 }
+
+const title = (k: string) => k.replace(/\b([a-z])/g, (m) => m.toUpperCase());
+
+/**
+ * The Texas city closest to a phone's location (for the card journey — the public map shows the city only).
+ * Within 40 km, else null. Pure lookup, no outside service.
+ */
+export function nearestCity(lng: number, lat: number): string | null {
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+  let best: string | null = null, bestKm = 40;
+  const k = Math.cos((lat * Math.PI) / 180);
+  for (const src of [DFW_COORDS, TX_COORDS]) {
+    for (const [name, [x, y]] of Object.entries(src)) {
+      if (name.includes("(historical)")) continue;
+      const km = Math.hypot((x - lng) * k, y - lat) * 111.2;
+      if (km < bestKm) { bestKm = km; best = name; }
+    }
+  }
+  return best ? title(best) : null;
+}

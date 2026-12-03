@@ -151,7 +151,8 @@ export async function confirmSchoolCode(_: FormState, form: FormData): Promise<F
     verificationStatus: "pending", idSubmittedAt: profile.idSubmittedAt ?? null, reviewNote: null,
   }).where(eq(studentProfiles.userId, user.id));
   revalidatePath("/verify/status");
-  redirect("/home");
+  // Came from a GRANTED Gold Card (card or store QR): straight back to it — pending counts for the card (2026-12-03).
+  redirect((await (await import("@/lib/relay")).relayNext(user.id)) ?? "/home");
 }
 
 /** "I'll finish verifying later": keep setting up the account; Nearest reminds them to come back. */

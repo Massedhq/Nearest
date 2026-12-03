@@ -7,11 +7,15 @@ import { Icon } from "@/components/Icon";
 
 export const metadata = { title: "Verification" };
 
+const rejected0 = (s: string) => s === "rejected";
+
 export default async function VerifyStatus() {
   const { profile, user } = await requireStudent();
   const minor = (await import("@/lib/guardian")).needsGuardian(user);
   if (profile.verificationStatus === "verified") redirect("/home");
   if (profile.verificationStatus === "unverified") redirect("/verify");
+  // Came from a GRANTED Gold Card: what they sent already counts for the card — back to it.
+  if (!rejected0(profile.verificationStatus)) { const to = await (await import("@/lib/relay")).relayNext(user.id); if (to) redirect(to); }
   const rejected = profile.verificationStatus === "rejected";
   return (
     <div className="scr">

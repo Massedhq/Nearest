@@ -7,16 +7,18 @@ import { passState, PASS_STATE_LABEL, type PassState } from "./pass-cards";
 /**
  * GRANTED GOLD (students) + PLATINUM (professionals) RELAY (2026-12-03, owner).
  *
- * 1. A card waits at a pickup (a business, or an owner). Only someone FULLY registered and verified gets it: on their
- *    account they show "Ready for a Gold Card" (students: verified + parent approval if under 18) — the employee
- *    picks the pickup and types its secret number to release it. Professionals: "Ready for a Platinum Card" once
+ * 1. A card waits at a pickup (a business, or an owner). The student scans the STORE's QR (/pk/<code>) → vote → account
+ *    → student verification (school email code, or school ID + live selfie — pending counts) → "Ready for a Gold Card"
+ *    with that store and card already filled in → the employee types the store's secret number to release it. Professionals: "Ready for a Platinum Card" once
  *    their account exists; the release reserves their guaranteed spot so they can finish setup in a closed category.
  * 2. The claim completes when the person is fully registered and verified (students: verified; pros: every setup
  *    step done + ID verified by Nearest). That uses one gift on the card. Students get a free-service voucher that
  *    stays PENDING (campaign.pending) until the card moves on; pros get their guaranteed spot (never past 10).
- * 3. The holder taps "Pass the card" (top of their account): a 6-digit pass code. Within pass_hours (24–72) the next
- *    person must enter it (link); within verify_days the next person must finish registration + verification.
- *    When they do: the holder's reward is CONFIRMED and the next person becomes the holder.
+ * 3. The holder taps "Pass the card" (top of their account). The next person scans the QR on the card (or taps it),
+ *    votes, signs up, verifies, then shares their location (required — the journey stop) → the holder taps Approve
+ *    (a printed QR can be photographed, so a scan alone is never proof). Backup: the 6-digit code shown to the holder;
+ *    typing it counts as the approval. Within pass_hours (24–72) the card must move; within verify_days the next
+ *    person must finish. When they do: the holder's reward is CONFIRMED and the next person becomes the holder.
  * 4. The person who takes the LAST gift is confirmed right away (nothing left to pass).
  * 5. Missed deadline → that person's pending reward/guarantee expires (gift goes back to the card), the card goes
  *    INACTIVE, the owner is told and decides: put it back at a pickup, or move the remaining gifts to a new card.
@@ -36,18 +38,17 @@ const APP = () => process.env.APP_URL || "https://usenearest.com";
 
 // ───────────────────────── who is ready ─────────────────────────
 
-/** Students: verified (or temporary school-email access) + parent approval when under 18. */
+/**
+ * Students: verified as a student. Pending counts (owner, 2026-12-03): they confirmed the school email assigned to them,
+ * or sent their school ID with a LIVE selfie (or proof of enrollment). Parent approval is for booking, not for the card.
+ */
 export async function studentReady(userId: string): Promise<{ ready: boolean; missing?: string; href?: string; city?: string | null }> {
-  const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
   const p = await db.query.studentProfiles.findFirst({ where: eq(studentProfiles.userId, userId) });
-  if (!u || !p) return { ready: false, missing: "Create your student account first.", href: "/sign-up" };
-  const { verifyStep, schoolArea } = await import("./student");
-  const step = await verifyStep(userId, p);
-  if (step) return { ready: false, missing: "Finish verifying your student account.", href: step };
-  const { needsGuardian } = await import("./guardian");
-  if (needsGuardian(u) && p.guardianStatus !== "approved") return { ready: false, missing: "Your parent or guardian still needs to approve your account.", href: "/verify/parent" };
-  const city = p.schoolId ? (await schoolArea(p.schoolId))?.city ?? null : null;
-  return { ready: true, city };
+  if (!p) return { ready: false, missing: "Create your student account first.", href: "/sign-up" };
+  const { verifyStep } = await import("./student");
+  const sent = p.verificationStatus === "verified" || p.verificationStatus === "pending" || p.verificationStatus === "manual_review";
+  if (!sent) return { ready: false, missing: "Verify you're a student.", href: (await verifyStep(userId, p)) ?? "/verify" };
+  return { ready: true, city: null };
 }
 
 /** Professionals: every setup step done and the ID checked by Nearest. */
@@ -148,6 +149,7 @@ async function giveGiftBack(card: Card) {
 export async function completeIfReady(h: Hold): Promise<{ done: boolean; last?: boolean; error?: string }> {
   if (h.status !== "linked") return { done: false };
   const a = h.audience as Audience;
+  if (h.via === "pass" && !h.approvedAt) return { done: false }; // waiting for the holder's Approve
   const ready = await readyFor(h.userId, a);
   if (!ready.ready) return { done: false };
   const { card, camp } = await cardAndCamp(h.cardId);
@@ -170,8 +172,8 @@ export async function completeIfReady(h: Hold): Promise<{ done: boolean; last?: 
   }
   const deadline = new Date(Date.now() + camp.passHours * 3600_000);
   await db.update(passHolds).set(took.last
-    ? { status: "last", confirmedAt: new Date(), rewardCardId, cityName: h.cityName ?? ready.city ?? null }
-    : { status: "holding", deadlineAt: deadline, rewardCardId, cityName: h.cityName ?? ready.city ?? null }).where(eq(passHolds.id, h.id));
+    ? { status: "last", confirmedAt: new Date(), rewardCardId }
+    : { status: "holding", deadlineAt: deadline, rewardCardId }).where(eq(passHolds.id, h.id));
   // The person who passed it to them: confirmed.
   if (h.prevHoldId) {
     const prev = await db.query.passHolds.findFirst({ where: eq(passHolds.id, h.prevHoldId) });
@@ -185,7 +187,7 @@ export async function completeIfReady(h: Hold): Promise<{ done: boolean; last?: 
   await tellPerson(h.userId, a, took.last ? `You took the last gift on ${card.passLabel ?? "this card"}` : `You have the ${CARD_NAME[a]}`,
     took.last
       ? (a === "student" ? "You took the last gift on this card, so there's nothing to pass on. Your free-service voucher is confirmed." : "You took the last spot on this card, so there's nothing to pass on. Your guaranteed spot is secured.")
-      : `Tap "Pass the card" at the top of your account within ${camp.passHours} hours and give the card and your pass code to the next ${a === "student" ? "student" : "professional"}. ${a === "student" ? "Your free-service voucher" : "Your guaranteed spot"} is secured once they finish registering.`);
+      : `Tap "Pass the card" at the top of your account within ${camp.passHours} hours, then have the next ${a === "student" ? "student" : "professional"} scan the card. ${a === "student" ? "Your free-service voucher" : "Your guaranteed spot"} is secured once they finish registering.`);
   return { done: true, last: took.last };
 }
 
@@ -220,7 +222,8 @@ export async function releaseCard(userId: string, a: Audience, pickupId: string,
   const camp = card.passCampaignId ? await db.query.passCampaigns.findFirst({ where: eq(passCampaigns.id, card.passCampaignId) }) : null;
   if (!camp || passState(card, camp) !== "active") return { error: "That card isn't active right now." };
   if (a === "pro") { const full = await platinumFullFor(userId); if (full) return { error: full }; }
-  const [h] = await db.insert(passHolds).values({ cardId: card.id, campaignId: camp.id, seq: await nextSeq(card.id), userId, audience: a, via: "release", pickupId: pickup.id, cityName: pickup.cityName, status: "linked" }).onConflictDoNothing().returning();
+  const [h] = await db.insert(passHolds).values({ cardId: card.id, campaignId: camp.id, seq: await nextSeq(card.id), userId, audience: a, via: "release", pickupId: pickup.id, cityName: pickup.cityName,
+    lat: pickup.lat, lng: pickup.lng, locationSource: "pickup", status: "linked" }).onConflictDoNothing().returning();
   if (!h) return { error: "This card was just handed out." };
   await db.update(nearestCardBatches).set({ passPickupId: null }).where(eq(nearestCardBatches.id, card.id));
   const { logActivity } = await import("./log");
@@ -257,28 +260,129 @@ export async function startPass(userId: string, a: Audience): Promise<{ code: st
   return { code, deadline: h.deadlineAt };
 }
 
-/** The next person types the pass code on their own account. */
-export async function linkByCode(userId: string, a: Audience, code: string): Promise<{ ok: string } | { error: string }> {
-  const c = code.replace(/\D/g, "");
-  if (c.length !== 6) return { error: "Type the 6-digit pass code from the person who gave you the card." };
-  const [prev] = await db.select().from(passHolds).where(and(eq(passHolds.passCode, c), eq(passHolds.status, "holding"), eq(passHolds.audience, a))).limit(1);
-  if (!prev) return { error: "That pass code isn't right, or the card has already moved on." };
-  if (prev.userId === userId) return { error: "You can't pass the card to yourself." };
-  if (prev.deadlineAt && prev.deadlineAt.getTime() < Date.now()) return { error: "The time to pass this card has run out." };
-  if ((await openHolds(prev.cardId)).some((x) => x.status === "linked")) return { error: "Someone else is already finishing their registration with this card." };
+export type Spot = { lat: number; lng: number };
+const spotOk = (p: Spot | null | undefined): p is Spot => !!p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
+
+async function placeOf(p: Spot) {
+  const { nearestCity } = await import("./live/city-coords");
+  return { lat: p.lat, lng: p.lng, cityName: nearestCity(p.lng, p.lat), locationSource: "device" as const };
+}
+
+/** Shared checks before someone links to a card the holder is passing. */
+async function canTake(userId: string, a: Audience, prev: Hold): Promise<string | null> {
+  if (prev.userId === userId) return "You can't pass the card to yourself.";
+  if (prev.deadlineAt && prev.deadlineAt.getTime() < Date.now()) return "The time to pass this card has run out.";
+  const others = (await openHolds(prev.cardId)).filter((x) => x.status === "linked" && x.userId !== userId);
+  if (others.some((x) => x.approvedAt)) return "Someone else is already claiming this card.";
+  if (others.length) return "Someone else just scanned this card and is waiting for the holder to approve. If that's not you, ask the holder to tap \"That's not them\", then try again.";
   const mine = (await db.execute(sql`select 1 from pass_holds where user_id = ${userId} and audience = ${a} and status <> 'expired' limit 1`)).rows.length;
-  if (mine) return { error: `This account already has a ${CARD_NAME[a]} — it's one per ${a === "student" ? "student" : "professional"}.` };
-  if (a === "pro") { const full = await platinumFullFor(userId); if (full) return { error: full }; }
+  if (mine) return `This account already has a ${CARD_NAME[a]} — it's one per ${a === "student" ? "student" : "professional"}.`;
+  if (a === "student") { const r = await studentReady(userId); if (!r.ready) return `Verify you're a student first.`; }
+  if (a === "pro") { const full = await platinumFullFor(userId); if (full) return full; }
+  return null;
+}
+
+async function linkTo(userId: string, a: Audience, prev: Hold, spot: Spot, approved: boolean) {
   const { card, camp } = await cardAndCamp(prev.cardId);
-  if (!card || !camp || passState(card, camp) !== "active") return { error: "This card isn't active right now." };
-  const ready = await readyFor(userId, a);
-  const [h] = await db.insert(passHolds).values({ cardId: card.id, campaignId: camp.id, seq: await nextSeq(card.id), userId, audience: a, via: "pass", prevHoldId: prev.id, cityName: ready.city ?? null, status: "linked" }).onConflictDoNothing().returning();
-  if (!h) return { error: "Try again." };
+  if (!card || !camp || passState(card, camp) !== "active") return { error: "This card isn't active right now." } as const;
+  // A scan that the holder turned down (or that timed out) can be tried again.
+  await db.delete(passHolds).where(and(eq(passHolds.cardId, card.id), eq(passHolds.userId, userId), eq(passHolds.status, "expired"), sql`${passHolds.readyAt} is null`));
+  const [h] = await db.insert(passHolds).values({ cardId: card.id, campaignId: camp.id, seq: await nextSeq(card.id), userId, audience: a, via: "pass", prevHoldId: prev.id,
+    ...(await placeOf(spot)), approvedAt: approved ? new Date() : null, status: "linked" }).onConflictDoNothing().returning();
+  if (!h) return { error: "Try again." } as const;
   const { logActivity } = await import("./log");
-  await logActivity({ actorUserId: userId, action: "relay.linked", targetType: "pass_card", targetId: card.id, after: { audience: a } });
-  await tellPerson(prev.userId, a, "Someone entered your pass code", `They have ${camp.verifyDays} days to finish registering and verifying. Help them finish quickly — your ${a === "student" ? "free-service voucher" : "guaranteed spot"} is secured the moment they're done.`);
-  const done = await completeIfReady(h);
-  return { ok: done.done ? `You have ${card.passLabel ?? `the ${CARD_NAME[a]}`}!` : `Card linked. Finish registering and verifying within ${camp.verifyDays} days to complete your claim.` };
+  await logActivity({ actorUserId: userId, action: "relay.linked", targetType: "pass_card", targetId: card.id, after: { audience: a, by: approved ? "code" : "scan", city: h.cityName } });
+  return { h, card, camp } as const;
+}
+
+/** Backup: the next person types the 6-digit code from the holder's screen (counts as the holder's approval). */
+export async function linkByCode(userId: string, a: Audience, code: string, spot: Spot | null): Promise<{ ok: string } | { error: string }> {
+  const c = code.replace(/\D/g, "");
+  if (c.length !== 6) return { error: "Type the 6-digit code from the person who gave you the card." };
+  if (!spotOk(spot)) return { error: "Tap \"Use my location\" first — it records where the card was passed." };
+  const [prev] = await db.select().from(passHolds).where(and(eq(passHolds.passCode, c), eq(passHolds.status, "holding"), eq(passHolds.audience, a))).limit(1);
+  if (!prev) return { error: "That code isn't right, or the card has already moved on." };
+  const why = await canTake(userId, a, prev);
+  if (why) return { error: why };
+  const r = await linkTo(userId, a, prev, spot, true);
+  if ("error" in r) return { error: r.error ?? "Try again." };
+  const done = await completeIfReady(r.h);
+  if (!done.done) await tellPerson(prev.userId, a, "Your code was entered", `The next ${a === "student" ? "student" : "professional"} typed your code. Help them finish — your ${a === "student" ? "free-service voucher" : "guaranteed spot"} is secured the moment they're done.`);
+  return { ok: done.done ? `You have ${r.card.passLabel ?? `the ${CARD_NAME[a]}`}!` : `Card linked. Finish registering within ${r.camp.verifyDays} days to complete your claim.` };
+}
+
+/** Main path: the next person scanned the card (cookie) → their location → the holder is asked to Approve. */
+export async function linkByScan(userId: string, a: Audience, spot: Spot | null): Promise<{ ok: string } | { error: string }> {
+  if (!spotOk(spot)) return { error: "Tap \"Use my location\" — it records where the card was passed." };
+  const ctx = await relayContext(userId, a);
+  if (!ctx || ctx.mode !== "incoming") return { error: "Scan the QR on the card again, then try once more." };
+  const [prev] = await db.select().from(passHolds).where(eq(passHolds.id, ctx.prevHoldId));
+  if (!prev || prev.status !== "holding") return { error: "This card isn't being passed right now." };
+  const why = await canTake(userId, a, prev);
+  if (why) return { error: why };
+  const r = await linkTo(userId, a, prev, spot, false);
+  if ("error" in r) return { error: r.error ?? "Try again." };
+  const me = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { firstName: true, lastName: true } });
+  const who = `${me?.firstName?.trim() || "Someone"}${me?.lastName ? ` ${me.lastName.trim()[0]}.` : ""}`;
+  await tellPerson(prev.userId, a, `${who} wants to claim your card`, `${who} scanned ${r.card.passLabel ?? "your card"}. Open Nearest and tap "Yes, approve" if this is the person you're passing it to.`);
+  return { ok: `Almost done — ${ctx.holder} needs to tap Approve on their phone.` };
+}
+
+/** The holder answers "Is this the person you're passing it to?" */
+export async function answerHandoff(holderId: string, holdId: string, yes: boolean): Promise<{ ok: string } | { error: string }> {
+  const [h] = await db.select().from(passHolds).where(and(eq(passHolds.id, holdId), eq(passHolds.status, "linked"))).limit(1);
+  if (!h || !h.prevHoldId || h.approvedAt) return { error: "That request is no longer waiting." };
+  const [prev] = await db.select().from(passHolds).where(eq(passHolds.id, h.prevHoldId));
+  if (!prev || prev.userId !== holderId || prev.status !== "holding") return { error: "That request is no longer waiting." };
+  const a = h.audience as Audience;
+  const { logActivity } = await import("./log");
+  if (!yes) {
+    await db.update(passHolds).set({ status: "expired", expiredAt: new Date(), expireReason: "The card holder said this wasn't them" }).where(and(eq(passHolds.id, h.id), eq(passHolds.status, "linked")));
+    await logActivity({ actorUserId: holderId, action: "relay.handoff_declined", targetType: "pass_card", targetId: h.cardId });
+    await tellPerson(h.userId, a, "The card holder didn't approve", "The person holding the card said the request wasn't from the person they're passing it to. If that's a mistake, scan the card again while you're together.");
+    return { ok: "Turned down. Have the right person scan the card." };
+  }
+  const r = await db.update(passHolds).set({ approvedAt: new Date() }).where(and(eq(passHolds.id, h.id), eq(passHolds.status, "linked"), sql`${passHolds.approvedAt} is null`)).returning();
+  if (!r.length) return { error: "That request is no longer waiting." };
+  await logActivity({ actorUserId: holderId, action: "relay.handoff_approved", targetType: "pass_card", targetId: h.cardId });
+  const done = await completeIfReady(r[0]);
+  if (!done.done) await tellPerson(h.userId, a, "Approved — finish registering", `The card holder approved. Finish registering and verifying to complete your claim.`);
+  return { ok: done.done ? "Approved. They have the card now and your reward is confirmed." : "Approved. Once they finish registering, your reward is confirmed." };
+}
+
+/**
+ * Where a student goes when they finish a verification step: back to their Gold Card (Cards) when they came from a
+ * card or store QR, or already have a card waiting on them. Null → the normal next page.
+ */
+export async function relayNext(userId: string): Promise<string | null> {
+  if ((await db.execute(sql`select 1 from pass_holds where user_id = ${userId} and status in ('linked','holding') limit 1`)).rows.length) return "/cards";
+  return (await relayContext(userId, "student").catch(() => null)) ? "/cards" : null;
+}
+
+/**
+ * The card this person scanned (cookie from /gc/<code> or a store QR) and what it means for them:
+ * release = it's waiting at a store (the employee releases it on this screen);
+ * incoming = someone is passing it (they share their location, then the holder approves).
+ */
+export async function relayContext(userId: string, a: Audience): Promise<null
+  | { mode: "release"; cardId: string; label: string; pickupId: string; pickup: string; city: string | null; total: number; claimed: number }
+  | { mode: "incoming"; cardId: string; label: string; prevHoldId: string; holder: string; total: number; claimed: number; waiting: boolean }> {
+  const { currentPass } = await import("./pass-cards");
+  const g = await currentPass();
+  if (!g || AUDIENCE_OF[String(g.card.purpose)] !== a) return null;
+  const card = g.card;
+  const label = card.passLabel ?? CARD_NAME[a];
+  const holds = await openHolds(card.id);
+  if (!holds.length && card.passPickupId) {
+    const p = await db.query.passPickups.findFirst({ where: eq(passPickups.id, card.passPickupId) });
+    if (!p || !p.active) return null;
+    return { mode: "release", cardId: card.id, label, pickupId: p.id, pickup: p.name, city: p.cityName, total: card.count, claimed: card.claimed };
+  }
+  const prev = holds.find((x) => x.status === "holding" && x.userId !== userId);
+  if (!prev) return null;
+  const n = await nameOf(prev.userId);
+  const waiting = holds.some((x) => x.status === "linked" && x.userId === userId && !x.approvedAt);
+  return { mode: "incoming", cardId: card.id, label, prevHoldId: prev.id, holder: n.first === "there" ? "The card holder" : n.first, total: card.count, claimed: card.claimed, waiting };
 }
 
 // ───────────────────────── expiry (cron) ─────────────────────────
@@ -312,6 +416,11 @@ export async function runPassRelay() {
   let completed = 0, expired = 0;
   const linked = await db.select().from(passHolds).where(eq(passHolds.status, "linked"));
   for (const h of linked) {
+    // A scan the holder never answered: dropped after 24 hours (nobody loses anything).
+    if (h.via === "pass" && !h.approvedAt) {
+      if (Date.now() - h.linkedAt.getTime() > 86_400_000) await db.update(passHolds).set({ status: "expired", expiredAt: new Date(), expireReason: "The card holder didn't approve in time" }).where(and(eq(passHolds.id, h.id), eq(passHolds.status, "linked")));
+      continue;
+    }
     if ((await completeIfReady(h)).done) { completed++; continue; }
     const camp = await db.query.passCampaigns.findFirst({ where: eq(passCampaigns.id, h.campaignId) });
     const days = camp?.verifyDays ?? 7;
@@ -332,7 +441,7 @@ export async function runPassRelay() {
   }
   const holding = await db.select().from(passHolds).where(and(eq(passHolds.status, "holding"), sql`${passHolds.deadlineAt} < now()`));
   for (const h of holding) {
-    const hasNext = (await db.execute(sql`select 1 from pass_holds where prev_hold_id = ${h.id} and status = 'linked' limit 1`)).rows.length;
+    const hasNext = (await db.execute(sql`select 1 from pass_holds where prev_hold_id = ${h.id} and status = 'linked' and approved_at is not null limit 1`)).rows.length;
     if (hasNext) continue; // the next person is finishing — their own deadline decides
     if (await expireHold(h, "Didn't pass the card in time")) {
       expired++;
@@ -354,7 +463,8 @@ async function stall(cardId: string, why: string) {
 
 export type MyRelay = {
   audience: Audience; ready: { ready: boolean; missing?: string; href?: string };
-  hold: null | { id: string; status: string; label: string; deadline: string | null; passCode: string | null; verifyBy: string | null; reward: string | null; cityName: string | null; nextLinked: boolean };
+  hold: null | { id: string; status: string; label: string; deadline: string | null; passCode: string | null; verifyBy: string | null; reward: string | null; cityName: string | null; nextLinked: boolean;
+    total: number; claimed: number; approve: { id: string; name: string; city: string | null } | null; waitingApproval: boolean };
   pickups: { id: string; name: string; city: string | null; label: string | null }[];
 };
 
@@ -365,14 +475,18 @@ export async function myRelay(userId: string, a: Audience): Promise<MyRelay> {
   const ready = await readyFor(userId, a);
   const pickups = h ? [] : (await waitingPickups(a)).map((p) => ({ id: p.id, name: p.kind === "owner" ? `${p.name} (Nearest team)` : p.name, city: p.city, label: p.label }));
   if (!h) return { audience: a, ready, hold: null, pickups };
-  const card = await db.query.nearestCardBatches.findFirst({ where: eq(nearestCardBatches.id, h.cardId), columns: { passLabel: true } });
+  const card = await db.query.nearestCardBatches.findFirst({ where: eq(nearestCardBatches.id, h.cardId), columns: { passLabel: true, count: true, claimed: true } });
   const camp = await db.query.passCampaigns.findFirst({ where: eq(passCampaigns.id, h.campaignId), columns: { verifyDays: true } });
   const reward = h.rewardCardId ? ((await db.execute(sql`select status from nearest_cards where id = ${h.rewardCardId}`)).rows[0] as { status: string } | undefined)?.status ?? null : null;
-  const nextLinked = (await db.execute(sql`select 1 from pass_holds where prev_hold_id = ${h.id} and status = 'linked' limit 1`)).rows.length > 0;
+  const nextLinked = (await db.execute(sql`select 1 from pass_holds where prev_hold_id = ${h.id} and status = 'linked' and approved_at is not null limit 1`)).rows.length > 0;
+  const ask = h.status === "holding" ? ((await db.execute(sql`select h.id, h.city_name, u.first_name, u.last_name from pass_holds h join users u on u.id = h.user_id
+    where h.prev_hold_id = ${h.id} and h.status = 'linked' and h.approved_at is null order by h.linked_at desc limit 1`)).rows[0] as { id: string; city_name: string | null; first_name: string | null; last_name: string | null } | undefined) : undefined;
   return { audience: a, ready, pickups, hold: {
     id: h.id, status: h.status, label: card?.passLabel ?? CARD_NAME[a], deadline: h.deadlineAt?.toISOString() ?? null, passCode: h.passCode,
     verifyBy: h.status === "linked" ? new Date(h.linkedAt.getTime() + (camp?.verifyDays ?? 7) * 86_400_000).toISOString() : null,
-    reward, cityName: h.cityName, nextLinked } };
+    reward, cityName: h.cityName, nextLinked, total: card?.count ?? 0, claimed: card?.claimed ?? 0,
+    approve: ask ? { id: ask.id, name: `${ask.first_name?.trim() || "Someone"}${ask.last_name ? ` ${ask.last_name.trim()[0]}.` : ""}`, city: ask.city_name } : null,
+    waitingApproval: h.status === "linked" && h.via === "pass" && !h.approvedAt } };
 }
 
 /**
@@ -398,6 +512,7 @@ export type MapCard = {
   id: string; label: string; audience: Audience; state: PassState | "retired" | "inactive"; stateLabel: string; launchCity: string | null;
   lastCity: string | null; lastAt: string | null; total: number; claimed: number; remaining: number; handoffs: number; countdown: string | null;
   waitingAt: string | null; point: [number, number] | null; replacedBy: string | null; replaces: string | null;
+  available: boolean; waitingAddress: string | null; directions: string | null;
   journey: { seq: number; city: string | null; at: string; event: string; who: string; point: [number, number] | null }[];
 };
 
@@ -405,7 +520,8 @@ export type MapCard = {
 export async function relayMapCards(): Promise<MapCard[]> {
   const { cityPoint } = await import("./live/city-coords");
   const cards = (await db.execute(sql`select b.*, c.status as camp_status, c.valid_thru as camp_valid, c.total_cap, c.claimed as camp_claimed, c.kind as camp_kind,
-      p.name as pickup_name, p.kind as pickup_kind, p.public as pickup_public, p.city_name as pickup_city, p.lat as pickup_lat, p.lng as pickup_lng,
+      p.name as pickup_name, p.kind as pickup_kind, p.public as pickup_public, p.city_name as pickup_city, p.lat as pickup_lat, p.lng as pickup_lng, p.street as pickup_street, p.zip as pickup_zip,
+      exists (select 1 from pass_holds oh where oh.card_id = b.id and oh.status in ('linked','holding')) as moving,
       (select b2.pass_label from nearest_card_batches b2 where b2.id = b.pass_replaced_by) as replaced_by_label,
       (select b3.pass_label from nearest_card_batches b3 where b3.id = b.pass_replaces) as replaces_label
     from nearest_card_batches b join pass_campaigns c on c.id = b.pass_campaign_id left join pass_pickups p on p.id = b.pass_pickup_id
@@ -419,7 +535,7 @@ export async function relayMapCards(): Promise<MapCard[]> {
     const launch = (b.pass_launch_city as string | null) ?? (b.pickup_city as string | null) ?? holds[0]?.city_name ?? null;
     const journey: MapCard["journey"] = [];
     if (launch) journey.push({ seq: 0, city: launch, at: new Date(b.created_at as string).toISOString(), event: b.replaces_label ? `Relay continues from ${b.replaces_label}` : "Launched", who: "", point: cityPoint(launch) });
-    holds.forEach((h, i) => journey.push({ seq: h.seq, city: h.city_name, at: new Date(h.at).toISOString(), event: h.via === "release" ? "Picked up — claimed" : "Passed on — claimed", who: `${who} #${i + 1}`, point: cityPoint(h.city_name) }));
+    holds.forEach((h, i) => journey.push({ seq: h.seq, city: h.city_name ? `${h.city_name}, TX` : "Location unavailable", at: new Date(h.at).toISOString(), event: `Stop ${i + 1} — ${h.via === "release" ? "First pickup" : "Successful handoff"}`, who: `${who} #${i + 1}`, point: cityPoint(h.city_name) }));
     const card = b as unknown as Card;
     const camp = { status: b.camp_status, validThru: new Date(b.camp_valid as string), totalCap: b.total_cap, claimed: b.camp_claimed } as unknown as typeof passCampaigns.$inferSelect;
     const st = b.status === "retired" ? "retired" : b.status === "inactive" ? "inactive" : passState(card, camp);
@@ -427,14 +543,20 @@ export async function relayMapCards(): Promise<MapCard[]> {
     if (b.status === "retired" && b.replaced_by_label) journey.push({ seq: 1000, city: null, at: new Date().toISOString(), event: `Retired — the relay continues on ${b.replaced_by_label}`, who: "", point: null });
     const current = holds.filter((h) => h.status === "holding").at(-1);
     const waitingAt = b.pass_pickup_id && b.pickup_public && b.pickup_kind === "business" ? String(b.pickup_name) : b.pass_pickup_id ? `${b.pickup_city ?? "A pickup"}` : null;
-    const lastCity = holds.at(-1)?.city_name ?? null;
-    const point: [number, number] | null = b.pass_pickup_id && b.pickup_public && b.pickup_lng != null ? [Number(b.pickup_lng), Number(b.pickup_lat)] : cityPoint(lastCity ?? (b.pickup_city as string | null) ?? launch);
+    const lastCity = holds.at(-1)?.city_name ? `${holds.at(-1)!.city_name}, TX` : null;
+    // Only a card sitting at a public store, with nobody mid-claim, is "available" — a circulating card never is.
+    const available = !!b.pass_pickup_id && !b.moving && st === "active";
+    const pub = !!b.pass_pickup_id && !!b.pickup_public && b.pickup_kind === "business";
+    const waitingAddress = pub ? [b.pickup_street, b.pickup_city, b.pickup_zip ? `TX ${b.pickup_zip}` : "TX"].filter(Boolean).join(", ") : null;
+    const directions = pub ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(b.pickup_lat != null ? `${b.pickup_lat},${b.pickup_lng}` : `${b.pickup_name}, ${waitingAddress}`)}` : null;
+    const point: [number, number] | null = b.pass_pickup_id && b.pickup_public && b.pickup_lng != null ? [Number(b.pickup_lng), Number(b.pickup_lat)] : cityPoint(holds.at(-1)?.city_name ?? (b.pickup_city as string | null) ?? launch);
     out.push({
       id: String(b.id), label: String(b.pass_label ?? (a === "student" ? "Gold" : "Platinum")), audience: a, state: st, stateLabel: st === "retired" ? "Retired" : st === "inactive" ? "Inactive" : PASS_STATE_LABEL[st as PassState],
       launchCity: launch, lastCity, lastAt: holds.at(-1)?.at ? new Date(holds.at(-1)!.at).toISOString() : null,
       total: Number(b.count), claimed: Number(b.claimed), remaining: Math.max(0, Number(b.count) - Number(b.claimed)),
       handoffs: holds.filter((h) => h.via === "pass").length, countdown: current?.deadline_at ? new Date(current.deadline_at).toISOString() : null,
       waitingAt, point, replacedBy: (b.replaced_by_label as string | null) ?? null, replaces: (b.replaces_label as string | null) ?? null, journey,
+      available, waitingAddress, directions,
     });
   }
   return out;

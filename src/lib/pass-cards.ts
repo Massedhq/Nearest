@@ -16,7 +16,7 @@ import { db, nearestCardBatches, passCampaigns } from "@/db";
  * Paused / stopped / maxed / draft / past Valid thru → no new rewards; rewards already given stay on accounts.
  */
 export const PASS_COOKIE = "nearest_gold";
-export const PASS_COOKIE_HOURS = 2;
+export const PASS_COOKIE_HOURS = 24; // long enough to vote, sign up and verify (2026-12-03)
 
 export type PassState = "draft" | "active" | "paused" | "stopped" | "maxed" | "ended" | "inactive" | "retired";
 export const PASS_STATE_LABEL: Record<PassState, string> = { draft: "Draft", active: "Active", paused: "Paused", stopped: "Stopped", maxed: "Maxed out", ended: "Past Valid thru", inactive: "Inactive", retired: "Retired" };

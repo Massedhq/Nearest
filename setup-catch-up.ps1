@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "GRANTED Gold + Platinum relay (pickups, secret number release, pass codes, pending rewards, inactive + move remaining gifts) and Nearest LIVE as a real street map"
+git commit -m "GRANTED relay handoff: store QR, scan + holder approve, required location, claims left, journey by city"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
