@@ -4,7 +4,8 @@ import { ActionForm } from "@/components/ActionForm";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import type { FieldActor } from "@/lib/team";
 import { MAX_TEAM_ASSISTANTS } from "@/lib/team";
-import { inviteTeamAssistant, resendTeamAssistant, removeTeamAssistant, createAssistantLogin, resetAssistantPassword, saveAssistantSigner } from "@/app/field-actions";
+import { inviteTeamAssistant, resendTeamAssistant, removeTeamAssistant, createAssistantLogin, resetAssistantPassword, saveAssistantSigner, setWorkCheck, cancelWorkCheck, restoreTeamAssistant } from "@/app/field-actions";
+import { ensureMondayCheck, totalWorked, workText, NOTICE_TITLE } from "@/lib/work-check";
 import { viewAsAssistant } from "@/app/task-actions";
 import { minutesToday } from "@/lib/field-tasks";
 import { TimeBar } from "./TaskViews";
@@ -12,13 +13,16 @@ import { orientationProgress, SECTIONS } from "@/lib/orientation";
 
 /** Owners: invite and remove their own assistants, and see what each one did lately. The main owner sees every owner's. */
 export async function TeamView({ actor }: { actor: FieldActor }) {
+  await ensureMondayCheck().catch(() => undefined);
   const rows = await db.select({ a: teamAssistants, owner: users.firstName }).from(teamAssistants).innerJoin(users, eq(users.id, teamAssistants.ownerId))
-    .where(and(inArray(teamAssistants.status, ["invited", "active"]), actor.scope ? eq(teamAssistants.ownerId, actor.user.id) : sql`true`))
+    .where(and(inArray(teamAssistants.status, ["invited", "active", "ended"]), actor.scope ? eq(teamAssistants.ownerId, actor.user.id) : sql`true`))
     .orderBy(desc(teamAssistants.createdAt));
   const ids = rows.map((r) => r.a.userId).filter((x): x is string => !!x);
   const recent = ids.length ? (await db.execute(sql`select l.action, l.created_at as at, l.after, u.first_name as who from activity_log l join users u on u.id = l.actor_user_id
     where l.actor_user_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)}) order by l.created_at desc limit 40`)).rows as { action: string; at: string; after: Record<string, unknown> | null; who: string | null }[] : [];
   const mins = await minutesToday(ids);
+  const totals = new Map(await Promise.all(ids.map(async (id) => [id, await totalWorked(id)] as const)));
+  const at = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const start = await orientationProgress(ids);
   const minHours = (await (await import("@/lib/field-goals")).fieldGoals()).minHours;
   const label = (a: string) => a.replace(/^field\./, "").replace(/^vouchers\./, "cards ").replace(/^live\./, "").replace(/_/g, " ");
@@ -55,8 +59,39 @@ export async function TeamView({ actor }: { actor: FieldActor }) {
           <div key={a.id} className="col fsep" style={{ gap: 8, paddingBottom: 12 }}>
             <div className="row between" style={{ flexWrap: "wrap" }}>
               <span className="b">{a.name} <span className="xs muted">· {a.email}{actor.scope === null ? ` · works for ${owner}` : ""}{a.legalName ? ` · ${a.legalName}` : ""}{a.title ? `, ${a.title}` : ""}</span></span>
-              <span className={`tag ${a.status === "active" ? "ok" : "warn"}`}>{a.status === "active" ? "Active" : a.inviteExpiresAt.getTime() < Date.now() ? "Invitation expired" : "Invited"}</span>
+              <span className={`tag ${a.status === "active" ? "ok" : a.status === "ended" ? "bad" : "warn"}`}>{a.status === "active" ? "Active" : a.status === "ended" ? "Access ended" : a.inviteExpiresAt.getTime() < Date.now() ? "Invitation expired" : "Invited"}</span>
             </div>
+            {a.status === "ended" && (
+              <div className="card small" style={{ gap: 6, borderColor: "#6A2F26" }}>
+                <b>Locked out {a.endedAt ? at(a.endedAt) : ""} — {workText(a.endedMinutes ?? 0)} logged at the work check</b>
+                <span className="muted">When she signs in she sees only a black screen with this notice:</span>
+                <details><summary className="link xs">Read the notice</summary>
+                  <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}><b>{NOTICE_TITLE}</b>{(a.endNotice ?? "").split(/\n\n+/).map((p, i) => <span key={i}>{p}</span>)}<b>Nearest Management</b></div>
+                </details>
+                <form action={restoreTeamAssistant}><input type="hidden" name="id" value={a.id} /><ConfirmSubmit label="Restore her access" ask={`Give ${a.name} her access back? The notice and the logged time stay in the record.`} /></form>
+              </div>
+            )}
+            {a.status === "active" && (
+              <div className="card small" style={{ gap: 6 }}>
+                <div className="row between" style={{ flexWrap: "wrap", gap: 6 }}><b>Work check</b><span className="muted">Total logged work so far: <b>{workText(a.userId ? totals.get(a.userId) ?? 0 : 0)}</b></span></div>
+                {a.checkStatus === "scheduled" && a.checkAt ? (
+                  <>
+                    <span>On <b>{at(a.checkAt)}</b>: if she has logged less than <b>{workText(a.checkMinMinutes ?? 120)}</b>, her logged time is saved and she&apos;s locked out — she&apos;ll only see the {NOTICE_TITLE.toLowerCase()}. You get a bell and an email either way.</span>
+                    <form action={cancelWorkCheck}><input type="hidden" name="id" value={a.id} /><ConfirmSubmit label="Cancel this check" ask={`Cancel ${a.name}'s work check?`} /></form>
+                  </>
+                ) : a.checkStatus === "passed" ? <span className="muted">Passed the last check with {workText(a.endedMinutes ?? 0)} logged.</span> : null}
+                <details><summary className="link xs">{a.checkStatus === "scheduled" ? "Change the check" : "Set a work check"}</summary>
+                  <ActionForm action={setWorkCheck} submitLabel="Save work check" buttonClass="btn ghost sm">
+                    <input type="hidden" name="id" value={a.id} />
+                    <div className="grid2">
+                      <div className="field"><label>Day</label><input name="date" type="date" required /></div>
+                      <div className="field"><label>Time (Central)</label><input name="time" type="time" defaultValue="00:00" /></div>
+                      <div className="field"><label>Minimum logged work (hours)</label><input name="hours" type="number" min="0.25" step="0.25" defaultValue={((a.checkMinMinutes ?? 120) / 60).toString()} /></div>
+                    </div>
+                  </ActionForm>
+                </details>
+              </div>
+            )}
             {a.status === "active" && <TimeBar time={a.userId ? mins.get(a.userId) : undefined} goal={minHours} />}
             {a.status === "active" && a.userId && (() => {
               const p = start.get(a.userId);

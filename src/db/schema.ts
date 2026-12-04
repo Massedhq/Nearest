@@ -1933,7 +1933,7 @@ export const teamAssistants = pgTable("team_assistants", {
   name: text("name").notNull(),
   email: text("email").notNull(), // lowercase — their login must use this exact email
   token: text("token").notNull(), // 48 hex
-  status: text("status").notNull().default("invited"), // invited | active | removed
+  status: text("status").notNull().default("invited"), // invited | active | removed | ended (work check — locked out)
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
   // Contract signing (2026-11-23): legal name + department shown on agreements she signs for Nearest; can_sign is the owner's switch.
   legalName: text("legal_name"),
@@ -1942,6 +1942,10 @@ export const teamAssistants = pgTable("team_assistants", {
   inviteExpiresAt: timestamp("invite_expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   removedAt: timestamp("removed_at", { withTimezone: true }),
+  // Work check (2026-12-03, owner): on check_at, total logged work below check_min_minutes → status "ended" (locked out,
+  // termination notice). check_status scheduled | passed | ended | cancelled. ended_minutes = the logged work at the check.
+  checkAt: timestamp("check_at", { withTimezone: true }), checkMinMinutes: integer("check_min_minutes"), checkStatus: text("check_status"),
+  endedAt: timestamp("ended_at", { withTimezone: true }), endedMinutes: integer("ended_minutes"), endNotice: text("end_notice"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("team_assistants_owner_idx").on(t.ownerId), index("team_assistants_user_idx").on(t.userId), index("team_assistants_token_idx").on(t.token)]);
 

@@ -738,6 +738,46 @@ export async function removeTeamAssistant(form: FormData) {
   refresh();
 }
 
+/* ───────────── Work check (2026-12-03, owner) ───────────── */
+
+/** Set (or change) an assistant's work check: date + time (Central) and the minimum logged work in hours. */
+export async function setWorkCheck(_: FormState, form: FormData): Promise<FormState> {
+  const a = await ownerOnly();
+  const id = s(form, "id", 40);
+  const at = when(s(form, "date", 10), s(form, "time", 5) || "00:00");
+  const hours = Number(s(form, "hours", 6));
+  if (!ID.test(id) || !at) return { error: "Pick the day and time." };
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 200) return { error: "Type the minimum hours (for example 2)." };
+  if (at.getTime() < Date.now() - 60_000) return { error: "Pick a day and time that hasn't passed yet." };
+  const [row] = await db.update(teamAssistants).set({ checkAt: at, checkMinMinutes: Math.round(hours * 60), checkStatus: "scheduled" })
+    .where(and(eq(teamAssistants.id, id), eq(teamAssistants.status, "active"), a.scope ? eq(teamAssistants.ownerId, a.user.id) : sql`true`)).returning();
+  if (!row) return { error: "Assistant not found." };
+  await logActivity({ actorUserId: a.user.id, action: "team.work_check_set", targetType: "team_assistant", targetId: id, after: { name: row.name, at: at.toISOString(), minMinutes: row.checkMinMinutes } });
+  refresh();
+  return { ok: `Work check set for ${fmtDate(at)}.` };
+}
+
+export async function cancelWorkCheck(form: FormData) {
+  const a = await ownerOnly();
+  const id = s(form, "id", 40);
+  if (!ID.test(id)) return;
+  const [row] = await db.update(teamAssistants).set({ checkStatus: "cancelled" })
+    .where(and(eq(teamAssistants.id, id), eq(teamAssistants.checkStatus, "scheduled"), a.scope ? eq(teamAssistants.ownerId, a.user.id) : sql`true`)).returning();
+  if (row) await logActivity({ actorUserId: a.user.id, action: "team.work_check_cancelled", targetType: "team_assistant", targetId: id, after: { name: row.name } });
+  refresh();
+}
+
+/** Undo an ended assistant: access comes back, the saved notice and logged time stay in the record. */
+export async function restoreTeamAssistant(form: FormData) {
+  const a = await ownerOnly();
+  const id = s(form, "id", 40);
+  if (!ID.test(id)) return;
+  const [row] = await db.update(teamAssistants).set({ status: "active", checkStatus: "cancelled" })
+    .where(and(eq(teamAssistants.id, id), eq(teamAssistants.status, "ended"), a.scope ? eq(teamAssistants.ownerId, a.user.id) : sql`true`)).returning();
+  if (row) await logActivity({ actorUserId: a.user.id, action: "team.assistant_restored", targetType: "team_assistant", targetId: id, before: { endedAt: row.endedAt, endedMinutes: row.endedMinutes }, after: { name: row.name } });
+  refresh();
+}
+
 /* ───────────── Areas (main owner only) ───────────── */
 
 async function mainOnly() {

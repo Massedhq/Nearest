@@ -18,6 +18,11 @@ export async function teamAssistantFor(userId: string | null | undefined) {
   if (!userId) return null;
   const row = await db.query.teamAssistants.findFirst({ where: and(eq(teamAssistants.userId, userId), eq(teamAssistants.status, "active")) });
   if (!row) return null;
+  // Work check due (2026-12-03): it runs right now, before anything opens — below the minimum = locked out.
+  if (row.checkStatus === "scheduled" && row.checkAt && row.checkAt.getTime() <= Date.now()) {
+    const { runWorkCheck } = await import("./work-check");
+    if ((await runWorkCheck(row)) === "ended") return null;
+  }
   // The owner must still be an active owner.
   const owner = await db.query.adminMembers.findFirst({ where: and(eq(adminMembers.userId, row.ownerId), eq(adminMembers.role, "OWNER"), eq(adminMembers.active, true)) });
   return owner ? row : null;
@@ -29,6 +34,8 @@ export async function requireTeamAssistant() {
   const viewer = await getViewer();
   if (!viewer) redirect("/sign-in?redirect_url=/outreach");
   const row = await teamAssistantFor(viewer.user?.id);
+  // Ended by a work check: the termination notice is the only thing they can see.
+  if (!row && viewer.user && !viewer.admin && (await (await import("./work-check")).endedAssistantFor(viewer.user.id))) redirect("/outreach/ended");
   if (!row || !viewer.user) redirect(viewer.admin ? "/admin" : await destinationFor(viewer));
   return { user: viewer.user, row, ownerId: row.ownerId };
 }

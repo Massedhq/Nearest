@@ -13,6 +13,7 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return new Response("Unauthorized", { status: 401 });
   // Booking requests first, so students and pros are told (the general sweep below would expire them silently).
   const outreach = await safe("outreach", async () => (await import("@/lib/outreach-mail")).runOutreach()); // runs early so slow jobs below can never starve it. Professional Outreach emails + follow-ups
+  const workChecks = await safe("workChecks", async () => { const w = await import("@/lib/work-check"); await w.ensureMondayCheck(); return w.runWorkChecks(); }); // assistant work checks (2026-12-03) — before plans, so a locked-out assistant gets none
   const fieldPlans = await safe("fieldPlans", async () => (await import("@/lib/field-plan")).runFieldPlans()); // early (2026-11-30): slow jobs below once cut it off part way. Owners' assistants: daily plan, each assistant told once
   const passRelay = await safe("passRelay", async () => (await import("@/lib/relay")).runPassRelay()); // Gold/Platinum relay deadlines (2026-12-03)
   const workReports = await safe("workReports", async () => (await import("@/lib/work-day")).sendWorkReports()); // owner's daily work report (2026-12-02): every morning, for the day before
@@ -37,5 +38,5 @@ export async function GET(req: Request) {
   const scratchReleased = await safe("scratchReleased", async () => (await import("@/lib/reward-wheel")).releaseUnverifiedScratch()); // scratch-off rewards on accounts that never verified go back
   const liveClasses = await safe("liveClasses", async () => (await import("@/lib/live-classes")).runLiveClasses()); // Model Call Classes: below minimum at sign-up close → cancel + credit; past → done
   const indexNow = await safe("indexNow", async () => (await import("@/lib/indexnow")).pingSitemap()); // Bing & co.: public pages, once a day
-  return Response.json({ result, liveClasses, fieldPlans, workReports, passRelay, spinsExpired, scratchReleased, coverageNotices, enrollmentHolds, lookIndex, indexNow, reminders, steppedUp, seatsReleased, bundlesExpired, verifyReminders, setupReminders, outreach, broadcastSent, requestsExpired, requestReminders, spotsReleased, membershipsEnded, inactiveSpots, campaign });
+  return Response.json({ result, liveClasses, workChecks, fieldPlans, workReports, passRelay, spinsExpired, scratchReleased, coverageNotices, enrollmentHolds, lookIndex, indexNow, reminders, steppedUp, seatsReleased, bundlesExpired, verifyReminders, setupReminders, outreach, broadcastSent, requestsExpired, requestReminders, spotsReleased, membershipsEnded, inactiveSpots, campaign });
 }

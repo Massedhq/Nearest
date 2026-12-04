@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "GRANTED relay handoff: store QR, scan + holder approve, required location, claims left, journey by city"
+git commit -m "Work check: lock out an assistant below the minimum logged work with the termination notice (Nicky, Mon Dec 7)"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
