@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { Icon } from "@/components/Icon";
@@ -7,7 +8,7 @@ export const metadata = { title: "Nearest GRANTED", robots: { index: false, foll
 export const dynamic = "force-dynamic";
 
 /**
- * usenearest.com/pk/<code> — a store's own Nearest QR (2026-12-03). Recognizes the store and the card(s) waiting there;
+ * A store's poster QR (usenearest.com/live?store=<code> → here; the old /pk/<code> link still works) (2026-12-03/04). Recognizes the store and the card(s) waiting there;
  * "Claim the Gold Card" → /gc/<card> (vote → account → verification → back to the card, where the employee releases it).
  */
 export default async function StoreQr({ params }: { params: Promise<{ code: string }> }) {
@@ -19,6 +20,8 @@ export default async function StoreQr({ params }: { params: Promise<{ code: stri
       where b.pass_pickup_id = ${store.id} and b.purpose in ('gold','platinum') and b.status = 'active' and not b.draft and c.status = 'active' and b.claimed < b.count and b.valid_thru >= now()
         and not exists (select 1 from pass_holds h where h.card_id = b.id and h.status in ('linked','holding'))
       order by b.purpose, b.created_at`)).rows as { pass_code: string; pass_label: string | null; purpose: string; count: number; claimed: number }[] : [];
+  // One card waiting here → straight into the claim (vote → account → verify → the employee releases it).
+  if (cards.length === 1) redirect(`/gc/${cards[0].pass_code}`);
   return (
     <div className="scr">
       <div className="body" style={{ gap: 14, maxWidth: 480, margin: "0 auto", width: "100%" }}>

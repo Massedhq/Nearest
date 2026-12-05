@@ -34,6 +34,35 @@ function el(html: string, title: string) {
   return d;
 }
 
+/** "Report this card" — lost, damaged or the tap isn't working (2026-12-04). Goes to Nearest; nothing is public. */
+function LostReport({ cardId, label }: { cardId: string; label: string }) {
+  const [open, setOpen] = useState(false);
+  const [what, setWhat] = useState("lost");
+  const [note, setNote] = useState("");
+  const [contact, setContact] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
+  if (msg.ok) return <p className="nlive-ok">{msg.ok}</p>;
+  if (!open) return <button type="button" className="nlive-lost" onClick={() => setOpen(true)}>Report this card lost</button>;
+  async function send() {
+    setBusy(true);
+    const r = await fetch("/api/live/lost", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cardId, what, note, contact }) }).then((x) => x.json()).catch(() => ({ error: "Couldn't send — try again." }));
+    setMsg(r); setBusy(false);
+  }
+  return (
+    <div className="nlive-lostbox">
+      <b>Report {label}</b>
+      <label className="nlive-f">What happened?
+        <select value={what} onChange={(e) => setWhat(e.target.value)}><option value="lost">It's lost</option><option value="damaged">It's damaged</option><option value="not_working">The tap isn't working</option><option value="other">Something else</option></select>
+      </label>
+      <label className="nlive-f">Anything we should know? (optional)<textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <label className="nlive-f">Your email or phone, if we can reach you (optional, private)<input value={contact} maxLength={120} onChange={(e) => setContact(e.target.value)} /></label>
+      <button type="button" className="nlive-dir" disabled={busy} onClick={send}>{busy ? "Sending…" : "Send report"}</button>
+      {msg.error && <p className="nlive-warn">{msg.error}</p>}
+    </div>
+  );
+}
+
 /** Straight-line miles between two [lng, lat] points (for "nearest pickups" — not driving distance). */
 function miles(a: [number, number], b: [number, number]) {
   const r = Math.PI / 180, dLat = (b[1] - a[1]) * r, dLng = (b[0] - a[0]) * r;
@@ -234,6 +263,7 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
             <h3>Journey</h3>
             <ol className="nlive-journey">{selected.journey.map((j, i) => <li key={i}><b>{j.event}</b>{j.city ? ` — ${j.city}` : ""}<span>{j.who ? `${j.who} · ` : ""}{fmt(j.at)}</span></li>)}</ol>
             <p className="nlive-note">Lines connect claim cities in order — not driving routes. The last registered location is where the card was last claimed, not where it is now.</p>
+            <LostReport key={selected.id} cardId={selected.id} label={selected.label} />
           </div>
         )}
         {tab === "votes" && (vSel
@@ -282,6 +312,10 @@ const CSS = `
 .nlive-detail h3{font-size:14px;margin:12px 0 4px}
 .nlive-back{border:0;background:none;color:#8A6D12;font-weight:700;cursor:pointer;padding:0}
 .nlive-kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.nlive-kv span{color:#6B675E}
+.nlive-lost{display:block;width:100%;margin-top:10px;background:transparent;border:1px solid #B3261E;color:#B3261E;border-radius:999px;padding:10px;font-weight:800;cursor:pointer}
+.nlive-lostbox{display:flex;flex-direction:column;gap:8px;margin-top:10px;border:1px solid #E5E0D6;border-radius:14px;padding:12px}
+.nlive-f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700}.nlive-f select,.nlive-f input,.nlive-f textarea{font:16px Manrope,system-ui;border:1px solid #D6D0C4;border-radius:10px;padding:8px}
+.nlive-ok{background:#E3F2E8;color:#1F6B3E;border-radius:12px;padding:10px;font-size:13px;margin-top:10px}
 .nlive-dir{display:block;text-align:center;background:#111;color:#fff;border-radius:999px;padding:11px;font-weight:800;text-decoration:none;margin:8px 0}
 .nlive-journey{margin:0;padding-left:18px;font-size:14px}.nlive-journey li{margin:4px 0}.nlive-journey span{display:block;font-size:12px;color:#6B675E}
 .nlive em{font-style:normal;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;background:#EEE;letter-spacing:.04em;text-transform:uppercase}

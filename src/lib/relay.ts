@@ -401,6 +401,22 @@ async function expireHold(h: Hold, reason: string) {
   return true;
 }
 
+/**
+ * A card reported lost (2026-12-04): anyone mid-claim with it is ended (the holder's pending reward runs out, the claim
+ * goes back on the card) and told why. Confirmed rewards are never touched.
+ */
+export async function endHoldsForLostCard(cardId: string) {
+  const open = await db.select().from(passHolds).where(and(eq(passHolds.cardId, cardId), sql`${passHolds.status} in ('linked','holding')`));
+  let n = 0;
+  for (const h of open) {
+    if (await expireHold(h, "The card was reported lost")) {
+      n++;
+      await tellPerson(h.userId, h.audience as Audience, `${CARD_NAME[h.audience as Audience]} reported lost`, "This card was reported lost, so it can't be passed on anymore. A new card is going back to the store where it started.");
+    }
+  }
+  return n;
+}
+
 /** A pro whose Platinum hold expired: if they took a spot past the city's normal opening, it's released. */
 async function dropPlatinumSpot(userId: string) {
   const p = await db.query.professionalProfiles.findFirst({ where: eq(professionalProfiles.userId, userId) });

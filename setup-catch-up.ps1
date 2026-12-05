@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Work check: lock out an assistant below the minimum logged work with the termination notice (Nicky, Mon Dec 7)"
+git commit -m "One URL usenearest.com/live, tap-only cards, Card locations page, lost card reports"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""

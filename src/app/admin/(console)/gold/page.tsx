@@ -14,6 +14,7 @@ import { sql } from "drizzle-orm";
 import { passPickups } from "@/db";
 import { DFW_CITIES } from "@/db/dfw-cities";
 import { HOLD_LABEL } from "@/lib/relay";
+import { PickupFields } from "@/components/PickupFields";
 
 export const metadata = { title: "GRANTED Gold & Platinum" };
 export const dynamic = "force-dynamic";
@@ -35,17 +36,16 @@ const CAMP_LABEL: Record<string, string> = { draft: "Draft", active: "Active", p
 export default async function GoldPage() {
   await requireMainOwner({ page: true });
   const camps = await db.select().from(passCampaigns).orderBy(desc(passCampaigns.createdAt));
-  // Every pickup gets its own store QR (usenearest.com/pk/<code>) the first time this page opens.
+  // Every pickup gets its own poster QR (usenearest.com/live?store=<code>) the first time this page opens.
   await db.execute(sql`update pass_pickups set qr_code = substr(md5(random()::text || id::text), 1, 12) where qr_code is null`);
   const pickups = await db.select().from(passPickups).orderBy(passPickups.cityName, passPickups.name);
-  const storeQrs = new Map(await Promise.all(pickups.filter((p) => p.qrCode).map(async (p) => [p.id, await QRCode.toDataURL(abs(`/pk/${p.qrCode}`), { margin: 1, width: 320 })] as const)));
+  const storeQrs = new Map(await Promise.all(pickups.filter((p) => p.qrCode).map(async (p) => [p.id, await QRCode.toDataURL(abs(`/live?store=${p.qrCode}`), { margin: 1, width: 320 })] as const)));
   const holds = (await db.execute(sql`select h.*, u.first_name, u.email, c.status as reward, p.name as pickup from pass_holds h join users u on u.id = h.user_id
     left join nearest_cards c on c.id = h.reward_card_id left join pass_pickups p on p.id = h.pickup_id order by h.seq`)).rows as HoldRow[];
   const cityOpts = DFW_CITIES.map((c) => c.name).sort();
   const data = await Promise.all(camps.map(async (c) => {
     const cards = await passCards(c.id);
-    const qrs = new Map(await Promise.all(cards.map(async (k) => [k.id, await QRCode.toDataURL(abs(`/gc/${k.passCode}`), { margin: 1, width: 320 })] as const)));
-    return { c, cards, qrs, rep: await passReport(c.id) };
+    return { c, cards, rep: await passReport(c.id) };
   }));
   return (
     <>
@@ -57,7 +57,7 @@ export default async function GoldPage() {
           <p className="xs muted" style={{ margin: 0 }}>Everything starts as a draft. A card gives rewards only while it AND its campaign are Active. Paused = no new rewards (you can resume). Stopped = ended for good. Maxed out = its limit was reached — raise the limit and tap Activate to give more. Rewards already given always stay on students&apos; accounts. Free services come from professionals&apos; one free service each — keep limits within what&apos;s available.</p>
         </section>
 
-        {data.map(({ c, cards, qrs, rep }) => {
+        {data.map(({ c, cards, rep }) => {
           const remaining = c.totalCap == null ? null : Math.max(0, c.totalCap - c.claimed);
           return (
             <section key={c.id} className="col" style={{ gap: 14 }}>
@@ -115,16 +115,12 @@ export default async function GoldPage() {
                   const chain = holds.filter((h) => h.card_id === k.id);
                   const out = chain.some((h) => h.status === "linked" || h.status === "holding");
                   return (
-                    <details key={k.id} className="card"><summary className="link small">{k.label} — QR, print, status and limits</summary>
+                    <details key={k.id} className="card"><summary className="link small">{k.label} — tap link, print, status and limits</summary>
                       <div className="row" style={{ gap: 14, flexWrap: "wrap", alignItems: "flex-start", marginTop: 8 }}>
-                        <div className="col" style={{ gap: 4, alignItems: "center" }}>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={qrs.get(k.id)} alt={`QR code for ${k.label}`} width={120} height={120} style={{ borderRadius: 8, background: "#fff" }} />
-                          <a className="link xs" href={qrs.get(k.id)} download={`granted-gold-${(k.label ?? "card").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`}>Download QR</a>
-                        </div>
                         <div className="col" style={{ gap: 6, minWidth: 0 }}>
-                          <span className="xs" style={{ overflowWrap: "anywhere" }}>{abs(`/gc/${k.passCode}`)}</span>
-                          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><CopyText text={abs(`/gc/${k.passCode}`)} label="Copy link" /><Link className="btn ghost sm" href={`/print/gold/${k.id}`} target="_blank" style={{ width: "auto" }}>Print the card</Link></div>
+                          <b className="xs">Tap link — write it on the card&apos;s NFC chip (no QR on the card)</b>
+                          <span className="xs" style={{ overflowWrap: "anywhere" }}>{abs(`/live?card=${k.passCode}`)}</span>
+                          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><CopyText text={abs(`/live?card=${k.passCode}`)} label="Copy tap link" /><Link className="btn ghost sm" href={`/print/gold/${k.id}`} target="_blank" style={{ width: "auto" }}>Print the card</Link></div>
                           {!stopped && <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                             {(k.draft || k.status === "paused" || k.status === "maxed" || (k.status === "inactive" && !out)) && <form action={setGoldCardStatus}><input type="hidden" name="id" value={k.id} /><input type="hidden" name="to" value="active" /><button className="btn sm" type="submit" style={{ width: "auto" }} disabled={k.claimed >= k.count}>{k.status === "paused" ? "Resume" : k.status === "inactive" ? "Reactivate" : "Activate"}</button></form>}
                             {!k.draft && k.status === "active" && <form action={setGoldCardStatus}><input type="hidden" name="id" value={k.id} /><input type="hidden" name="to" value="paused" /><button className="btn ghost sm" type="submit" style={{ width: "auto" }}>Pause</button></form>}
@@ -181,7 +177,7 @@ export default async function GoldPage() {
                   <img src={storeQrs.get(p.id)} alt={`Store QR for ${p.name}`} width={110} height={110} style={{ borderRadius: 8, background: "#fff" }} />
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     <b className="small">Store QR — put it by the counter</b>
-                    <span className="xs muted">{abs(`/pk/${p.qrCode}`)}</span>
+                    <span className="xs muted">{abs(`/live?store=${p.qrCode}`)}</span>
                     <span className="xs muted">Scanning it shows the store and the card waiting there → vote → account → verification → the employee releases it.</span>
                     <a className="link xs" href={storeQrs.get(p.id)} download={`store-qr-${p.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`}>Download store QR</a>
                   </div>
@@ -218,24 +214,5 @@ function RelayFields({ h, d, pending }: { h: number; d: number; pending: boolean
       <F label="Days for the next person to finish registering"><input name="verifyDays" type="number" min={1} max={30} defaultValue={d} /></F>
       <label className="check small" style={{ alignSelf: "end" }}><input type="checkbox" name="pending" defaultChecked={pending} /> Rewards stay pending until the card is passed</label>
     </div>
-  );
-}
-
-function PickupFields({ p }: { p?: { name: string; kind: string; street: string | null; cityName: string | null; zip: string | null; public: boolean; active: boolean } }) {
-  return (
-    <>
-      <div className="grid3">
-        <F label="Name"><input name="name" required maxLength={100} defaultValue={p?.name} /></F>
-        <F label="Kind"><select name="kind" defaultValue={p?.kind ?? "business"}><option value="business">Business</option><option value="owner">Owner (you hand it out)</option></select></F>
-        <F label={p ? "New secret number (blank = keep)" : "Secret number (4–8 digits)"}><input name="pin" type="password" inputMode="numeric" maxLength={8} autoComplete="off" required={!p} /></F>
-        <F label="Street"><input name="street" maxLength={160} defaultValue={p?.street ?? ""} /></F>
-        <F label="City"><input name="city" list="dfw-cities" required maxLength={80} defaultValue={p?.cityName ?? ""} /></F>
-        <F label="ZIP"><input name="zip" maxLength={10} defaultValue={p?.zip ?? ""} /></F>
-      </div>
-      <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
-        <label className="check small"><input type="checkbox" name="public" defaultChecked={p?.public} /> Show on the map (business agreed)</label>
-        {p && <label className="check small"><input type="checkbox" name="active" value="off" defaultChecked={!p.active} /> Turn this pickup off</label>}
-      </div>
-    </>
   );
 }

@@ -17,7 +17,7 @@ import { newCampaignNumber, validThruOrYear } from "@/lib/campaign-numbers";
 type FormState = { error?: string; ok?: string };
 const s = (f: FormData, k: string, max = 200) => String(f.get(k) ?? "").trim().slice(0, max);
 const ID = /^[0-9a-f-]{36}$/;
-const refresh = () => { revalidatePath("/admin/gold", "layout"); revalidatePath("/card"); revalidatePath("/cards"); };
+const refresh = () => { revalidatePath("/admin/gold", "layout"); revalidatePath("/admin/card-locations"); revalidatePath("/live"); revalidatePath("/card"); revalidatePath("/cards"); };
 const int = (v: string) => (v === "" ? null : Number.isInteger(Number(v)) ? Number(v) : NaN);
 
 async function camp(id: string) { return ID.test(id) ? (await db.select().from(passCampaigns).where(eq(passCampaigns.id, id)).limit(1))[0] ?? null : null; }
@@ -213,20 +213,69 @@ export async function moveRemainingGifts(_: FormState, form: FormData): Promise<
   const city = s(form, "launchCity", 80);
   if (!city) return { error: "Choose the city where the new card launches." };
   const pid = s(form, "pickup", 40);
+  const r = await newCardFor(b, { city, pickupId: ID.test(pid) ? pid : null, label: s(form, "label", 40) }, a.user.id);
+  if ("error" in r) return { error: r.error };
+  refresh();
+  return { ok: `${b.passLabel} retired. ${r.label} made (draft) with the ${r.left} remaining gifts, launching in ${city}. Write its tap link on the new card, then tap Activate.` };
+}
+
+type Card = typeof nearestCardBatches.$inferSelect;
+/** Retire a card and move its remaining claims to a brand-new card (new number, code and tap link). Never duplicated. */
+async function newCardFor(b: Card, o: { city: string; pickupId: string | null; label?: string }, actor: string): Promise<{ id: string; label: string; left: number } | { error: string }> {
+  const left = b.count - b.claimed;
   const retired = await db.update(nearestCardBatches).set({ status: "retired", count: b.claimed, passPickupId: null }).where(sql`${nearestCardBatches.id} = ${b.id} and status = 'inactive' and claimed = ${b.claimed}`).returning({ id: nearestCardBatches.id });
   if (!retired.length) return { error: "The card changed — try again." };
   const n = Number((await db.execute(sql`select count(*)::int as n from nearest_card_batches where pass_campaign_id = ${b.passCampaignId}`)).rows[0]?.n ?? 0) + 1;
-  const label = s(form, "label", 40) || `${b.purpose === "platinum" ? "Platinum" : "Gold"} ${String(n).padStart(2, "0")}`;
+  const label = o.label || `${b.purpose === "platinum" ? "Platinum" : "Gold"} ${String(n).padStart(2, "0")}`;
   const number = await newCampaignNumber();
   const [nb] = await db.insert(nearestCardBatches).values({
     name: `${b.name.split(" — ")[0]} — ${label}`, kind: b.kind, amountCents: b.amountCents, count: left, validThru: b.validThru, status: "active", draft: true,
-    sharedNumber: number, sharedCode: String(randomInt(1000, 10000)), distributorId: a.user.id, purpose: b.purpose, passCampaignId: b.passCampaignId, passLabel: label,
-    passCode: randomBytes(6).toString("hex"), passLaunchCity: city, passReplaces: b.id, passPickupId: ID.test(pid) ? pid : null, createdBy: a.user.id,
+    sharedNumber: number, sharedCode: String(randomInt(1000, 10000)), distributorId: actor, purpose: b.purpose, passCampaignId: b.passCampaignId, passLabel: label,
+    passCode: randomBytes(6).toString("hex"), passLaunchCity: o.city, passReplaces: b.id, passPickupId: o.pickupId, createdBy: actor,
   }).returning();
   await db.update(nearestCardBatches).set({ passReplacedBy: nb.id }).where(eq(nearestCardBatches.id, b.id));
-  await logActivity({ actorUserId: a.user.id, action: "relay.card_replaced", targetType: "card_batch", targetId: b.id, before: { count: b.count, claimed: b.claimed, status: "inactive" }, after: { retired: true, newCard: nb.id, label, gifts: left, city } });
+  await logActivity({ actorUserId: actor, action: "relay.card_replaced", targetType: "card_batch", targetId: b.id, before: { count: b.count, claimed: b.claimed, status: "inactive" }, after: { retired: true, newCard: nb.id, label, gifts: left, city: o.city, pickup: o.pickupId } });
+  return { id: nb.id, label, left };
+}
+
+/**
+ * Lost card (2026-12-04): a new card goes back to the store where the lost one started. Anyone mid-claim is ended
+ * (endHoldsForLostCard), the old card is retired, its remaining claims move to the new card waiting at that store.
+ */
+export async function replaceLostCard(_: FormState, form: FormData): Promise<FormState> {
+  const a = await requireMainOwner();
+  const rid = s(form, "report", 40);
+  const rep = ID.test(rid) ? (await db.execute(sql`select card_id from pass_lost_reports where id = ${rid} and status = 'open'`)).rows[0] as { card_id: string } | undefined : undefined;
+  if (!rep) return { error: "That report was already handled." };
+  let b = await card(rep.card_id);
+  if (!b) return { error: "Card not found." };
+  if (b.status === "retired" || b.status === "stopped") return { error: "That card is already retired or stopped." };
+  if (b.count - b.claimed < 1) return { error: "No claims are left on this card — nothing to send out." };
+  const { originalStore } = await import("@/lib/lost-cards");
+  const store = await originalStore(b.id);
+  const pickupId = ID.test(s(form, "pickup", 40)) ? s(form, "pickup", 40) : store?.id ?? null;
+  const pk = pickupId ? await db.query.passPickups.findFirst({ where: eq(passPickups.id, pickupId) }) : null;
+  if (!pk) return { error: "Pick the store the new card goes to." };
+  const { endHoldsForLostCard } = await import("@/lib/relay");
+  await endHoldsForLostCard(b.id);
+  await db.update(nearestCardBatches).set({ status: "inactive" }).where(eq(nearestCardBatches.id, b.id));
+  b = (await card(b.id))!;
+  const r = await newCardFor(b, { city: pk.cityName ?? b.passLaunchCity ?? "", pickupId: pk.id }, a.user.id);
+  if ("error" in r) return { error: r.error };
+  await db.execute(sql`update pass_lost_reports set status = 'replaced', replacement_card_id = ${r.id}, handled_by = ${a.user.id}, handled_at = now() where card_id = ${b.id} and status = 'open'`);
+  await logActivity({ actorUserId: a.user.id, action: "relay.lost_replaced", targetType: "card_batch", targetId: b.id, after: { newCard: r.id, label: r.label, store: pk.name, claims: r.left } });
   refresh();
-  return { ok: `${b.passLabel} retired. ${label} made (draft) with the ${left} remaining gifts, launching in ${city}. Print it, then tap Activate.` };
+  return { ok: `${b.passLabel} retired. ${r.label} (${r.left} claims) is set to wait at ${pk.name}. Write its tap link on the new card and drop it off, then tap Activate.` };
+}
+
+/** The card turned up (or the report wasn't needed). */
+export async function closeLostReport(form: FormData) {
+  const a = await requireMainOwner();
+  const rid = s(form, "report", 40);
+  if (!ID.test(rid)) return;
+  const r = (await db.execute(sql`update pass_lost_reports set status = 'closed', handled_by = ${a.user.id}, handled_at = now() where card_id = (select card_id from pass_lost_reports where id = ${rid}) and status = 'open' returning card_id`)).rows[0] as { card_id: string } | undefined;
+  if (r) await logActivity({ actorUserId: a.user.id, action: "relay.lost_closed", targetType: "card_batch", targetId: r.card_id });
+  refresh();
 }
 
 /** Exceptions: confirm a pending holder anyway (e.g. the next person had trouble registering), or expire a claim. */

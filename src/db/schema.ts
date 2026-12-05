@@ -2484,3 +2484,18 @@ export const passPinTries = pgTable("pass_pin_tries", {
   userId: uuid("user_id").notNull(),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("pass_pin_tries_user_idx").on(t.userId, t.at)]);
+
+/** Lost-card reports from Nearest LIVE (2026-12-04). open → replaced (a new card went to the original store) | closed (found / not needed). */
+export const passLostReports = pgTable("pass_lost_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cardId: uuid("card_id").notNull(),
+  reporterUserId: uuid("reporter_user_id"),
+  what: text("what").notNull(), // lost | damaged | not_working | other
+  note: text("note"),
+  contact: text("contact"), // optional, private
+  ip: text("ip"),
+  status: text("status").notNull().default("open"),
+  replacementCardId: uuid("replacement_card_id"),
+  handledBy: uuid("handled_by"), handledAt: timestamp("handled_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("pass_lost_reports_card_idx").on(t.cardId), index("pass_lost_reports_status_idx").on(t.status)]);
