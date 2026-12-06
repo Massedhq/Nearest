@@ -125,18 +125,19 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
     return (
       <section className="card" style={GOLD}>
         <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
-          <span className="eyebrow">GRANTED {audience === "student" ? (isGold ? "Golden Card" : "Black Card") : "Platinum"}</span>
-          {r.ready.ready || audience === "pro" ? <span className="tag ok">Ready for a {name}</span> : <span className="tag warn">Not ready yet</span>}
+          <span className="eyebrow">Nearest GRANTED</span>
+          {r.ready.ready || audience === "pro" ? <span className="tag ok">Ready for Card</span> : <span className="tag warn">Not ready yet</span>}
         </div>
-        <b className="disp h3" style={{ margin: 0 }}>{ctx.label}</b>
+        {/* The release screen never names the card (Black or Golden) — the store just sees "Ready for Card" (owner, 2026-12-06). */}
+        <b className="disp h3" style={{ margin: 0 }}>Your card is waiting</b>
         <span className="small">Waiting at <b>{ctx.pickup}</b>{ctx.city ? ` · ${ctx.city}` : ""}</span>
         <ClaimsLeft total={ctx.total} claimed={ctx.claimed} />
         {r.ready.ready || audience === "pro" ? (
           <ActionForm action={releaseRelayCard} submitLabel="Verified — release the card">
             <input type="hidden" name="pickup" value={ctx.pickupId} />
-            <b className="small">Store employee: release {ctx.label}</b>
+            <b className="small">Store employee: release the card</b>
             <F label="Secret number"><input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} required /></F>
-            <span className="xs muted">Employees: check that this screen says &ldquo;Ready for a {name}&rdquo;, type your store&apos;s secret number, then hand over the card.</span>
+            <span className="xs muted">Employees: check that this screen says &ldquo;Ready for Card&rdquo;, type your store&apos;s secret number, then hand over the card.</span>
           </ActionForm>
         ) : <Link className="btn" href={r.ready.href ?? "/verify"}>{r.ready.missing ?? "Verify you're a student"}</Link>}
       </section>
@@ -161,7 +162,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
     <section className="card" style={{ gap: 10 }}>
       <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
         <span className="eyebrow">GRANTED {audience === "student" ? (isGold ? "Golden Card" : "Black Card") : "Platinum"}</span>
-        {r.ready.ready ? <span className="tag ok">Ready for a {name}</span> : <span className="tag warn">Not ready yet</span>}
+        {r.ready.ready ? <span className="tag ok">Ready for Card</span> : <span className="tag warn">Not ready yet</span>}
       </div>
       <span className="small">Find a {name} waiting at a store near you on <Link className="link" href="/live">Nearest LIVE</Link>, then scan the store&apos;s Nearest QR when you get there.{!r.ready.ready && r.ready.href ? <> First, <Link className="link" href={r.ready.href}>{(r.ready.missing ?? "").replace(/\.$/, "").toLowerCase()}</Link>.</> : null}</span>
       <details><summary className="link small">Someone handed you the card? Enter their code</summary>

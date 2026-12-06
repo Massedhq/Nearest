@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Golden Cards work like Black Cards (tap, vote, verify, store releases), one Black & Golden page with switch, store dropdown + Available/Assigned, helper page at /granted"
+git commit -m "Store release screen says Ready for Card (never Black or Golden)"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""

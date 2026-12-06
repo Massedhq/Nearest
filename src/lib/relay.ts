@@ -8,7 +8,7 @@ import { passState, PASS_STATE_LABEL, type PassState } from "./pass-cards";
  * GRANTED GOLD (students) + PLATINUM (professionals) RELAY (2026-12-03, owner).
  *
  * 1. A card waits at a pickup (a business, or an owner). The student scans the STORE's QR (/pk/<code>) → vote → account
- *    → student verification (school email code, or school ID + live selfie — pending counts) → "Ready for a Gold Card"
+ *    → student verification (school email code, or school ID + live selfie — pending counts) → "Ready for Card" (the release screen never names the card)
  *    with that store and card already filled in → the employee types the store's secret number to release it. Professionals: "Ready for a Platinum Card" once
  *    their account exists; the release reserves their guaranteed spot so they can finish setup in a closed category.
  * 2. The claim completes when the person is fully registered and verified (students: verified; pros: every setup
