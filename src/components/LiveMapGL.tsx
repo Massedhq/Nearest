@@ -430,7 +430,6 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
         <section className="nl-box" ref={findRef} aria-label="Find your city">
           <h2 className="nl-boxh">Find Your City</h2>
           <div className="nl-findrow">
-            <select value={region} onChange={(e) => setArea(e.target.value as "DFW" | "Texas")} aria-label="Region"><option value="DFW">DFW</option><option value="Texas">Texas</option></select>
             <form onSubmit={search} className="nl-search">
               {ICON('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>', 18)}
               <input ref={qRef} value={q} onChange={(e) => setQ(e.target.value)} list="nl-cities" placeholder="Search city or ZIP code" aria-label="Search a city or ZIP code" />
@@ -495,7 +494,7 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
               <span className="nl-label nl-goldtxt">PROFESSIONAL OPPORTUNITIES</span>
               <h3 className="nl-h light">Your next clients are closer.</h3>
               <p>Discover student demand and available professional registration spots in your city.</p>
-              <button type="button" className="nl-goldbtn" onClick={() => go("pros")}>Explore professional opportunities</button>
+              <a className="nl-goldbtn" href="/pro/sign-up">Explore professional opportunities</a>
             </div>
             <button type="button" className="nl-btn ghost wide" onClick={() => go("places")}>Explore community locations</button>
           </section>
@@ -737,7 +736,7 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
           <div className="nl-feat">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/live/pro-portrait.webp" alt="" loading="lazy" />
-            <div><h3>For Beauty &amp; Wellness Pros</h3><p>View demand and open registration spots in your city.</p><button type="button" className="nl-goldbtn sm" onClick={() => go("pros")}>Explore Opportunities <span aria-hidden="true">→</span></button></div>
+            <div><h3>For Beauty &amp; Wellness Pros</h3><p>View demand and open registration spots in your city.</p><a className="nl-goldbtn sm" href="/pro/sign-up">Explore Opportunities <span aria-hidden="true">→</span></a></div>
           </div>
         </section>
       </main>
@@ -745,7 +744,7 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
       <section className="nl-foot">
         <div className="nl-foot-in">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="nl-foot-photo" src="/live/student-1.webp" alt="" loading="lazy" />
+          <div className="nl-foot-photo"><img src="/live/prom-couple.webp" alt="A couple dressed up for prom" loading="lazy" /></div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="nl-foot-sig" src="/live/look-good.png" alt="Look Good. Feel Good. Do You." loading="lazy" />
           <div className="nl-foot-cta">
@@ -786,20 +785,22 @@ const CSS = `
 .nl-menu{position:absolute;right:12px;top:calc(100% + 6px);width:min(300px,calc(100vw - 24px));background:var(--deep);border:1px solid rgba(217,189,121,.3);border-radius:18px;padding:8px;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.4);animation:nlin .2s ease}
 .nl-menu a,.nl-menu button{display:block;text-align:left;padding:14px 14px;border:0;background:none;color:var(--pearl);font:600 15px var(--font-body,Manrope,system-ui);text-decoration:none;border-radius:12px;cursor:pointer}
 .nl-menu a:hover,.nl-menu button:hover{background:rgba(217,189,121,.12);color:#F6E3AE}
-.nl-hero{position:relative;min-height:640px;display:flex;align-items:flex-end;overflow:hidden;background:var(--deep);color:var(--white)}
-.nl-hero-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 30%}
-.nl-hero-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,28,20,.05) 0%,rgba(10,28,20,.15) 35%,rgba(10,28,20,.82) 72%,rgba(10,28,20,.97) 100%)}
-.nl-hero-in{position:relative;z-index:1;width:100%;max-width:1240px;margin:0 auto;padding:300px 22px 40px;display:flex;flex-direction:column;gap:16px}
+.nl-hero{position:relative;overflow:hidden;background:var(--deep);color:var(--white)}
+.nl-hero-img{position:relative;display:block;width:100%;aspect-ratio:1672/941;height:auto;object-fit:cover;object-position:center 20%}
+.nl-hero-shade{position:absolute;left:0;right:0;top:0;aspect-ratio:1672/941;background:linear-gradient(180deg,rgba(10,28,20,0) 55%,rgba(10,28,20,.9) 92%,var(--deep) 100%);pointer-events:none}
+.nl-hero-in{position:relative;z-index:1;width:100%;max-width:1240px;margin:-34px auto 0;padding:0 20px 38px;display:flex;flex-direction:column;gap:16px}
 .nl-eyebrow{font-size:12px;font-weight:700;letter-spacing:.2em;color:var(--pearl)}
 .nl-eyebrow i{font-style:normal;color:var(--gold);margin:0 8px}
-.nl-hero h1{font-family:var(--display);font-weight:600;font-size:clamp(40px,10.5vw,76px);line-height:1.02;margin:0;color:var(--white);letter-spacing:-.01em;max-width:620px}
+.nl-hero h1{font-family:var(--display);font-weight:600;font-size:clamp(38px,10.5vw,76px);line-height:1.04;margin:0;color:var(--white);letter-spacing:-.01em;max-width:620px}
 .nl-hero h1 em{display:block;font-weight:500;font-style:italic;color:#F3DFA6}
 .nl-hero p{margin:0;font-size:17px;line-height:1.6;color:#E2DED3;max-width:430px}
-.nl-hero .nl-goldbtn{align-self:flex-start;margin-top:8px}
+.nl-hero .nl-goldbtn{align-self:stretch;margin-top:8px}
+@media(min-width:900px){.nl-hero{min-height:680px;display:flex;align-items:center}.nl-hero-img{position:absolute;inset:0;height:100%;aspect-ratio:auto;object-position:center 12%}.nl-hero-shade{inset:0;aspect-ratio:auto;background:linear-gradient(90deg,rgba(10,28,20,.96) 0%,rgba(10,28,20,.82) 34%,rgba(10,28,20,.15) 62%,rgba(10,28,20,0) 100%)}.nl-hero-in{margin:0 auto;padding:90px 40px}.nl-hero .nl-goldbtn{align-self:flex-start}}
+.nl-goldbtn{align-self:flex-start;margin-top:8px}
 @media(min-width:900px){.nl-hero{min-height:680px;align-items:center}.nl-hero-img{object-position:center 12%}.nl-hero-shade{background:linear-gradient(90deg,rgba(10,28,20,.96) 0%,rgba(10,28,20,.82) 34%,rgba(10,28,20,.15) 62%,rgba(10,28,20,0) 100%)}.nl-hero-in{padding:90px 40px}}
 .nl-goldbtn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:54px;background:var(--g);color:#1E1606;border:0;border-radius:999px;padding:0 30px;font-weight:800;font-size:16px;text-decoration:none;cursor:pointer;box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 10px 24px rgba(156,122,46,.28);transition:transform .15s,box-shadow .15s}
 .nl-goldbtn:hover{transform:translateY(-1px);box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 14px 30px rgba(156,122,46,.38)}
-.nl-goldbtn.sm{min-height:46px;padding:0 20px;font-size:14px;white-space:nowrap}
+.nl-goldbtn.sm{min-height:46px;padding:10px 18px;font-size:14px;line-height:1.25;text-align:center;max-width:100%}
 .nl-goldbtn.wide,.nl-btn.wide{width:100%;margin-top:6px}
 .nl-catsec{background:var(--deep);padding:6px 0 26px}
 .nl-cats{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 20px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-width:1240px;margin:0 auto}
@@ -867,12 +868,10 @@ const CSS = `
 .nl-stats b{font-family:var(--display);font-weight:600;font-size:clamp(32px,8vw,48px);line-height:1;color:var(--em)}
 .nl-stats span{font-size:13px;color:#3F4A43;line-height:1.35}
 @media(min-width:900px){.nl-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.nl-stats div{border-bottom:0!important;border-right:1px solid var(--line)}.nl-stats div:last-child{border-right:0}}
-.nl-findrow{display:flex;flex-direction:column;gap:10px}
-@media(min-width:700px){.nl-findrow{flex-direction:row}}
-.nl-findrow select,.nl-f select,.nl-f input,.nl-f textarea{border:1px solid var(--line);background:#fff;color:var(--em);border-radius:999px;padding:0 18px;min-height:50px;font:15px var(--font-body,Manrope,system-ui)}
+.nl-findrow{display:flex}
+.nl-f select,.nl-f input,.nl-f textarea{border:1px solid var(--line);background:#fff;color:var(--em);border-radius:999px;padding:0 18px;min-height:50px;font:15px var(--font-body,Manrope,system-ui)}
 .nl-f textarea{border-radius:14px;padding:12px 14px}
-.nl-findrow select{min-width:150px}
-.nl-search{flex:1;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 4px 4px 16px;color:var(--muted)}
+.nl-search{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 4px 4px 16px;color:var(--muted)}
 .nl-search input{flex:1;min-width:0;border:0;outline:none;background:none;font-size:16px;color:var(--em);min-height:44px}
 .nl-search button{background:var(--em2);color:var(--white);border:0;border-radius:999px;padding:0 20px;min-height:44px;font-weight:800;font-size:14px;cursor:pointer}
 .nl-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;background:var(--em2);color:var(--white);border:0;border-radius:999px;padding:0 22px;font-weight:800;font-size:14.5px;cursor:pointer;text-decoration:none;text-align:center;transition:background .15s}
@@ -965,20 +964,21 @@ const CSS = `
 .nl-ok{background:#E3F2E8;color:#1F6B3E;border-radius:12px;padding:10px;font-size:13px;margin:0}
 .nl-warn{background:#FFF4D6;border-radius:10px;padding:8px 10px;font-size:13px;margin:0}
 .nl-feats{display:grid;gap:16px;margin-top:14px}
-@media(min-width:900px){.nl-feats{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.nl-feat{display:grid;grid-template-columns:40% 1fr;background:var(--white);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 10px 28px rgba(60,48,20,.08);min-height:230px}
-.nl-feat img{width:100%;height:100%;object-fit:cover;display:block}
-.nl-feat>div{padding:20px 18px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;justify-content:center}
-.nl-feat h3{font-family:var(--display);font-weight:600;font-size:26px;line-height:1.05;margin:0;color:var(--em)}
+.nl-feat{display:grid;grid-template-columns:40% minmax(0,1fr);background:var(--white);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 10px 28px rgba(60,48,20,.08);min-height:240px}
+.nl-feat img{width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block}
+.nl-feat>div{min-width:0;padding:20px 16px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;justify-content:center}
+.nl-feat h3{font-family:var(--display);font-weight:600;font-size:clamp(22px,6vw,28px);line-height:1.08;margin:0;color:var(--em);overflow-wrap:break-word}
 .nl-feat p{margin:0;font-size:14.5px;line-height:1.5;color:#3F4A43}
+@media(min-width:1000px){.nl-feats{grid-template-columns:repeat(3,minmax(0,1fr))}.nl-feat{grid-template-columns:1fr;grid-template-rows:260px auto}.nl-feat>div{padding:22px 24px 26px;justify-content:flex-start}}
 .nl-foot{background:var(--deep);color:var(--pearl);overflow:hidden}
-.nl-foot-in{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:1fr;align-items:center}
-.nl-foot-photo{width:100%;height:320px;object-fit:cover;object-position:center 20%;display:block}
-.nl-foot-sig{width:min(280px,70%);margin:30px auto 0}
-.nl-foot-cta{padding:26px 22px 44px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.nl-foot-in{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:42% minmax(0,1fr);align-items:center}
+.nl-foot-photo{align-self:stretch;background:#F9F1E6;display:flex;align-items:flex-end;justify-content:center}
+.nl-foot-photo img{width:100%;height:auto;display:block}
+.nl-foot-sig{width:88%;margin:0 auto}
+.nl-foot-cta{grid-column:1/-1;padding:28px 20px 44px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;border-top:1px solid rgba(217,189,121,.25)}
 .nl-foot-cta h2{font-family:var(--display);font-weight:600;font-size:34px;margin:0;color:var(--white)}
-.nl-foot-cta p{margin:0;display:flex;gap:22px;font-size:16px;font-weight:700;color:#E8E3D6}
-@media(min-width:900px){.nl-foot-in{grid-template-columns:300px 1fr 1fr}.nl-foot-photo{height:100%;min-height:340px}.nl-foot-sig{margin:0 auto}.nl-foot-cta{border-left:1px solid rgba(217,189,121,.3);padding:40px;align-items:flex-start;text-align:left}}
+.nl-foot-cta p{margin:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 22px;font-size:16px;font-weight:700;color:#E8E3D6}
+@media(min-width:900px){.nl-foot-in{grid-template-columns:320px minmax(0,1fr) minmax(0,1fr)}.nl-foot-photo img{width:100%;height:500px;object-fit:cover;object-position:center 8%}.nl-foot-sig{width:min(300px,80%)}.nl-foot-cta{grid-column:auto;border-top:0;border-left:1px solid rgba(217,189,121,.3);padding:40px;align-items:flex-start;text-align:left}.nl-foot-cta p{justify-content:flex-start}}
 .nl-bottom{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(6,1fr);background:rgba(10,28,20,.97);border-top:1px solid rgba(217,189,121,.25);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .nl-bottom button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;color:#9FA9A2;font-size:11px;font-weight:600;cursor:pointer;padding:4px 0;min-height:48px}
 .nl-bottom button[aria-pressed=true]{color:#F3DFA6}
