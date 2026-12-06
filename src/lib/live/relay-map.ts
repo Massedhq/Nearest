@@ -65,7 +65,7 @@ export async function liveMapData(): Promise<LiveMapData> {
     const pt: Pt | null = open && r.lng != null && r.lat != null ? [Number(r.lng), Number(r.lat)] : cityPoint(r.city_name);
     const same = places.find((p) => p.name.toLowerCase() === r.name.toLowerCase());
     if (same) { same.pickup = true; continue; }
-    if (pt) places.push({ id: r.id, name: r.name, kind: open ? "Black Card pickup" : "Black Card pickup — coming soon", address: open ? [r.street, r.city_name].filter(Boolean).join(", ") || null : null, city: r.city_name, point: pt, pickup: true, comment: null });
+    if (pt) places.push({ id: r.id, name: r.name, kind: open ? "GRANTED card pickup" : "GRANTED card pickup — coming soon", address: open ? [r.street, r.city_name].filter(Boolean).join(", ") || null : null, city: r.city_name, point: pt, pickup: true, comment: null });
   }
   // Open spots for professionals: every city + service opens with growth.target_per_category (5) spots; an owner may
   // authorize ONE more opening up to growth.cap_per_category (never past 10). Same rule as enrollment (src/lib/slots.ts).

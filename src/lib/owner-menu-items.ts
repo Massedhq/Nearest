@@ -6,8 +6,7 @@ export type MenuItem = { section: string; label: string; icon: string; href: str
 
 export const ALL_MENU_ITEMS: MenuItem[] = [
   // Its own section at the very top so the main owner finds it at once (2026-12-05).
-  { section: "GRANTED Cards", label: "Black Cards", icon: "sparkle", href: "/admin/black-cards", mainOnly: true },
-  { section: "GRANTED Cards", label: "Golden Cards", icon: "sparkle", href: "/admin/golden", mainOnly: true },
+  { section: "GRANTED Cards", label: "Black & Golden Cards", icon: "sparkle", href: "/admin/black-cards", mainOnly: true },
   { section: "Overview", label: "Command Center", icon: "home", href: "/admin" },
   { section: "Overview", label: "First In", icon: "sparkle", href: "/admin/founding" },
   { section: "Overview", label: "Coverage", icon: "map", href: "/admin/coverage" },

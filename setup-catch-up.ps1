@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Black Cards on one page (own top menu tab): claims, cards with value + pass count, stores with 6-digit number and map status, check a store code, Black Card helper login"
+git commit -m "Golden Cards work like Black Cards (tap, vote, verify, store releases), one Black & Golden page with switch, store dropdown + Available/Assigned, helper page at /granted"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""

@@ -5,7 +5,7 @@ import { db, cardHelpers, nearestCardBatches, passCampaigns, passPickups, users 
 
 /**
  * BLACK CARDS — one page (2026-12-05, owner: "I need to find it easy and it should not be located inside anything else").
- * Admin → Black Cards (/admin/black-cards, main owner) and the Black Card helper's own login (/card-team) show the SAME
+ * Admin → Black Cards (/admin/black-cards, main owner) and the Black Card helper's own login (/granted) show the SAME
  * screen (src/components/BlackCardsHub.tsx):
  *  - Card claims: every time a Black Card is registered to a student account (city, date, which stop) — the owner and
  *    helpers also get an email (and the owner a bell) the moment it happens (notifyClaim, called from the relay).
@@ -41,7 +41,7 @@ export async function helperFor(userId: string) {
 
 export async function requireCardHelper() {
   const a = await cardActor();
-  if (!a) redirect("/sign-in?redirect_url=/card-team");
+  if (!a) redirect("/sign-in?redirect_url=/granted");
   if (a.role === "owner") redirect("/admin/black-cards");
   return a;
 }
@@ -66,29 +66,59 @@ export async function backfillMaterials() {
   if (r.rows.length) await db.execute(sql`update pass_pickups set materials_at = created_at where public and materials_at is null`);
 }
 
-/** Everything the Black Cards page shows. Codes and numbers of student accounts never; helpers don't see student names. */
+/**
+ * Everything the Black & Golden Cards page shows. Never student account numbers; helpers don't see student names.
+ * Stores are split in two: Available (no card waiting there) and Assigned (a Black or Golden Card is waiting there).
+ * A store holds one card at a time.
+ */
 export async function blackCardsData(role: "owner" | "helper") {
   const { abs } = await import("./public/site");
   await backfillMaterials().catch(() => undefined);
-  const cards = (await db.execute(sql`select b.id, b.pass_label, b.kind, b.amount_cents, b.count, b.claimed, b.status, b.draft, b.pass_code, b.pass_pickup_id, b.created_at,
-      p.name as store, p.city_name as store_city,
+  const { ensureGolden, goldenLabel, goldenValue } = await import("./golden");
+  await ensureGolden().catch(() => undefined);
+  const { relayLabel } = await import("./relay");
+  const rows = (await db.execute(sql`select b.id, b.pass_label, b.kind, b.amount_cents, b.count, b.claimed, b.status, b.draft, b.pass_code, b.pass_pickup_id, b.created_at,
+      p.name as store, p.city_name as store_city, g.id as golden_id,
       exists (select 1 from pass_holds h where h.card_id = b.id and h.status in ('linked','holding')) as moving,
       (select h2.city_name from pass_holds h2 where h2.card_id = b.id and h2.status in ('holding','confirmed','last') order by h2.seq desc limit 1) as last_city
-    from nearest_card_batches b left join pass_pickups p on p.id = b.pass_pickup_id
+    from nearest_card_batches b left join pass_pickups p on p.id = b.pass_pickup_id left join golden_cards g on g.relay_batch_id = b.id
     where b.purpose = 'gold' and b.status not in ('retired','stopped') order by b.created_at`)).rows as {
       id: string; pass_label: string | null; kind: string; amount_cents: number; count: number; claimed: number; status: string; draft: boolean; pass_code: string | null; pass_pickup_id: string | null;
-      store: string | null; store_city: string | null; moving: boolean; last_city: string | null }[];
+      store: string | null; store_city: string | null; golden_id: string | null; moving: boolean; last_city: string | null }[];
+  const card = (c: (typeof rows)[number]) => ({ ...c, label: relayLabel(c.pass_label), tapLink: c.pass_code ? abs(`/live?card=${c.pass_code}`) : null, value: valueLine(c.kind, c.amount_cents) });
+  const cards = rows.filter((c) => !c.golden_id).map(card);
+  const relayOf = new Map(rows.filter((c) => c.golden_id).map((c) => [c.golden_id as string, card(c)]));
+  const goldenRows = await db.execute(sql`select g.*, u.first_name from golden_cards g left join users u on u.id = g.claimed_by order by g.seq`);
+  const golden = (goldenRows.rows as Record<string, unknown>[]).map((g) => {
+    const v = { perk: String(g.perk), freeCount: Number(g.free_count), percentBp: Number(g.percent_bp), months: g.months == null ? null : Number(g.months) };
+    return {
+      id: String(g.id), seq: Number(g.seq), label: goldenLabel(Number(g.seq)), ...v, value: goldenValue(v), status: String(g.status),
+      claimedCity: (g.claimed_city as string | null) ?? null, claimedAt: g.claimed_at ? String(g.claimed_at) : null, perkEndsAt: g.perk_ends_at ? String(g.perk_ends_at) : null,
+      who: role === "owner" && g.first_name ? String(g.first_name) : g.claimed_by ? "A student" : null, relay: relayOf.get(String(g.id)) ?? null,
+    };
+  });
   const stores = await db.select().from(passPickups).where(eq(passPickups.kind, "business")).orderBy(passPickups.cityName, passPickups.name);
-  const claims = (await db.execute(sql`select h.id, h.seq, h.status, h.via, h.city_name, coalesce(h.ready_at, h.linked_at) as at, b.pass_label, b.count, b.claimed, u.first_name
+  const waitingAt = new Map<string, { label: string; golden: boolean }>();
+  for (const c of rows) if (c.pass_pickup_id && !c.moving && c.claimed < c.count) waitingAt.set(c.pass_pickup_id, { label: relayLabel(c.pass_label), golden: !!c.golden_id });
+  const claims = (await db.execute(sql`select h.id, h.seq, h.status, h.via, h.city_name, coalesce(h.ready_at, h.linked_at) as at, b.pass_label, b.count, b.claimed, u.first_name,
+      exists (select 1 from golden_cards gx where gx.relay_batch_id = b.id) as golden
     from pass_holds h join nearest_card_batches b on b.id = h.card_id join users u on u.id = h.user_id
-    where b.purpose = 'gold' and h.status in ('holding','confirmed','last') order by coalesce(h.ready_at, h.linked_at) desc limit 50`)).rows as {
-      id: string; seq: number; status: string; via: string; city_name: string | null; at: string; pass_label: string | null; count: number; claimed: number; first_name: string | null }[];
-  const { relayLabel } = await import("./relay");
+    where b.purpose = 'gold' and h.status in ('holding','confirmed','last') order by coalesce(h.ready_at, h.linked_at) desc limit 60`)).rows as {
+      id: string; seq: number; status: string; via: string; city_name: string | null; at: string; pass_label: string | null; count: number; claimed: number; first_name: string | null; golden: boolean }[];
   return {
-    cards: cards.map((c) => ({ ...c, label: relayLabel(c.pass_label), tapLink: c.pass_code ? abs(`/live?card=${c.pass_code}`) : null, value: valueLine(c.kind, c.amount_cents) })),
-    stores,
+    cards, golden,
+    stores: stores.map((p) => ({ ...p, waiting: waitingAt.get(p.id) ?? null })),
     claims: claims.map((c) => ({ ...c, label: relayLabel(c.pass_label), who: role === "owner" && c.first_name ? c.first_name : `Student #${c.seq}` })),
   };
+}
+
+/** Stores that can take a card right now: active, and no card waiting there (one card per store). */
+export async function freeStore(storeId: string, exceptCardId?: string) {
+  const p = await db.query.passPickups.findFirst({ where: eq(passPickups.id, storeId) });
+  if (!p || p.kind !== "business" || !p.active) return null;
+  const busy = (await db.execute(sql`select 1 from nearest_card_batches b where b.pass_pickup_id = ${storeId} and b.purpose = 'gold' and b.status not in ('retired','stopped','maxed')
+      and b.claimed < b.count ${exceptCardId ? sql`and b.id <> ${exceptCardId}` : sql``} limit 1`)).rows.length;
+  return busy ? null : p;
 }
 
 /** A Black Card was just registered to a student account → bell + email to the main owner, email to every helper. */
@@ -112,7 +142,7 @@ export async function notifyClaim(cardId: string, city: string | null, last: boo
   const helpers = await db.select().from(cardHelpers).where(eq(cardHelpers.status, "active"));
   const { inbox } = await import("./inbox");
   for (const h of helpers) {
-    await inbox(h.userId, { kind: "relay", title, body, href: "/card-team" }).catch(() => undefined);
-    await sendEmail({ to: h.email, subject: title, eyebrow: "Black Cards", heading: title, lines: [`Hi ${h.name},`, body], button: { label: "Open Black Cards", url: `${app}/card-team` } }).catch(() => undefined);
+    await inbox(h.userId, { kind: "relay", title, body, href: "/granted" }).catch(() => undefined);
+    await sendEmail({ to: h.email, subject: title, eyebrow: "Black Cards", heading: title, lines: [`Hi ${h.name},`, body], button: { label: "Open Black Cards", url: `${app}/granted` } }).catch(() => undefined);
   }
 }

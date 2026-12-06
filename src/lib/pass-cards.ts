@@ -110,7 +110,7 @@ export async function passCards(campaignId: string) {
       (select count(*) from student_votes v where v.pass_card_id = b.id)::int as votes,
       (select count(*) from student_votes v where v.pass_card_id = b.id and v.user_id is not null)::int as registered,
       (select count(*) from nearest_cards c where c.batch_id = b.id and c.shared and c.credit_id is not null)::int as redeemed
-    from nearest_card_batches b where b.purpose in ('gold','platinum') and b.pass_campaign_id = ${campaignId} order by b.created_at`)).rows as
+    from nearest_card_batches b where b.purpose in ('gold','platinum') and b.pass_campaign_id = ${campaignId} and not exists (select 1 from golden_cards gx where gx.relay_batch_id = b.id) order by b.created_at`)).rows as
     { id: string; label: string | null; number: string; code: string; count: number; claimed: number; status: string; draft: boolean; validThru: string; passCode: string; passPickupId: string | null; scans: number; vouchers: number; votes: number; registered: number; redeemed: number }[];
 }
 

@@ -10,8 +10,11 @@ import { CARD_LIMITS, FREE_SQL } from "./nearest-cards";
  *  - Each card has its own 16-digit number + 4-digit code (made by Nearest) and its own value, set by the main owner in
  *    Admin → Golden Cards: a number of FREE SERVICES that last a number of months, or a PERCENT OFF every booking for a
  *    number of months or forever.
- *  - A student adds it like any other card or voucher: Cards → number + code (addCardToAccount → claimGolden). One Golden
- *    Card per student. Once claimed it moves to "Claimed cards" in admin and shows on Nearest LIVE (label + city only).
+ *  - 2026-12-06 (owner): a Golden Card works EXACTLY like a Black Card — it waits at a store, the student taps it, votes,
+ *    makes an account and verifies, and a store employee types the store's secret number to release it (src/lib/relay.ts).
+ *    It has one claim (count 1), so it's never passed on. No 16-digit number to type. The claim attaches the value to the
+ *    student's account (grantGolden, called from completeIfReady). One Golden Card per student. Once claimed it moves to
+ *    "Claimed" on the Black & Golden Cards page and shows on Nearest LIVE (label + city only).
  *  - The value becomes Nearest Cards on the student's account (batch purpose "golden"): free services = that many
  *    free-service cards (each one follows the normal free-card rules: the professional's chosen free service, once per
  *    professional); percent off = one percent-off card at a time (kind "percent", amount_cents = basis points), a new one
@@ -38,7 +41,32 @@ export async function ensureGolden() {
     for (let i = 0; i < 20 && (await db.execute(sql`select 1 from golden_cards where number = ${number}`)).rows.length; i++) number = await newCampaignNumber();
     await db.insert(goldenCards).values({ seq, number, code: String(randomInt(1000, 10000)), perk: "free_services", freeCount: 1, months: 12 }).onConflictDoNothing();
   }
+  // Each Golden Card's tap card: a relay card row (purpose "gold", one claim) on the hidden campaign. Made once.
+  const missing = await db.select().from(goldenCards).where(sql`${goldenCards.relayBatchId} is null`);
+  if (!missing.length) return;
+  const { mainOwnerId } = await import("./partner");
+  const owner = await mainOwnerId();
+  if (!owner) return;
+  const { ensureBlackCampaign } = await import("./black-cards");
+  const { randomBytes } = await import("crypto");
+  const camp = await ensureBlackCampaign(owner);
+  for (const g of missing) {
+    const [b] = await db.insert(nearestCardBatches).values({
+      name: `GRANTED Golden — ${goldenLabel(g.seq)}`, kind: "free", amountCents: CARD_LIMITS.freeMax, count: 1, validThru: camp.validThru, status: "active", draft: true,
+      sharedNumber: await newCampaignNumber(), sharedCode: g.code, distributorId: owner, purpose: "gold", passCampaignId: camp.id, passLabel: goldenLabel(g.seq),
+      passCode: randomBytes(6).toString("hex"), createdBy: owner,
+    }).returning();
+    const won = await db.update(goldenCards).set({ relayBatchId: b.id }).where(and(eq(goldenCards.id, g.id), sql`${goldenCards.relayBatchId} is null`)).returning({ id: goldenCards.id });
+    if (!won.length) await db.delete(nearestCardBatches).where(eq(nearestCardBatches.id, b.id)); // another request made it first
+  }
 }
+
+/** The Golden Card behind a relay card row, if it is one. */
+export async function goldenFor(relayBatchId: string) {
+  return (await db.query.goldenCards.findFirst({ where: eq(goldenCards.relayBatchId, relayBatchId) })) ?? null;
+}
+/** SQL: is this nearest_card_batches row a Golden Card's tap card? */
+export const IS_GOLDEN = (col: unknown) => sql`exists (select 1 from golden_cards gx where gx.relay_batch_id = ${col})`;
 
 export async function goldenList() {
   await ensureGolden();
@@ -60,7 +88,7 @@ export function goldenProblem(v: { perk: string; freeCount: number; percent: num
 }
 
 /** The city shown for a claimed Golden Card: the student's vote city, else their school's city. Never more than a city. */
-async function cityOf(userId: string) {
+export async function cityOf(userId: string) {
   const r = (await db.execute(sql`select coalesce(
       (select c.name from student_votes v join cities c on c.id = v.city_id where v.user_id = ${userId} order by v.created_at desc limit 1),
       (select c.name from student_profiles p join schools s on s.id = p.school_id join cities c on c.id = s.city_id where p.user_id = ${userId})) as city`)).rows[0] as { city: string | null } | undefined;
@@ -76,30 +104,18 @@ async function makePerkCard(batchId: string, userId: string, code: string) {
   return c;
 }
 
-export type GoldenClaim = { ok: true; id: string; kind: "free" | "percent"; amountCents: number; last4: string; label: string; value: string } | { ok: false; error: string; miss?: boolean };
-
 /**
- * A student types a Golden Card's number + code on their account. Returns null when the number isn't a Golden Card (the
- * caller keeps checking the other kinds of cards). The claim is ONE statement, so a card can't be claimed twice and a
- * student can't hold two Golden Cards.
+ * The Golden Card was released to this student and their claim completed (completeIfReady) → attach the value to their
+ * account. ONE statement claims it, so it happens once; a student who already holds a Golden Card gets nothing more.
+ * city = where the card was released (the store's city) — the only place shown on Nearest LIVE.
  */
-export async function claimGolden(userId: string, number: string, code: string): Promise<GoldenClaim | null> {
-  const g = await db.query.goldenCards.findFirst({ where: eq(goldenCards.number, number) });
+export async function grantGolden(userId: string, relayBatchId: string, city: string | null): Promise<{ id: string; label: string; value: string } | null> {
+  const g = await goldenFor(relayBatchId);
   if (!g) return null;
-  if (g.status === "claimed") return g.claimedBy === userId ? { ok: false, error: "This Golden Card is already on your account." } : { ok: false, error: "This Golden Card was already claimed. Each Golden Card works once." };
-  if (g.code !== code) {
-    await db.update(goldenCards).set({ failedAttempts: sql`${goldenCards.failedAttempts} + 1` }).where(eq(goldenCards.id, g.id));
-    return { ok: false, error: "That card number and code don't match. Check both and try again — the code is the 4 digits on the back.", miss: true };
-  }
-  if (g.status !== "unclaimed") return { ok: false, error: "This Golden Card isn't active. Email support@usenearest.com if you think that's a mistake." };
-  const city = await cityOf(userId);
   const now = new Date();
   const [won] = (await db.execute(sql`update golden_cards set status = 'claimed', claimed_by = ${userId}, claimed_at = now(), claimed_city = ${city}
       where id = ${g.id} and status = 'unclaimed' and not exists (select 1 from golden_cards g2 where g2.claimed_by = ${userId}) returning id`)).rows as { id: string }[];
-  if (!won) {
-    const mine = await db.query.goldenCards.findFirst({ where: eq(goldenCards.claimedBy, userId) });
-    return { ok: false, error: mine ? "You already have a Golden Card on your account. It's one Golden Card per student." : "This Golden Card was already claimed. Each Golden Card works once." };
-  }
+  if (!won) return null;
   const ends = g.months ? addMonths(now, g.months) : null;
   const percent = g.perk === "percent_off";
   const [batch] = await db.insert(nearestCardBatches).values({
@@ -109,7 +125,7 @@ export async function claimGolden(userId: string, number: string, code: string):
   const made = [];
   for (let i = 0; i < (percent ? 1 : g.freeCount); i++) made.push(await makePerkCard(batch.id, userId, g.code));
   await db.update(goldenCards).set({ perkBatchId: batch.id, perkEndsAt: ends }).where(eq(goldenCards.id, g.id));
-  return { ok: true, id: made[0].id, kind: percent ? "percent" : "free", amountCents: percent ? g.percentBp : CARD_LIMITS.freeMax, last4: number.slice(-4), label: goldenLabel(g.seq), value: goldenValue(g) };
+  return { id: made[0].id, label: goldenLabel(g.seq), value: goldenValue(g) };
 }
 
 /** Percent-off Golden perks: keep exactly one ready card while the time lasts (called before a student's cards are listed). */

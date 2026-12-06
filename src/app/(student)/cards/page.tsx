@@ -50,8 +50,8 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
         {claimed.voucher && <div className={`card small ${claimed.voucher.ok ? "" : "warn"}`}><span>{claimed.voucher.message}</span></div>}
         {sp.v === "no" && !claimed.voucher && <div className="card warn small"><span>We couldn&apos;t activate the voucher you entered. Check the number and code and enter it below.</span></div>}
         <div className="card" style={{ gap: 6 }}>
-          <span className="eyebrow">Activate a GRANTED voucher, Golden Card or Nearest Card</span>
-          <span className="small">Type the 16-digit number and the security code printed on your Nearest GRANTED Certificate Voucher or GRANTED Golden Card (or the back of an older Nearest Card). Once it&apos;s saved here, losing the paper doesn&apos;t matter — and it&apos;s only used when you choose it for a booking.</span>
+          <span className="eyebrow">Activate a GRANTED voucher or Nearest Card</span>
+          <span className="small">Type the 16-digit number and the security code printed on your Nearest GRANTED Certificate Voucher (or the back of an older Nearest Card). Once it&apos;s saved here, losing the paper doesn&apos;t matter — and it&apos;s only used when you choose it for a booking.</span>
           <NearestCardForm back="/cards" />
         </div>
         {!canBook && finishStep && (
@@ -88,7 +88,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
           <span>• One card covers one booking. If the booking costs less than the card, the rest isn&apos;t kept, so save bigger cards for bigger bookings.</span>
           <span>• If that booking expires or is declined before you pay, the card is ready to use again. If you cancel after paying, the card&apos;s part comes back as Nearest credit like the rest of your payment.</span>
           <span>• A free card covers the full price of the professional's eligible free service. The deposit and booking fee are paid separately.</span>
-          <span>• Each voucher or card works once. GRANTED vouchers: one discount and one free-service voucher per student. GRANTED Golden Cards: one per student — its value (free services or a percent off every booking) lasts the time printed with it. Older Nearest Cards: one per student.</span>
+          <span>• Each voucher or card works once. GRANTED vouchers: one discount and one free-service voucher per student. GRANTED Golden Cards are released at the store (tap the card) — one per student. Older Nearest Cards: one per student.</span>
           <span>• GRANTED vouchers can be activated until the Valid thru date printed on them. Older Nearest Cards must be saved within {days} days of getting them (and before Valid thru). Once saved, it stays until you use it.</span>
           <span>• GRANTED vouchers and Nearest Cards are promotional: no cash value, can&apos;t be sold or exchanged for cash, and can&apos;t be used on Bundle bookings.</span>
           <Link className="link small" href="/credits">See My credits</Link>

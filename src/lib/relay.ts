@@ -35,7 +35,7 @@ export const PLATINUM_ENABLED = false;
 /** The relay card is now the "Black Card" (2026-12-05). Older cards were labelled "Gold 01" — shown as "Black 01". */
 /** What one claim on this Black Card is worth, in words (owner sets it per card: one free service or $ off). */
 export const rewardWord = (c: { kind: string; amountCents: number }) => (c.kind === "free" ? "free-service voucher" : `$${Math.round(c.amountCents / 100)}-off voucher`);
-export const relayLabel = (l: string | null | undefined) => (l ?? "Black Card").replace(/^gold\b/i, "Black");
+export const relayLabel = (l: string | null | undefined) => (l ?? "Black Card").replace(/^Gold\b/, "Black"); // "GOLD 07" (Golden Cards) stays
 export const PURPOSE: Record<Audience, string> = { student: "gold", pro: "platinum" };
 export const PIN_TRIES = 5; // wrong secret numbers per 15 minutes per account
 export const HOLD_LABEL: Record<string, string> = { linked: "Finishing registration", holding: "Has the card — pass it on", confirmed: "Passed on — confirmed", last: "Took the last gift — confirmed", expired: "Expired" };
@@ -171,7 +171,13 @@ export async function completeIfReady(h: Hold): Promise<{ done: boolean; last?: 
     return { done: false, error: "This card has no gifts left." };
   }
   let rewardCardId: string | null = null;
-  if (a === "student") {
+  const { goldenFor, grantGolden } = await import("./golden");
+  const golden = a === "student" ? await goldenFor(card.id) : null;
+  if (golden) {
+    // Golden Card (one claim, never passed): its owner-set value goes on the student's account.
+    const g = await grantGolden(h.userId, card.id, h.cityName);
+    rewardCardId = g?.id ?? null;
+  } else if (a === "student") {
     const status = took.last || !camp.pending ? "activated" : "pending";
     const r = await db.execute(sql`insert into nearest_cards (batch_id, number, code, status, student_id, activated_at, shared, source_text, source_match)
       values (${card.id}, ${card.sharedNumber}, ${card.sharedCode}, ${status}, ${h.userId}, now(), true, ${`Black Card relay — ${relayLabel(card.passLabel)}`}, 'none')
@@ -193,6 +199,11 @@ export async function completeIfReady(h: Hold): Promise<{ done: boolean; last?: 
     }
   }
   if (a === "student") await (await import("./black-cards")).notifyClaim(card.id, h.cityName, took.last).catch(() => undefined);
+  if (golden) {
+    const { goldenValue } = await import("./golden");
+    await tellPerson(h.userId, a, `You claimed ${relayLabel(card.passLabel)}!`, `Your GRANTED Golden Card is on your account: ${goldenValue(golden)}. Choose it at checkout when you book — it's in Cards & activations.`);
+    return { done: true, last: true };
+  }
   await tellPerson(h.userId, a, took.last ? `You took the last gift on ${relayLabel(card.passLabel)}` : `You have the ${CARD_NAME[a]}`,
     took.last
       ? (a === "student" ? `You took the last gift on this card, so there's nothing to pass on. Your ${rewardWord(card)} is confirmed.` : "You took the last spot on this card, so there's nothing to pass on. Your guaranteed spot is secured.")
@@ -223,10 +234,13 @@ export async function releaseCard(userId: string, a: Audience, pickupId: string,
     return { error: "That secret number isn't right." };
   }
   if (a === "student") { const r = await studentReady(userId); if (!r.ready) return { error: `Not ready yet: ${r.missing}` }; }
-  const mine = (await db.execute(sql`select 1 from pass_holds where user_id = ${userId} and audience = ${a} and status <> 'expired' limit 1`)).rows.length;
-  if (mine) return { error: `This account already has a ${CARD_NAME[a]} — it's one per ${a === "student" ? "student" : "professional"}.` };
-  const card = (await db.select().from(nearestCardBatches).where(and(eq(nearestCardBatches.passPickupId, pickup.id), eq(nearestCardBatches.purpose, PURPOSE[a])))).find((c) => c.status === "active" && !c.draft && c.claimed < c.count);
-  if (!card) return { error: `There's no ${CARD_NAME[a]} waiting at ${pickup.name}.` };
+  const { currentPass } = await import("./pass-cards");
+  const tapped = (await currentPass())?.card.id;
+  const waiting = (await db.select().from(nearestCardBatches).where(and(eq(nearestCardBatches.passPickupId, pickup.id), eq(nearestCardBatches.purpose, PURPOSE[a])))).filter((c) => c.status === "active" && !c.draft && c.claimed < c.count);
+  const card = waiting.find((c) => c.id === tapped) ?? waiting[0];
+  if (!card) return { error: `There's no card waiting at ${pickup.name}.` };
+  const own = await alreadyHas(userId, a, card.id);
+  if (own) return { error: own };
   if ((await openHolds(card.id)).length) return { error: "That card has already been handed out." };
   const camp = card.passCampaignId ? await db.query.passCampaigns.findFirst({ where: eq(passCampaigns.id, card.passCampaignId) }) : null;
   if (!camp || passState(card, camp) !== "active") return { error: "That card isn't active right now." };
@@ -278,14 +292,24 @@ async function placeOf(p: Spot) {
 }
 
 /** Shared checks before someone links to a card the holder is passing. */
+/** One Black Card and one Golden Card per student (each kind counted on its own). */
+async function alreadyHas(userId: string, a: Audience, cardId: string): Promise<string | null> {
+  const { goldenFor } = await import("./golden");
+  const golden = !!(await goldenFor(cardId));
+  const mine = (await db.execute(sql`select 1 from pass_holds h where h.user_id = ${userId} and h.audience = ${a} and h.status <> 'expired'
+      and ${golden ? sql`` : sql`not `}exists (select 1 from golden_cards gx where gx.relay_batch_id = h.card_id) limit 1`)).rows.length;
+  if (golden && !mine && (await db.execute(sql`select 1 from golden_cards where claimed_by = ${userId} limit 1`)).rows.length) return "This account already has a Golden Card — it's one per student.";
+  return mine ? (golden ? "This account already has a Golden Card — it's one per student." : `This account already has a ${CARD_NAME[a]} — it's one per ${a === "student" ? "student" : "professional"}.`) : null;
+}
+
 async function canTake(userId: string, a: Audience, prev: Hold): Promise<string | null> {
   if (prev.userId === userId) return "You can't pass the card to yourself.";
   if (prev.deadlineAt && prev.deadlineAt.getTime() < Date.now()) return "The time to pass this card has run out.";
   const others = (await openHolds(prev.cardId)).filter((x) => x.status === "linked" && x.userId !== userId);
   if (others.some((x) => x.approvedAt)) return "Someone else is already claiming this card.";
   if (others.length) return "Someone else just scanned this card and is waiting for the holder to approve. If that's not you, ask the holder to tap \"That's not them\", then try again.";
-  const mine = (await db.execute(sql`select 1 from pass_holds where user_id = ${userId} and audience = ${a} and status <> 'expired' limit 1`)).rows.length;
-  if (mine) return `This account already has a ${CARD_NAME[a]} — it's one per ${a === "student" ? "student" : "professional"}.`;
+  const own = await alreadyHas(userId, a, prev.cardId);
+  if (own) return own;
   if (a === "student") { const r = await studentReady(userId); if (!r.ready) return `Verify you're a student first.`; }
   if (a === "pro") { const full = await platinumFullFor(userId); if (full) return full; }
   return null;
@@ -495,7 +519,7 @@ export type MyRelay = {
 
 /** Everything the account banner needs (and finishes a linked claim if they're now ready). */
 export async function myRelay(userId: string, a: Audience): Promise<MyRelay> {
-  let [h] = await db.select().from(passHolds).where(and(eq(passHolds.userId, userId), eq(passHolds.audience, a), sql`${passHolds.status} <> 'expired'`)).orderBy(sql`${passHolds.createdAt} desc`).limit(1);
+  let [h] = await db.select().from(passHolds).where(and(eq(passHolds.userId, userId), eq(passHolds.audience, a), sql`${passHolds.status} <> 'expired'`)).orderBy(sql`case when ${passHolds.status} in ('linked','holding') then 0 else 1 end`, sql`${passHolds.createdAt} desc`).limit(1);
   if (h?.status === "linked" && (await completeIfReady(h)).done) [h] = await db.select().from(passHolds).where(eq(passHolds.id, h.id));
   const ready = await readyFor(userId, a);
   const pickups = h ? [] : (await waitingPickups(a)).map((p) => ({ id: p.id, name: p.kind === "owner" ? `${p.name} (Nearest team)` : p.name, city: p.city, label: p.label }));
@@ -547,10 +571,10 @@ export async function relayMapCards(): Promise<MapCard[]> {
   const cards = (await db.execute(sql`select b.*, c.status as camp_status, c.valid_thru as camp_valid, c.total_cap, c.claimed as camp_claimed, c.kind as camp_kind,
       p.name as pickup_name, p.kind as pickup_kind, (p.public and p.materials_at is not null) as pickup_public, p.public as pickup_listed, p.city_name as pickup_city, p.lat as pickup_lat, p.lng as pickup_lng, p.street as pickup_street, p.zip as pickup_zip,
       exists (select 1 from pass_holds oh where oh.card_id = b.id and oh.status in ('linked','holding')) as moving,
-      (select regexp_replace(b2.pass_label, '^[Gg]old', 'Black') from nearest_card_batches b2 where b2.id = b.pass_replaced_by) as replaced_by_label,
-      (select regexp_replace(b3.pass_label, '^[Gg]old', 'Black') from nearest_card_batches b3 where b3.id = b.pass_replaces) as replaces_label
+      (select regexp_replace(b2.pass_label, '^Gold', 'Black') from nearest_card_batches b2 where b2.id = b.pass_replaced_by) as replaced_by_label,
+      (select regexp_replace(b3.pass_label, '^Gold', 'Black') from nearest_card_batches b3 where b3.id = b.pass_replaces) as replaces_label
     from nearest_card_batches b join pass_campaigns c on c.id = b.pass_campaign_id left join pass_pickups p on p.id = b.pass_pickup_id
-    where b.purpose = 'gold' and not b.draft and c.status <> 'draft' and b.status <> 'stopped' order by b.created_at`)).rows as Record<string, unknown>[];
+    where b.purpose = 'gold' and not b.draft and c.status <> 'draft' and b.status <> 'stopped' and not exists (select 1 from golden_cards gx where gx.relay_batch_id = b.id) order by b.created_at`)).rows as Record<string, unknown>[];
   const out: MapCard[] = [];
   for (const b of cards) {
     const holds = (await db.execute(sql`select seq, status, via, city_name, coalesce(ready_at, linked_at) as at, ready_at, deadline_at from pass_holds

@@ -21,7 +21,7 @@ export default async function GoldPrint({ params }: { params: Promise<{ id: stri
   // GRANTED Black Card — Student Edition (2026-12-05, owner): matte black with pearl/silver accents. Platinum was removed.
   const black = "linear-gradient(150deg,#141414 0%,#0A0A0A 45%,#1C1C1C 70%,#090909 100%)";
   const pearl = "#E9E6DF";
-  const label = (k.passLabel ?? "Black Card").replace(/^gold\b/i, "Black");
+  const label = (k.passLabel ?? "Black Card").replace(/^Gold\b/, "Black");
   return (
     <div className="printroot" style={{ background: "#fff", color: "#0A0A0A", minHeight: "100vh", padding: 24, display: "flex", flexDirection: "column", gap: 18, alignItems: "center" }}>
       <style>{`@page { margin: 0.4in } @media print { .noprint { display: none !important } .printroot { padding: 0 !important } }

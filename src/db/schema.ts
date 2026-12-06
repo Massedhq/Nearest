@@ -2508,7 +2508,7 @@ export const passLostReports = pgTable("pass_lost_reports", {
  * GRANTED Golden Cards (2026-12-05, owner): 25 one-of-a-kind printed gold cards (GOLD 01 … GOLD 25). Each has its own
  * 16-digit number + 4-digit code and its own value set by the main owner: a number of free services that last a number
  * of months, or a percent off every booking for a number of months (months null = forever). A student types the number
- * + code in Cards on their account (addCardToAccount → claimGolden in src/lib/golden.ts) — one Golden Card per student.
+ * … (2026-12-06: claimed through the relay like a Black Card — see relay_batch_id) — one Golden Card per student.
  * Claiming makes the perk as Nearest Cards (batch purpose "golden"): free → N free-service cards; percent → one
  * percent-off card at a time (kind "percent", amount_cents = basis points). Pro-honored like every Nearest Card.
  */
@@ -2525,13 +2525,17 @@ export const goldenCards = pgTable("golden_cards", {
   note: text("note"), // private
   claimedBy: uuid("claimed_by"), claimedAt: timestamp("claimed_at", { withTimezone: true }), claimedCity: text("claimed_city"),
   perkBatchId: uuid("perk_batch_id"), perkEndsAt: timestamp("perk_ends_at", { withTimezone: true }),
+  // 2026-12-06 (owner): a Golden Card is a physical tap card that works exactly like a Black Card (waits at a store → tap →
+  // vote → account → verify → the store's secret number releases it). relay_batch_id = its relay card row
+  // (nearest_card_batches purpose "gold", count 1). number/code are no longer used — Golden Cards aren't typed in.
+  relayBatchId: uuid("relay_batch_id"),
   failedAttempts: integer("failed_attempts").notNull().default(0),
   updatedBy: uuid("updated_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("golden_cards_seq_idx").on(t.seq), uniqueIndex("golden_cards_number_idx").on(t.number), index("golden_cards_claimed_by_idx").on(t.claimedBy)]);
+}, (t) => [uniqueIndex("golden_cards_seq_idx").on(t.seq), uniqueIndex("golden_cards_number_idx").on(t.number), index("golden_cards_claimed_by_idx").on(t.claimedBy), uniqueIndex("golden_cards_relay_idx").on(t.relayBatchId)]);
 
 /**
- * Black Card helpers (2026-12-05, owner): a separate staff login (/card-team) that can ONLY work the Black Cards —
+ * Black Card helpers (2026-12-05, owner): a separate staff login (/granted) that can ONLY work the Black Cards —
  * add stores, set a store's 6-digit secret number, put a card at a store, activate/pause cards, mark materials
  * dropped off (address shows on Nearest LIVE) and check a store's secret number — plus see Nearest LIVE.
  * The main owner creates and removes them on Admin → Black Cards.

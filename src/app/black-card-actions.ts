@@ -2,9 +2,9 @@
 import { revalidatePath } from "next/cache";
 import { randomBytes, randomInt } from "crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { db, adminMembers, cardHelpers, nearestCardBatches, passPickups, passPinTries, users } from "@/db";
+import { db, adminMembers, cardHelpers, goldenCards, nearestCardBatches, passPickups, passPinTries, users } from "@/db";
 import { logActivity } from "@/lib/log";
-import { BLACK_VALUE, STORE_PIN, cardActor, ensureBlackCampaign } from "@/lib/black-cards";
+import { BLACK_VALUE, STORE_PIN, cardActor, ensureBlackCampaign, freeStore } from "@/lib/black-cards";
 import { newCampaignNumber } from "@/lib/campaign-numbers";
 import { pinHash, PIN_TRIES } from "@/lib/relay";
 import { CARD_LIMITS } from "@/lib/nearest-cards";
@@ -16,7 +16,7 @@ import { CARD_LIMITS } from "@/lib/nearest-cards";
 type FormState = { error?: string; ok?: string };
 const s = (f: FormData, k: string, max = 200) => String(f.get(k) ?? "").trim().slice(0, max);
 const ID = /^[0-9a-f-]{36}$/;
-const refresh = () => { revalidatePath("/admin/black-cards"); revalidatePath("/card-team"); revalidatePath("/admin/gold"); revalidatePath("/admin/card-locations"); revalidatePath("/live"); };
+const refresh = () => { revalidatePath("/admin/black-cards"); revalidatePath("/granted"); revalidatePath("/admin/gold"); revalidatePath("/admin/card-locations"); revalidatePath("/live"); };
 async function actor() { const a = await cardActor(); if (!a) throw new Error("Not allowed"); return a; }
 async function blackCard(id: string) {
   const b = ID.test(id) ? await db.query.nearestCardBatches.findFirst({ where: eq(nearestCardBatches.id, id) }) : null;
@@ -28,6 +28,38 @@ async function store(id: string) {
 }
 const moving = async (cardId: string) => (await db.execute(sql`select 1 from pass_holds where card_id = ${cardId} and status in ('linked','holding') limit 1`)).rows.length > 0;
 
+/** A new store typed right into a card form (fields ns_name, ns_street, ns_city, ns_zip, ns_pin). null = none typed. */
+async function typedStore(form: FormData, a: { userId: string; role: string }): Promise<{ id: string; name: string; city: string } | { error: string } | null> {
+  const name = s(form, "ns_name", 100);
+  if (!name) return null;
+  return createStore(a, { name, street: s(form, "ns_street", 160), city: s(form, "ns_city", 80), zip: s(form, "ns_zip", 10), pin: s(form, "ns_pin", 8) });
+}
+
+async function createStore(a: { userId: string; role: string }, f: { name: string; street: string; city: string; zip: string; pin: string }): Promise<{ id: string; name: string; city: string; exact: boolean } | { error: string }> {
+  if (!f.name || !f.street || !f.city) return { error: "Type the store name, street address and city." };
+  if (f.zip && !/^\d{5}$/.test(f.zip)) return { error: "ZIP is 5 digits." };
+  if (!STORE_PIN.test(f.pin)) return { error: "Set the store's 6-digit secret number." };
+  const { geocode } = await import("@/lib/geocode");
+  const pt = await geocode(f.street, f.city, "TX", f.zip || null);
+  const { mainOwnerId } = await import("@/lib/partner");
+  const [p] = await db.insert(passPickups).values({ ownerId: (await mainOwnerId()) ?? a.userId, kind: "business", name: f.name, street: f.street, cityName: f.city, zip: f.zip || null,
+    lat: pt?.lat ?? null, lng: pt?.lng ?? null, pinHash: "x", public: false, active: true, createdBy: a.userId }).returning();
+  await db.update(passPickups).set({ pinHash: pinHash(p.id, f.pin), qrCode: randomBytes(6).toString("hex") }).where(eq(passPickups.id, p.id));
+  await logActivity({ actorUserId: a.userId, action: "black.store_added", targetType: "pass_pickup", targetId: p.id, after: { name: f.name, city: f.city, by: a.role } });
+  return { id: p.id, name: f.name, city: f.city, exact: !!pt?.exact };
+}
+
+/** The store chosen in a card form: the dropdown (an Available store) or a store typed in. */
+async function chosenStore(form: FormData, a: { userId: string; role: string }, cardId?: string): Promise<{ id: string; name: string; city: string | null } | { error: string } | null> {
+  const typed = await typedStore(form, a);
+  if (typed) return typed;
+  const sid = s(form, "store", 40);
+  if (!sid) return null;
+  if (!ID.test(sid)) return { error: "Choose a store." };
+  const p = await freeStore(sid, cardId);
+  return p ? { id: p.id, name: p.name, city: p.cityName } : { error: "That store already has a card waiting. Pick another store." };
+}
+
 /** Make a Black Card: name, how many times it can be passed (claims), and what each claim is worth. Starts paused-as-draft. */
 export async function makeBlackCard(_: FormState, form: FormData): Promise<FormState> {
   const a = await actor();
@@ -36,18 +68,20 @@ export async function makeBlackCard(_: FormState, form: FormData): Promise<FormS
   const kind = s(form, "value", 10) === "discount" ? "discount" : "free";
   const amount = kind === "discount" ? Math.round(Number(s(form, "amount", 6)) * 100) : CARD_LIMITS.freeMax;
   if (kind === "discount" && !(amount >= BLACK_VALUE.discountMin && amount <= BLACK_VALUE.discountMax)) return { error: `$ off: $${BLACK_VALUE.discountMin / 100} to $${BLACK_VALUE.discountMax / 100}.` };
+  const where = await chosenStore(form, a);
+  if (where && "error" in where) return { error: where.error };
   const camp = await ensureBlackCampaign(a.userId);
-  const n = Number((await db.execute(sql`select count(*)::int as n from nearest_card_batches where purpose = 'gold'`)).rows[0]?.n ?? 0) + 1;
+  const n = Number((await db.execute(sql`select count(*)::int as n from nearest_card_batches b where b.purpose = 'gold' and not exists (select 1 from golden_cards gx where gx.relay_batch_id = b.id)`)).rows[0]?.n ?? 0) + 1;
   const label = s(form, "label", 40) || `Black ${String(n).padStart(2, "0")}`;
   const number = await newCampaignNumber();
   const [b] = await db.insert(nearestCardBatches).values({
     name: `${camp.name} — ${label}`, kind, amountCents: amount, count, validThru: camp.validThru, status: "active", draft: true,
     sharedNumber: number, sharedCode: String(randomInt(1000, 10000)), distributorId: a.userId, purpose: "gold", passCampaignId: camp.id, passLabel: label,
-    passLaunchCity: s(form, "city", 80) || null, passCode: randomBytes(6).toString("hex"), createdBy: a.userId,
+    passLaunchCity: where?.city ?? null, passPickupId: where?.id ?? null, passCode: randomBytes(6).toString("hex"), createdBy: a.userId,
   }).returning();
-  await logActivity({ actorUserId: a.userId, action: "black.card_made", targetType: "card_batch", targetId: b.id, after: { label, count, kind, amount, by: a.role } });
+  await logActivity({ actorUserId: a.userId, action: "black.card_made", targetType: "card_batch", targetId: b.id, after: { label, count, kind, amount, store: where?.name ?? null, by: a.role } });
   refresh();
-  return { ok: `${label} made. Write its tap link on the card's chip, put it at a store, then tap Activate.` };
+  return { ok: `${label} made${where ? ` and assigned to ${where.name}` : ""}. Write its tap link on the card's chip, then tap Activate.` };
 }
 
 /** Change how many times a card can be passed (never below what it already gave) or its name. */
@@ -78,16 +112,18 @@ export async function setBlackCardOn(form: FormData) {
   refresh();
 }
 
-/** Put a card at a store (or take it back). Not while someone is in the middle of claiming it. */
-export async function assignBlackCard(form: FormData) {
+/** Put a card (Black or Golden) at a store — an Available store from the list or a new one typed in — or take it back. */
+export async function assignBlackCard(_: FormState, form: FormData): Promise<FormState> {
   const a = await actor();
   const b = await blackCard(s(form, "id", 40));
-  if (!b || (await moving(b.id))) return;
-  const sid = s(form, "store", 40);
-  const p = sid ? await store(sid) : null;
-  await db.update(nearestCardBatches).set({ passPickupId: p?.id ?? null, ...(p && !b.passLaunchCity ? { passLaunchCity: p.cityName } : {}) }).where(eq(nearestCardBatches.id, b.id));
-  await logActivity({ actorUserId: a.userId, action: "black.card_assigned", targetType: "card_batch", targetId: b.id, before: { store: b.passPickupId }, after: { store: p?.id ?? null, name: p?.name ?? null } });
+  if (!b) return { error: "Card not found." };
+  if (await moving(b.id)) return { error: "A student has this card right now, so it can't be moved." };
+  const where = await chosenStore(form, a, b.id);
+  if (where && "error" in where) return { error: where.error };
+  await db.update(nearestCardBatches).set({ passPickupId: where?.id ?? null, ...(where && !b.passLaunchCity ? { passLaunchCity: where.city } : {}) }).where(eq(nearestCardBatches.id, b.id));
+  await logActivity({ actorUserId: a.userId, action: "black.card_assigned", targetType: "card_batch", targetId: b.id, before: { store: b.passPickupId }, after: { store: where?.id ?? null, name: where?.name ?? null } });
   refresh();
+  return { ok: where ? `Assigned to ${where.name}.` : "Taken back — not at a store now." };
 }
 
 /** Add or edit a store: name, address and its 6-digit secret number (employees type it to release a card). */
@@ -109,13 +145,10 @@ export async function saveBlackStore(_: FormState, form: FormData): Promise<Form
     refresh();
     return { ok: `${name} saved.` };
   }
-  if (!pin) return { error: "Set the store's 6-digit secret number." };
-  const { mainOwnerId } = await import("@/lib/partner");
-  const [p] = await db.insert(passPickups).values({ ownerId: (await mainOwnerId()) ?? a.userId, kind: "business", ...values, pinHash: "x", public: false, active: true, createdBy: a.userId }).returning();
-  await db.update(passPickups).set({ pinHash: pinHash(p.id, pin), qrCode: randomBytes(6).toString("hex") }).where(eq(passPickups.id, p.id));
-  await logActivity({ actorUserId: a.userId, action: "black.store_added", targetType: "pass_pickup", targetId: p.id, after: { name, city, by: a.role } });
+  const made = await createStore(a, { name, street, city, zip, pin });
+  if ("error" in made) return { error: made.error };
   refresh();
-  return { ok: `${name} added${pt?.exact ? "" : " (we couldn't find that exact address — it shows at the city center)"}. Tap "Show on the map" when it's ready.` };
+  return { ok: `${name} added to Available stores${made.exact ? "" : " (we couldn't find that exact address — it shows at the city center)"}. Tap "Show on the map" when it's ready.` };
 }
 
 /**
@@ -144,6 +177,30 @@ export async function checkBlackStoreCode(_: FormState, form: FormData): Promise
   if (pinHash(p.id, pin) !== p.pinHash) { await db.insert(passPinTries).values({ userId: a.userId }); return { error: `That isn't ${p.name}'s secret number.` }; }
   await logActivity({ actorUserId: a.userId, action: "black.store_code_checked", targetType: "pass_pickup", targetId: p.id, after: { ok: true } });
   return { ok: `Verified — that's ${p.name}'s secret number.` };
+}
+
+// ───────── Golden Card value (main owner only) ─────────
+
+/** Set what a Golden Card gives — while it's unclaimed and nobody is in the middle of claiming it. */
+export async function saveGoldenCardValue(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  if (a.role !== "owner") return { error: "Only Avy sets what a Golden Card is worth." };
+  const id = s(form, "id", 40);
+  const g = ID.test(id) ? await db.query.goldenCards.findFirst({ where: eq(goldenCards.id, id) }) : null;
+  if (!g) return { error: "Card not found." };
+  if (g.status === "claimed") return { error: "This card was already claimed — its value is on the student's account and can't change." };
+  if (g.relayBatchId && (await moving(g.relayBatchId))) return { error: "A student is claiming this card right now." };
+  const { goldenProblem, goldenLabel } = await import("@/lib/golden");
+  const perk = s(form, "perk") === "percent_off" ? "percent_off" : "free_services";
+  const forever = perk === "percent_off" && s(form, "length") === "forever";
+  const v = { perk, freeCount: Number(s(form, "freeCount") || 1), percent: Number(s(form, "percent") || 0), months: forever ? null : Number(s(form, "months") || 0) || null };
+  const problem = goldenProblem(v);
+  if (problem) return { error: problem };
+  const after = { perk, freeCount: perk === "free_services" ? v.freeCount : g.freeCount, percentBp: perk === "percent_off" ? Math.round(v.percent * 100) : g.percentBp, months: v.months };
+  await db.update(goldenCards).set({ ...after, updatedBy: a.userId }).where(eq(goldenCards.id, g.id));
+  await logActivity({ actorUserId: a.userId, action: "golden.value_set", targetType: "golden_card", targetId: g.id, before: { perk: g.perk, freeCount: g.freeCount, percentBp: g.percentBp, months: g.months }, after });
+  refresh();
+  return { ok: `${goldenLabel(g.seq)} saved.` };
 }
 
 // ───────── helper logins (main owner only) ─────────

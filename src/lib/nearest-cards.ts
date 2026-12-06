@@ -184,13 +184,6 @@ export async function addCardToAccount(userId: string, rawNumber: string, rawCod
   };
   if (number.length !== 16) { await miss(); return { ok: false, error: "Enter all 16 digits from the front of the card." }; }
   if (code.length !== 3 && code.length !== 4) { await miss(); return { ok: false, error: "Enter the 3 or 4 digit code from the back of the card." }; }
-  // GRANTED Golden Card (25 one-of-a-kind cards, src/lib/golden.ts) — checked first, its own numbers.
-  const gold = await (await import("./golden")).claimGolden(userId, number, code);
-  if (gold) {
-    if (!gold.ok) { if (gold.miss) await miss(); return { ok: false, error: gold.error }; }
-    await db.insert(nearestCardAttempts).values({ userId, last4: last4(number), ok: true });
-    return { ok: true, amountCents: gold.amountCents, kind: gold.kind, last4: gold.last4, id: gold.id, golden: `${gold.label} — ${gold.value}` };
-  }
   // Nearest GRANTED Certificate Voucher: one shared number + code per campaign (src/lib/vouchers.ts).
   const { checkCampaign, activateVoucher } = await import("./vouchers");
   const camp = await checkCampaign(number, code);

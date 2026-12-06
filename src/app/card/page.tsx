@@ -33,7 +33,7 @@ export default async function CardLanding({ searchParams }: { searchParams: Prom
       <VoteFlow states={states.length ? states : ["TX"]} signedIn={viewer?.user?.accountType === "student"} tap={tap ? { name: tap.name } : undefined}
         friend={!!friend} friendEnded={sp.friend === "ended" || (sp.friend === "1" && !friend)}
         poster={poster ? { name: poster.name } : undefined} gift={!!gift} giftEnded={sp.gift === "ended" || (sp.gift === "1" && !gift)}
-        gold={!!gold} goldMessage={goldMsg ?? undefined} />
+        gold={!!gold} goldMessage={goldMsg ?? undefined} goldName={gold?.card.passLabel?.startsWith("GOLD ") ? "Golden Card" : "Black Card"} />
     </div>
   );
 }

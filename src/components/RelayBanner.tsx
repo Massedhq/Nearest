@@ -40,7 +40,8 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
   const r = await myRelay(userId, audience);
   const ctx = r.hold ? null : await relayContext(userId, audience);
   if (!live && !r.hold && !ctx) return null;
-  const name = CARD_NAME[audience];
+  const isGold = (ctx?.label ?? r.hold?.label ?? "").startsWith("GOLD "); // a Golden Card (2026-12-06) — same steps, its own name
+  const name = isGold ? "Golden Card" : CARD_NAME[audience];
   const next = audience === "student" ? "student" : "professional";
   const reward = audience === "student" ? "Black Card reward" : "guaranteed spot";
   const h = r.hold;
@@ -124,7 +125,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
     return (
       <section className="card" style={GOLD}>
         <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
-          <span className="eyebrow">GRANTED {audience === "student" ? "Black Card" : "Platinum"}</span>
+          <span className="eyebrow">GRANTED {audience === "student" ? (isGold ? "Golden Card" : "Black Card") : "Platinum"}</span>
           {r.ready.ready || audience === "pro" ? <span className="tag ok">Ready for a {name}</span> : <span className="tag warn">Not ready yet</span>}
         </div>
         <b className="disp h3" style={{ margin: 0 }}>{ctx.label}</b>
@@ -159,7 +160,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
   return (
     <section className="card" style={{ gap: 10 }}>
       <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
-        <span className="eyebrow">GRANTED {audience === "student" ? "Black Card" : "Platinum"}</span>
+        <span className="eyebrow">GRANTED {audience === "student" ? (isGold ? "Golden Card" : "Black Card") : "Platinum"}</span>
         {r.ready.ready ? <span className="tag ok">Ready for a {name}</span> : <span className="tag warn">Not ready yet</span>}
       </div>
       <span className="small">Find a {name} waiting at a store near you on <Link className="link" href="/live">Nearest LIVE</Link>, then scan the store&apos;s Nearest QR when you get there.{!r.ready.ready && r.ready.href ? <> First, <Link className="link" href={r.ready.href}>{(r.ready.missing ?? "").replace(/\.$/, "").toLowerCase()}</Link>.</> : null}</span>

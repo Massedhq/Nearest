@@ -39,7 +39,7 @@ export default async function CardLocations() {
   const storeName = new Map(stores.map((p) => [p.id, `${p.name}${p.cityName ? ` · ${p.cityName}` : ""}`]));
   const waiting = (id: string) => cards.filter((k) => k.pass_pickup_id === id && !k.moving);
   const cityOpts = DFW_CITIES.map((c) => c.name).sort();
-  const type = (_k: CardRow) => "Black Card";
+  const type = (k: CardRow) => (String(k.label ?? "").startsWith("GOLD ") ? "Golden Card" : "Black Card");
   const state = (k: CardRow) => (k.draft ? "Draft" : k.moving ? "Moving between people" : k.status === "active" ? (k.pass_pickup_id ? "Waiting at a store" : "Not at a store yet") : k.status[0].toUpperCase() + k.status.slice(1));
 
   return (
