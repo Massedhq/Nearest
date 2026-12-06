@@ -5,7 +5,10 @@ import type { Map as MLMap, Marker } from "maplibre-gl";
 import type { LiveMapData } from "@/lib/live/relay-map";
 
 /**
- * Nearest LIVE (redesign 2026-12-05, owner spec "Find the Gold. Follow the Black. Make your vote count."):
+ * Nearest LIVE, storefront look (2026-12-06, the owner-approved mobile reference): dark header with the Nearest LIVE logo,
+ * student hero photo, service photo tiles, perks strip with the "Look Good. Feel Good. Do You." signature, the GRANTED
+ * Experience banner with the real metal cards, a big map (full-screen button), Live Activity, Find Your City, three feature
+ * cards and the Get Started band. Photos live in /public/live. The logic underneath is unchanged from the 2026-12-05 version:
  * emerald / pearl / gold. Hero with the GRANTED Golden + Black cards, four live stats, then ONE permanent street map
  * (MapLibre + OpenFreeMap, recolored dark emerald) under six pill tabs — All Activity, Golden Cards, Black Card Relay,
  * Student Votes, Community Locations, Open Spots for Pros. Switching tabs only changes the markers, the legend and the
@@ -52,26 +55,28 @@ const BLACK = `<span class="nl-mk-black"><svg width="15" height="15" viewBox="0 
 const PIN = `<span class="nl-mk-blue"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span>`;
 const PLUS = `<span class="nl-mk-plus">+</span>`;
 
-/** Recolor the street style to the dark emerald look (owner spec): emerald land, sage roads, blue-green water, pearl labels. */
+/** Recolor the street style to the Nearest LIVE look (owner reference 2026-12-06): deep emerald land, gold roads, pearl labels. */
 function emerald(m: MLMap) {
   for (const l of m.getStyle().layers ?? []) {
     const id = l.id;
     try {
-      if (l.type === "background") m.setPaintProperty(id, "background-color", C.em);
+      if (l.type === "background") m.setPaintProperty(id, "background-color", "#0B1F16");
       else if (l.type === "fill") {
-        const c = /water/.test(id) ? "#1D4743" : /park|wood|grass|forest|landcover|landuse|golf|cemetery/.test(id) ? "#15321F" : /building/.test(id) ? "#1A3828" : "#13301F";
+        const c = /water/.test(id) ? "#123A35" : /park|wood|grass|forest|landcover|landuse|golf|cemetery/.test(id) ? "#0F2A1D" : /building/.test(id) ? "#163325" : "#0D2419";
         m.setPaintProperty(id, "fill-color", c);
         m.setPaintProperty(id, "fill-pattern", undefined as unknown as string);
-        if (/building/.test(id)) m.setPaintProperty(id, "fill-opacity", 0.55);
+        if (/building/.test(id)) m.setPaintProperty(id, "fill-opacity", 0.5);
       } else if (l.type === "fill-extrusion") m.setLayoutProperty(id, "visibility", "none");
       else if (l.type === "line") {
-        const c = /water|river|stream|canal/.test(id) ? "#2A5C57" : /motorway|trunk/.test(id) ? "#9DB3A4" : /primary|secondary/.test(id) ? "#7F9A88" : /boundary|admin/.test(id) ? "#476B58" : /rail/.test(id) ? "#3B5A48" : "#5A7666";
+        const c = /water|river|stream|canal/.test(id) ? "#1F5550" : /motorway|trunk/.test(id) ? "#D9BD79" : /primary|secondary/.test(id) ? "#A8894A" : /boundary|admin/.test(id) ? "#3E6450" : /rail/.test(id) ? "#2C4A3A" : "#5E6E4E";
         m.setPaintProperty(id, "line-color", c);
-        if (/casing/.test(id)) m.setPaintProperty(id, "line-opacity", 0.25);
+        if (/casing/.test(id)) m.setPaintProperty(id, "line-opacity", 0.18);
+        else if (/motorway|trunk/.test(id)) m.setPaintProperty(id, "line-opacity", 0.85);
+        else if (/primary|secondary/.test(id)) m.setPaintProperty(id, "line-opacity", 0.6);
       } else if (l.type === "symbol") {
         if (/poi|shield|oneway|aerialway/.test(id)) { m.setLayoutProperty(id, "visibility", "none"); continue; }
         m.setPaintProperty(id, "text-color", /water/.test(id) ? "#9CC7C0" : "#F5F3ED");
-        m.setPaintProperty(id, "text-halo-color", C.em);
+        m.setPaintProperty(id, "text-halo-color", "#0B1F16");
         m.setPaintProperty(id, "text-halo-width", 1.2);
       }
     } catch { /* a layer that doesn't take this property keeps its look */ }
@@ -148,6 +153,10 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [full, setFull] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const findRef = useRef<HTMLElement>(null);
+  const qRef = useRef<HTMLInputElement>(null);
 
   // The map (one, permanent)
   useEffect(() => {
@@ -167,6 +176,17 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
     })();
     return () => { gone = true; map.current?.remove(); map.current = null; };
   }, []);
+
+  // Full-screen map: resize the canvas, stop the page behind it from scrolling, Escape closes it
+  useEffect(() => {
+    const t = setTimeout(() => map.current?.resize(), 60);
+    if (!full) return () => clearTimeout(t);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
+    window.addEventListener("keydown", esc);
+    return () => { clearTimeout(t); document.body.style.overflow = prev; window.removeEventListener("keydown", esc); };
+  }, [full]);
 
   // Live updates + countdown tick
   useEffect(() => {
@@ -290,77 +310,139 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
     pros: [["plus", proCat ? `${proCat}: city with open spots` : "City with open spots for professionals"]],
   };
 
+  const CATS: [string, string][] = [["Nails", "nails"], ["Hair", "hair"], ["Barber", "barber"], ["Makeup", "makeup"], ["Lashes", "lashes"], ["Brows", "brows"], ["Skin", "skin"], ["Wellness", "wellness"]];
+  const PERKS: [string, string][] = [
+    ["Student-friendly prices", '<path d="M3 12.5V4h8.5l9 9-8.5 8.5z"/><circle cx="7.5" cy="8.5" r="1.4"/>'],
+    ["Book for school events", '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>'],
+    ["Homecoming, prom, graduation & more", '<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.5V16c3 2.4 8 2.4 11 0v-4.5M21.5 9.5v5"/>'],
+    ["Beauty, wellness & self-care", '<path d="M12 20c-4-1.5-7-5-7-9 2.6 0 5 1.2 7 3.5 2-2.3 4.4-3.5 7-3.5 0 4-3 7.5-7 9z"/><path d="M12 14.5C10.6 11.8 10.6 8 12 4.5c1.4 3.5 1.4 7.3 0 10z"/>'],
+    ["Safe & secure platform", '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'],
+  ];
+  const ICON = (d: string, size = 30) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: d }} />;
+
   return (
-    <div className="nl">
+    <div className={`nl${full ? " nl-isfull" : ""}`}>
       <header className="nl-head">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <a href="/" aria-label="Nearest home"><img src="/brand/nearest-wordmark-dark.png" alt="Nearest" className="nl-logo" /></a>
-        <span className="nl-live"><i aria-hidden="true" />LIVE</span>
+        <a href="/" aria-label="Nearest home" className="nl-brand">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/nearest-wordmark-pearl.png" alt="Nearest" className="nl-logo" />
+          <span className="nl-live"><i aria-hidden="true" />LIVE</span>
+        </a>
+        <div className="nl-headbtns">
+          <button type="button" aria-label="Search a city or ZIP code" onClick={() => { findRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => qRef.current?.focus(), 450); }}>{ICON('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>', 24)}</button>
+          <a href="/sign-in" aria-label="Sign in">{ICON('<circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.4-3.6 4.4-5.5 8-5.5s6.6 1.9 8 5.5"/>', 24)}</a>
+          <button type="button" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu((x) => !x)}>{ICON(menu ? '<path d="M6 6l12 12M18 6L6 18"/>' : '<path d="M4 7h16M4 12h16M4 17h16"/>', 24)}</button>
+        </div>
+        {menu && (
+          <nav className="nl-menu" aria-label="Menu">
+            <a href="/vote">Cast your student vote</a>
+            <a href="/sign-up">Create a student account</a>
+            <a href="/sign-in">Sign in</a>
+            <button type="button" onClick={() => { setMenu(false); go("gold"); }}>Golden Cards</button>
+            <button type="button" onClick={() => { setMenu(false); go("relay"); }}>Black Card Relay</button>
+            <button type="button" onClick={() => { setMenu(false); go("places"); }}>Community locations</button>
+            <a href="/pro/sign-up">For beauty &amp; wellness pros</a>
+          </nav>
+        )}
       </header>
 
       <section className="nl-hero">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="nl-hero-img" src="/live/hero-students.webp" alt="Five students smiling together outside on campus" />
+        <div className="nl-hero-shade" aria-hidden="true" />
         <div className="nl-hero-in">
-          <div className="nl-hero-copy">
-            <span className="nl-label nl-goldtxt">{data.totals.goldenTotal} GOLDEN CARDS · 199 DFW CITIES</span>
-            <h1>Find the Gold.<br />Follow the Black.<br />Make your vote count.</h1>
-            <p>Beauty, grooming and self-care. Student-priced. Closer to you.</p>
-            <a className="nl-goldbtn nl-desk" href="/vote">Cast your student vote</a>
-          </div>
-          <div className="nl-cards" aria-hidden="true">
-            <div className="nl-card nl-card-gold">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/nearest-wordmark-dark.png" alt="" />
-              <b>GRANTED</b><small>GOLD EDITION</small><span className="nl-shine" />
-            </div>
-            <div className="nl-card nl-card-black">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/nearest-wordmark-dark.png" alt="" />
-              <b>GRANTED</b><small>STUDENT EDITION</small>
-            </div>
-          </div>
-          <a className="nl-goldbtn nl-mob" href="/vote">Cast your student vote</a>
+          <span className="nl-eyebrow">{data.totals.goldenTotal} GOLDEN CARDS <i aria-hidden="true">|</i> 199 DFW CITIES</span>
+          <h1>Student Beauty &amp; Self-Care <em>Made Easy</em></h1>
+          <p>Find trusted beauty, grooming and wellness professionals at student-friendly prices — all in one place.</p>
+          <a className="nl-goldbtn" href="/vote">Cast Your Student Vote <span aria-hidden="true">→</span></a>
         </div>
       </section>
 
-      <section className="nl-stats" aria-label="Campaign totals">
-        <div><b><Count n={data.totals.goldenCollected} /> / {data.totals.goldenTotal}</b><span>Golden Cards collected</span></div>
-        <div><b><Count n={data.totals.blackActive} /></b><span>Black Cards in circulation</span></div>
-        <div><b><Count n={data.totals.votes} /></b><span>Total student votes</span></div>
-        <div><b><Count n={data.totals.citiesReached} /></b><span>Cities reached</span></div>
+      <section className="nl-catsec" aria-label="Services">
+        <div className="nl-cats">
+          {CATS.map(([label, img]) => (
+            <figure key={img} className="nl-cat-tile">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/live/cat-${img}.webp`} alt="" loading="lazy" />
+              <figcaption>{label}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+
+      <section className="nl-perks" aria-label="Why Nearest">
+        <div className="nl-perks-in">
+          <ul>
+            {PERKS.map(([t, d]) => <li key={t}><span className="nl-perk-ic">{ICON(d, 34)}</span><span>{t}</span></li>)}
+          </ul>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="nl-sig" src="/live/look-good.png" alt="Look Good. Feel Good. Do You." loading="lazy" />
+        </div>
+      </section>
+
+      <section className="nl-granted">
+        <div className="nl-granted-in">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/live/granted-cards.webp" alt="The Nearest GRANTED Gold Edition and Black Edition cards" className="nl-granted-img" loading="lazy" />
+          <div className="nl-granted-copy">
+            <h2>The Nearest <span>GRANTED</span> Experience</h2>
+            <p>Find the Gold. Follow the Black. Make Your Vote Count.</p>
+            <button type="button" className="nl-goldbtn" onClick={() => go("all")}>Learn How It Works <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
       </section>
 
       <main className="nl-wrap">
-        <div className="nl-explore">
-          <h2>Explore Nearest LIVE</h2>
-          <select value={region} onChange={(e) => setArea(e.target.value as "DFW" | "Texas")} aria-label="Region"><option value="DFW">DFW</option><option value="Texas">Texas</option></select>
-        </div>
-        <form onSubmit={search} className="nl-search">
-          <input value={q} onChange={(e) => setQ(e.target.value)} list="nl-cities" placeholder="Search city or ZIP code" aria-label="Search a city or ZIP code" />
-          <datalist id="nl-cities">{proCities.map((n) => <option key={n} value={n} />)}</datalist>
-          <button type="submit">Search</button>
-        </form>
-        {msg && <p className="nl-note">{msg}</p>}
-
         <div ref={mapTop} className="nl-anchor" />
-        <nav className="nl-tabs" aria-label="Nearest LIVE sections">
-          {TABS.map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => go(k)}>{l}</button>)}
-        </nav>
-
-        <div className="nl-map">
-          <div ref={box} style={{ position: "absolute", inset: 0 }} />
-          <span className="nl-region">{region === "DFW" ? "DALLAS–FORT WORTH" : "TEXAS"}</span>
-          <div className="nl-ctrl">
-            <button type="button" aria-label="Zoom in" onClick={() => map.current?.zoomIn()}>+</button>
-            <button type="button" aria-label="Zoom out" onClick={() => map.current?.zoomOut()}>−</button>
-            <button type="button" aria-label="Reset map view" onClick={() => setArea(region)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="12" cy="12" r="6" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg></button>
+        <div className={`nl-mapcard${full ? " full" : ""}`}>
+          <div className="nl-map">
+            <div ref={box} style={{ position: "absolute", inset: 0 }} />
+            <span className="nl-region">{region === "DFW" ? "DFW LIVE ACTIVITY" : "TEXAS LIVE ACTIVITY"}</span>
+            <div className="nl-ctrl">
+              <button type="button" aria-label={full ? "Exit full screen" : "Full screen map"} onClick={() => setFull((x) => !x)}>{ICON(full ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>' : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', 18)}</button>
+              <button type="button" aria-label="Zoom in" onClick={() => map.current?.zoomIn()}>+</button>
+              <button type="button" aria-label="Zoom out" onClick={() => map.current?.zoomOut()}>−</button>
+              <button type="button" aria-label="Reset map view" onClick={() => setArea(region)}>{ICON('<circle cx="12" cy="12" r="6"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>', 17)}</button>
+            </div>
+            {full && (
+              <div className="nl-fulltabs">
+                {TABS.map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+              </div>
+            )}
+            {failed && <div className="nl-fail">The street map couldn&apos;t load right now. Check your connection and refresh the page.</div>}
           </div>
-          {failed && <div className="nl-fail">The street map couldn&apos;t load right now. Check your connection and refresh the page.</div>}
+          <div className="nl-legend">
+            {legend[tab].map(([k, l]) => <span key={k + l}><i className={`lg-${k}`} />{l}</span>)}
+          </div>
         </div>
-        <div className="nl-legend">
-          {legend[tab].map(([k, l]) => <span key={k + l}><i className={`lg-${k}`} />{l}</span>)}
-          <span className="nl-note">Cities only — never where a person is. Cards aren&apos;t GPS-tracked.</span>
-        </div>
+        <p className="nl-note center">Cities only — never where a person is. Cards aren&apos;t GPS-tracked.</p>
 
+        <section className="nl-box" aria-label="Live activity">
+          <h2 className="nl-boxh">Live Activity</h2>
+          <div className="nl-stats">
+            <div><b><Count n={data.totals.goldenCollected} /> / {data.totals.goldenTotal}</b><span>Golden Cards Collected</span></div>
+            <div><b><Count n={data.totals.blackActive} /></b><span>Black Cards in Circulation</span></div>
+            <div><b><Count n={data.totals.votes} /></b><span>Total Student Votes</span></div>
+            <div><b><Count n={data.totals.citiesReached} /></b><span>Cities Reached</span></div>
+          </div>
+        </section>
+
+        <section className="nl-box" ref={findRef} aria-label="Find your city">
+          <h2 className="nl-boxh">Find Your City</h2>
+          <div className="nl-findrow">
+            <select value={region} onChange={(e) => setArea(e.target.value as "DFW" | "Texas")} aria-label="Region"><option value="DFW">DFW</option><option value="Texas">Texas</option></select>
+            <form onSubmit={search} className="nl-search">
+              {ICON('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>', 18)}
+              <input ref={qRef} value={q} onChange={(e) => setQ(e.target.value)} list="nl-cities" placeholder="Search city or ZIP code" aria-label="Search a city or ZIP code" />
+              <datalist id="nl-cities">{proCities.map((n) => <option key={n} value={n} />)}</datalist>
+              <button type="submit">Search</button>
+            </form>
+          </div>
+          {msg && <p className="nl-note">{msg}</p>}
+          <nav className="nl-tabs" aria-label="Nearest LIVE sections">
+            {TABS.map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => go(k)}>{l}</button>)}
+          </nav>
+        </section>
         {cityInfo && (
           <section className="nl-city" aria-live="polite">
             <div className="nl-city-top"><h3>{city}</h3><button type="button" className="nl-x" aria-label="Close" onClick={() => setCity(null)}>×</button></div>
@@ -640,7 +722,39 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
             <a className="nl-goldbtn wide" href="/pro/sign-up">Join Nearest as a professional</a>
           </section>
         )}
+
+        <section className="nl-feats" aria-label="Explore">
+          <div className="nl-feat">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/live/student-1.webp" alt="" loading="lazy" />
+            <div><h3>The Golden Collection</h3><span className="nl-chip gold">{goldLeft} Remaining</span><button type="button" className="nl-goldbtn sm" onClick={() => go("gold")}>View Activity <span aria-hidden="true">→</span></button></div>
+          </div>
+          <div className="nl-feat">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/live/student-2.webp" alt="" loading="lazy" />
+            <div><h3>The Black Card Relay</h3><span className="nl-chip">{data.totals.handoffs} Confirmed Handoff{data.totals.handoffs === 1 ? "" : "s"}</span><button type="button" className="nl-goldbtn sm" onClick={() => go("relay")}>Explore Relay <span aria-hidden="true">→</span></button></div>
+          </div>
+          <div className="nl-feat">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/live/pro-portrait.webp" alt="" loading="lazy" />
+            <div><h3>For Beauty &amp; Wellness Pros</h3><p>View demand and open registration spots in your city.</p><button type="button" className="nl-goldbtn sm" onClick={() => go("pros")}>Explore Opportunities <span aria-hidden="true">→</span></button></div>
+          </div>
+        </section>
       </main>
+
+      <section className="nl-foot">
+        <div className="nl-foot-in">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="nl-foot-photo" src="/live/student-1.webp" alt="" loading="lazy" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="nl-foot-sig" src="/live/look-good.png" alt="Look Good. Feel Good. Do You." loading="lazy" />
+          <div className="nl-foot-cta">
+            <h2>Get Started Today</h2>
+            <p><span>✓ Vote</span><span>✓ Book</span><span>✓ Save</span></p>
+            <a className="nl-goldbtn" href="/sign-up">Create Student Account <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </section>
 
       <nav className="nl-bottom" aria-label="Nearest LIVE">
         {BOTTOM.map(([k, l, d]) => (
@@ -656,157 +770,220 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
 }
 
 const CSS = `
-.nl{--em:#10271D;--em2:#1C412E;--pearl:#F5F3ED;--white:#FFFDFA;--gold:#D9BD79;--black:#090C0A;--sage:#E3EDE0;--line:#DEDAD0;--muted:#5F6B63;
-  background:var(--pearl);color:var(--em);min-height:100vh;font-family:var(--font-body,Manrope,system-ui);padding-bottom:84px}
+.nl{--em:#10271D;--em2:#1C412E;--deep:#0A1C14;--pearl:#F5F3ED;--cream:#F7F2E8;--white:#FFFDF8;--gold:#D9BD79;--goldd:#9C7A2E;--black:#090C0A;--sage:#E3EDE0;--line:#E6DECD;--muted:#5F6B63;
+  --g:linear-gradient(180deg,#F6E3AE 0%,#DDBB6C 52%,#C29A48 100%);--display:var(--font-display,'Bodoni Moda',serif);
+  background:var(--cream);color:var(--em);min-height:100vh;font-family:var(--font-body,Manrope,system-ui);padding-bottom:84px}
 .nl *{box-sizing:border-box}
-.nl-head{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:var(--pearl);border-bottom:1px solid var(--line)}
-.nl-logo{height:34px;width:auto;display:block}
-.nl-live{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:.22em;color:var(--em2)}
-.nl-live i{width:8px;height:8px;border-radius:50%;background:#2E9E62;box-shadow:0 0 0 0 rgba(46,158,98,.6);animation:nlpulse 2s infinite}
-@keyframes nlpulse{0%{box-shadow:0 0 0 0 rgba(46,158,98,.55)}70%{box-shadow:0 0 0 9px rgba(46,158,98,0)}100%{box-shadow:0 0 0 0 rgba(46,158,98,0)}}
-.nl-label{font-size:11.5px;letter-spacing:.24em;font-weight:800;color:var(--em2);text-transform:uppercase}
-.nl-goldtxt{color:var(--gold)}
-.nl-hero{background:radial-gradient(120% 90% at 85% 10%,#2A5A41 0%,var(--em2) 35%,var(--em) 75%);color:var(--white)}
-.nl-hero-in{max-width:1120px;margin:0 auto;padding:36px 20px 34px;display:grid;gap:26px}
-.nl-hero h1{font-family:var(--font-display,'Bodoni Moda',serif);font-weight:500;font-size:clamp(38px,8.5vw,66px);line-height:1.02;margin:12px 0 14px;color:var(--white)}
-.nl-hero p{margin:0;font-size:16.5px;color:#D8E2DA;max-width:440px}
-.nl-cards{position:relative;height:200px;max-width:440px;width:100%;margin:0 auto}
-.nl-card{position:absolute;width:62%;aspect-ratio:1.586;border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;overflow:hidden;box-shadow:0 22px 40px rgba(0,0,0,.45),0 2px 0 rgba(255,255,255,.08) inset}
-.nl-card img{position:absolute;top:14px;left:16px;height:22%;width:auto}
-.nl-card b{font-family:var(--font-display,'Bodoni Moda',serif);font-weight:600;font-size:clamp(18px,4.6vw,26px);letter-spacing:.12em}
-.nl-card small{font-size:8.5px;letter-spacing:.32em;font-weight:700}
-.nl-card-gold{left:0;top:18px;transform:rotate(-8deg);background:linear-gradient(125deg,#9C7A2E 0%,#E9D08C 26%,#C9A24E 48%,#F6E6B4 64%,#B48A36 84%,#E2C473 100%);color:#2A2210;z-index:2;animation:nlfloat 6s ease-in-out infinite}
-.nl-card-black{right:0;top:12px;transform:rotate(7deg);background:linear-gradient(150deg,#1D1F1E 0%,#0A0C0B 50%,#202221 72%,#080908 100%);color:#E9E6DF;border:1px solid #2C2F2D;animation:nlfloat2 7s ease-in-out infinite}
-.nl-card-black img{filter:brightness(0) invert(.9)}
-.nl-card-black small{color:#B5B2AA}
-.nl-shine{position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.55) 50%,transparent 58%);transform:translateX(-60%);animation:nlshine 5.5s ease-in-out infinite}
-@keyframes nlshine{0%,55%{transform:translateX(-60%)}85%,100%{transform:translateX(60%)}}
-@keyframes nlfloat{0%,100%{transform:rotate(-8deg) translateY(0)}50%{transform:rotate(-8deg) translateY(-6px)}}
-@keyframes nlfloat2{0%,100%{transform:rotate(7deg) translateY(0)}50%{transform:rotate(7deg) translateY(-4px)}}
-.nl-goldbtn{display:block;text-align:center;background:var(--gold);color:var(--em);border:0;border-radius:12px;padding:14px 18px;font-weight:800;font-size:15px;text-decoration:none;cursor:pointer;transition:transform .15s,box-shadow .15s}
-.nl-goldbtn:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.nl-head{position:sticky;top:0;z-index:40;display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:rgba(10,28,20,.96);backdrop-filter:blur(10px);border-bottom:1px solid rgba(217,189,121,.22)}
+.nl-brand{display:flex;flex-direction:column;align-items:center;gap:0;text-decoration:none}
+.nl-logo{height:40px;width:auto;display:block}
+.nl-live{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:800;letter-spacing:.42em;color:var(--pearl);margin-top:-2px;padding-left:.42em}
+.nl-live i{width:6px;height:6px;border-radius:50%;background:#2E9E62;animation:nlpulse 2s infinite}
+@keyframes nlpulse{0%{box-shadow:0 0 0 0 rgba(46,158,98,.55)}70%{box-shadow:0 0 0 8px rgba(46,158,98,0)}100%{box-shadow:0 0 0 0 rgba(46,158,98,0)}}
+.nl-headbtns{display:flex;gap:4px;align-items:center}
+.nl-headbtns button,.nl-headbtns a{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:0;background:none;color:var(--pearl);cursor:pointer;border-radius:12px}
+.nl-headbtns button:hover,.nl-headbtns a:hover{background:rgba(245,243,237,.08)}
+.nl-menu{position:absolute;right:12px;top:calc(100% + 6px);width:min(300px,calc(100vw - 24px));background:var(--deep);border:1px solid rgba(217,189,121,.3);border-radius:18px;padding:8px;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.4);animation:nlin .2s ease}
+.nl-menu a,.nl-menu button{display:block;text-align:left;padding:14px 14px;border:0;background:none;color:var(--pearl);font:600 15px var(--font-body,Manrope,system-ui);text-decoration:none;border-radius:12px;cursor:pointer}
+.nl-menu a:hover,.nl-menu button:hover{background:rgba(217,189,121,.12);color:#F6E3AE}
+.nl-hero{position:relative;min-height:640px;display:flex;align-items:flex-end;overflow:hidden;background:var(--deep);color:var(--white)}
+.nl-hero-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 30%}
+.nl-hero-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,28,20,.05) 0%,rgba(10,28,20,.15) 35%,rgba(10,28,20,.82) 72%,rgba(10,28,20,.97) 100%)}
+.nl-hero-in{position:relative;z-index:1;width:100%;max-width:1240px;margin:0 auto;padding:300px 22px 40px;display:flex;flex-direction:column;gap:16px}
+.nl-eyebrow{font-size:12px;font-weight:700;letter-spacing:.2em;color:var(--pearl)}
+.nl-eyebrow i{font-style:normal;color:var(--gold);margin:0 8px}
+.nl-hero h1{font-family:var(--display);font-weight:600;font-size:clamp(40px,10.5vw,76px);line-height:1.02;margin:0;color:var(--white);letter-spacing:-.01em;max-width:620px}
+.nl-hero h1 em{display:block;font-weight:500;font-style:italic;color:#F3DFA6}
+.nl-hero p{margin:0;font-size:17px;line-height:1.6;color:#E2DED3;max-width:430px}
+.nl-hero .nl-goldbtn{align-self:flex-start;margin-top:8px}
+@media(min-width:900px){.nl-hero{min-height:680px;align-items:center}.nl-hero-img{object-position:center 12%}.nl-hero-shade{background:linear-gradient(90deg,rgba(10,28,20,.96) 0%,rgba(10,28,20,.82) 34%,rgba(10,28,20,.15) 62%,rgba(10,28,20,0) 100%)}.nl-hero-in{padding:90px 40px}}
+.nl-goldbtn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:54px;background:var(--g);color:#1E1606;border:0;border-radius:999px;padding:0 30px;font-weight:800;font-size:16px;text-decoration:none;cursor:pointer;box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 10px 24px rgba(156,122,46,.28);transition:transform .15s,box-shadow .15s}
+.nl-goldbtn:hover{transform:translateY(-1px);box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 14px 30px rgba(156,122,46,.38)}
+.nl-goldbtn.sm{min-height:46px;padding:0 20px;font-size:14px;white-space:nowrap}
 .nl-goldbtn.wide,.nl-btn.wide{width:100%;margin-top:6px}
-.nl-desk{display:none}
-@media(min-width:880px){.nl-hero-in{grid-template-columns:1.05fr 1fr;align-items:center;padding:56px 24px}.nl-desk{display:inline-block;margin-top:24px}.nl-mob{display:none}.nl-cards{height:250px}}
-.nl-stats{display:grid;grid-template-columns:repeat(2,1fr);background:var(--white);border-bottom:1px solid var(--line)}
-.nl-stats div{display:flex;flex-direction:column;align-items:center;text-align:center;padding:20px 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
-.nl-stats div:nth-child(2n){border-right:0}
-.nl-stats b{font-family:var(--font-display,'Bodoni Moda',serif);font-weight:500;font-size:clamp(30px,7vw,44px);line-height:1}
-.nl-stats span{font-size:12.5px;color:var(--muted);margin-top:6px}
-@media(min-width:880px){.nl-stats{grid-template-columns:repeat(4,1fr);max-width:1120px;margin:0 auto;border:0}.nl-stats div{border-bottom:0;border-right:1px solid var(--line)!important}.nl-stats div:last-child{border-right:0!important}}
-.nl-wrap{max-width:1120px;margin:0 auto;padding:26px 18px 30px;display:flex;flex-direction:column;gap:12px}
-.nl-explore{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.nl-explore h2,.nl-h{font-family:var(--font-display,'Bodoni Moda',serif);font-weight:500;font-size:clamp(28px,6vw,40px);line-height:1.08;margin:0;color:var(--em)}
-.nl-h.light{color:var(--white)}
-.nl-explore select,.nl-f select,.nl-f input,.nl-f textarea{border:1px solid var(--line);background:var(--white);color:var(--em);border-radius:10px;padding:10px 12px;font:15px var(--font-body,Manrope,system-ui)}
-.nl-search{display:flex;gap:8px}
-.nl-search input{flex:1;min-width:0;border:1px solid var(--line);background:var(--white);border-radius:12px;padding:13px 14px;font-size:16px;color:var(--em)}
-.nl-search button,.nl-btn{background:var(--em2);color:var(--white);border:0;border-radius:12px;padding:12px 18px;font-weight:800;font-size:14.5px;cursor:pointer;text-decoration:none;text-align:center;display:inline-block;transition:background .15s}
-.nl-btn:hover,.nl-search button:hover{background:var(--em)}
-.nl-btn.ghost{background:transparent;color:var(--em2);border:1.5px solid var(--em2)}
-.nl-anchor{scroll-margin-top:8px}
-.nl-tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:4px 0;margin-top:6px;-webkit-overflow-scrolling:touch}
-.nl-tabs::-webkit-scrollbar{display:none}
-.nl-tabs button{flex:0 0 auto;border:1px solid var(--line);background:var(--pearl);color:var(--em2);border-radius:999px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer;transition:background .2s,color .2s}
-.nl-tabs button[aria-pressed=true]{background:var(--em2);color:var(--white);border-color:var(--em2)}
-.nl-map{position:relative;height:min(52vh,380px);min-height:340px;border-radius:20px;overflow:hidden;background:var(--em);box-shadow:0 10px 30px rgba(16,39,29,.18)}
-@media(min-width:880px){.nl-map{height:560px}}
-.nl-region{position:absolute;top:12px;left:12px;z-index:2;background:rgba(9,12,10,.55);color:var(--pearl);font-size:11px;letter-spacing:.2em;font-weight:700;padding:7px 11px;border-radius:8px;pointer-events:none}
-.nl-ctrl{position:absolute;top:12px;right:12px;z-index:2;display:flex;flex-direction:column;gap:6px}
-.nl-ctrl button{width:38px;height:38px;border-radius:10px;border:0;background:var(--white);color:var(--em);font-size:20px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.nl-catsec{background:var(--deep);padding:6px 0 26px}
+.nl-cats{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 20px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-width:1240px;margin:0 auto}
+.nl-cats::-webkit-scrollbar{display:none}
+.nl-cat-tile{position:relative;flex:0 0 132px;aspect-ratio:4/5;margin:0;border-radius:16px;overflow:hidden;scroll-snap-align:start;border:1.5px solid rgba(217,189,121,.75);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.nl-cat-tile img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s ease}
+.nl-cat-tile:hover img{transform:scale(1.05)}
+.nl-cat-tile figcaption{position:absolute;inset:auto 0 0 0;padding:28px 8px 12px;text-align:center;font-weight:800;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#fff;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.72))}
+@media(min-width:900px){.nl-cats{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));overflow:visible;padding:4px 40px 6px}.nl-cat-tile{flex:none}}
+.nl-perks{background:var(--em);color:var(--pearl);border-top:1px solid rgba(217,189,121,.18)}
+.nl-perks-in{max-width:1240px;margin:0 auto;padding:34px 22px 38px;display:flex;flex-direction:column;align-items:center;gap:30px}
+.nl-perks ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 18px;width:100%}
+.nl-perks li{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;font-size:12.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;line-height:1.45}
+.nl-perks li:last-child{grid-column:1/-1}
+.nl-perk-ic{color:var(--gold)}
+.nl-sig{width:min(300px,80%);height:auto}
+@media(min-width:900px){.nl-perks-in{flex-direction:row;padding:30px 40px;gap:20px}.nl-perks ul{grid-template-columns:repeat(5,minmax(0,1fr));gap:0;flex:1}.nl-perks li{padding:0 14px;border-right:1px solid rgba(217,189,121,.3)}.nl-perks li:last-child{grid-column:auto}.nl-sig{width:250px;flex:0 0 auto;margin-left:14px}}
+.nl-granted{background:linear-gradient(180deg,#F3EAD6,#FBF7EE);border-bottom:1px solid var(--line)}
+.nl-granted-in{max-width:1240px;margin:0 auto;display:flex;flex-direction:column}
+.nl-granted-img{width:100%;height:auto;display:block}
+.nl-granted-copy{padding:26px 22px 34px;display:flex;flex-direction:column;gap:12px}
+.nl-granted h2{font-family:var(--display);font-weight:600;font-size:clamp(30px,7.4vw,46px);line-height:1.06;margin:0;color:var(--em)}
+.nl-granted h2 span{letter-spacing:.04em}
+.nl-granted p{margin:0;font-size:17px;line-height:1.55;color:#2E3B33}
+.nl-granted .nl-goldbtn{align-self:flex-start;margin-top:6px}
+@media(min-width:900px){.nl-granted-in{flex-direction:row;align-items:center}.nl-granted-img{width:56%}.nl-granted-copy{padding:40px 44px}}
+.nl-wrap{max-width:1240px;margin:0 auto;padding:30px 16px 40px;display:flex;flex-direction:column;gap:16px}
+@media(min-width:900px){.nl-wrap{padding:48px 40px 56px;gap:22px}}
+.nl-anchor{scroll-margin-top:76px}
+.nl-mapcard{background:#0B1F16;border-radius:24px;overflow:hidden;box-shadow:0 24px 50px rgba(10,28,20,.28);border:1px solid rgba(217,189,121,.25)}
+.nl-map{position:relative;height:clamp(460px,72vh,640px);background:#0B1F16}
+@media(min-width:900px){.nl-map{height:760px}}
+.nl-mapcard.full{position:fixed;inset:0;z-index:1000;border-radius:0;border:0;display:flex;flex-direction:column}
+.nl-mapcard.full .nl-map{flex:1;height:auto}
+.nl-region{position:absolute;top:14px;left:14px;z-index:2;background:rgba(10,28,20,.82);color:#F3DFA6;border:1px solid rgba(217,189,121,.6);font-size:12px;letter-spacing:.16em;font-weight:800;padding:9px 14px;border-radius:999px;pointer-events:none}
+.nl-ctrl{position:absolute;top:14px;right:14px;z-index:2;display:flex;flex-direction:column;gap:8px}
+.nl-ctrl button{width:44px;height:44px;border-radius:12px;border:0;background:var(--white);color:var(--em);font-size:22px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.nl-ctrl button:first-child{background:var(--g);color:#1E1606}
+.nl-fulltabs{position:absolute;left:12px;right:70px;bottom:14px;z-index:2;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.nl-fulltabs::-webkit-scrollbar{display:none}
+.nl-fulltabs button{flex:0 0 auto;min-height:42px;border:1px solid rgba(217,189,121,.5);background:rgba(10,28,20,.85);color:var(--pearl);border-radius:999px;padding:0 16px;font:700 13.5px var(--font-body,Manrope,system-ui);cursor:pointer}
+.nl-fulltabs button[aria-pressed=true]{background:var(--g);color:#1E1606;border-color:transparent}
 .nl-fail{position:absolute;inset:auto 12px 12px 12px;z-index:3;background:var(--white);border-radius:12px;padding:10px 12px;font-size:13px}
 .nl-mk{border:0;background:none;padding:0;cursor:pointer;transition:transform .2s}
 .nl-mk:hover{transform:scale(1.08)}
-.nl-mk-gold,.nl-mk-black,.nl-mk-blue,.nl-mk-plus,.nl-mk-vote{display:flex;align-items:center;justify-content:center;border-radius:50%;box-shadow:0 0 0 5px rgba(255,255,255,.08),0 3px 10px rgba(0,0,0,.4)}
-.nl-mk-gold{width:34px;height:34px;background:linear-gradient(135deg,#B8923F,#F0DB9C 50%,#C9A24E);border:2px solid #F5F3ED}
-.nl-mk-black{width:32px;height:32px;background:#090C0A;border:2px solid #E9E6DF;border-radius:9px}
-.nl-mk-blue{width:30px;height:30px;background:#5B83A6;border:2px solid #F5F3ED}
-.nl-mk-plus{width:28px;height:28px;background:#F5F3ED;color:#10271D;font:800 17px/1 Manrope,system-ui;border:1.5px solid #C9C4B8}
-.nl-mk-vote{background:#2E7D4F;color:#fff;font:800 12px Manrope,system-ui;border:2px solid #E3EDE0}
-.nl-legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12.5px;color:#3F4A43;align-items:center}
-.nl-legend span,.nl-ways span{display:inline-flex;align-items:center;gap:7px}
-.nl i[class^=lg-]{display:inline-block;width:12px;height:12px;border-radius:50%;flex:0 0 auto}
-.nl .lg-gold{background:linear-gradient(135deg,#B8923F,#F0DB9C,#C9A24E)}.nl .lg-black{background:#090C0A;border-radius:3px!important}.nl .lg-vote{background:#2E7D4F}.nl .lg-blue{background:#5B83A6}.nl .lg-plus{background:#F5F3ED;border:1.5px solid #9C978B}.nl .lg-plain{background:#C9C4B8}
+.nl-mk-gold,.nl-mk-black,.nl-mk-blue,.nl-mk-plus,.nl-mk-vote{display:flex;align-items:center;justify-content:center;border-radius:50%;box-shadow:0 0 0 5px rgba(217,189,121,.10),0 4px 12px rgba(0,0,0,.5)}
+.nl-mk-gold{width:36px;height:36px;background:linear-gradient(135deg,#B8923F,#F0DB9C 50%,#C9A24E);border:2px solid #FFF6DC}
+.nl-mk-black{width:34px;height:34px;background:#090C0A;border:2px solid #E9E6DF;border-radius:9px}
+.nl-mk-blue{width:32px;height:32px;background:#3E73A8;border:2px solid #F5F3ED}
+.nl-mk-plus{width:30px;height:30px;background:#F5F3ED;color:#10271D;font:800 17px/1 Manrope,system-ui;border:1.5px solid #D9BD79}
+.nl-mk-vote{background:#2E8A57;color:#fff;font:800 12px Manrope,system-ui;border:2px solid #CFE8D7}
+.nl-legend{display:flex;gap:10px 22px;flex-wrap:wrap;justify-content:center;font-size:13px;color:#E8E3D6;align-items:center;padding:14px 18px;background:#0A1C14;border-top:1px solid rgba(217,189,121,.2)}
+.nl-legend span,.nl-ways span{display:inline-flex;align-items:center;gap:8px}
+.nl i[class^=lg-]{display:inline-block;width:13px;height:13px;border-radius:50%;flex:0 0 auto}
+.nl .lg-gold{background:linear-gradient(135deg,#B8923F,#F0DB9C,#C9A24E)}.nl .lg-black{background:#090C0A;border:1.5px solid #E9E6DF;border-radius:3px!important}.nl .lg-vote{background:#2E8A57}.nl .lg-blue{background:#3E73A8}.nl .lg-plus{background:#F5F3ED;border:1.5px solid #D9BD79}.nl .lg-plain{background:#C9C4B8}
 .nl-note{font-size:12.5px;color:var(--muted);margin:0}
-.nl-city{background:var(--white);border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;animation:nlin .25s ease}
+.nl-note.center{text-align:center}
+.nl-box{background:var(--white);border:1px solid var(--line);border-radius:22px;padding:22px 20px;display:flex;flex-direction:column;gap:16px;box-shadow:0 8px 24px rgba(60,48,20,.06);scroll-margin-top:80px}
+@media(min-width:900px){.nl-box{padding:28px 32px}}
+.nl-boxh{font-family:var(--display);font-weight:600;font-size:28px;margin:0;color:var(--em);padding-bottom:12px;border-bottom:1px solid var(--line)}
+.nl-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+.nl-stats div{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:16px 8px}
+.nl-stats div:nth-child(odd){border-right:1px solid var(--line)}
+.nl-stats div:nth-child(-n+2){border-bottom:1px solid var(--line)}
+.nl-stats b{font-family:var(--display);font-weight:600;font-size:clamp(32px,8vw,48px);line-height:1;color:var(--em)}
+.nl-stats span{font-size:13px;color:#3F4A43;line-height:1.35}
+@media(min-width:900px){.nl-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.nl-stats div{border-bottom:0!important;border-right:1px solid var(--line)}.nl-stats div:last-child{border-right:0}}
+.nl-findrow{display:flex;flex-direction:column;gap:10px}
+@media(min-width:700px){.nl-findrow{flex-direction:row}}
+.nl-findrow select,.nl-f select,.nl-f input,.nl-f textarea{border:1px solid var(--line);background:#fff;color:var(--em);border-radius:999px;padding:0 18px;min-height:50px;font:15px var(--font-body,Manrope,system-ui)}
+.nl-f textarea{border-radius:14px;padding:12px 14px}
+.nl-findrow select{min-width:150px}
+.nl-search{flex:1;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 4px 4px 16px;color:var(--muted)}
+.nl-search input{flex:1;min-width:0;border:0;outline:none;background:none;font-size:16px;color:var(--em);min-height:44px}
+.nl-search button{background:var(--em2);color:var(--white);border:0;border-radius:999px;padding:0 20px;min-height:44px;font-weight:800;font-size:14px;cursor:pointer}
+.nl-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;background:var(--em2);color:var(--white);border:0;border-radius:999px;padding:0 22px;font-weight:800;font-size:14.5px;cursor:pointer;text-decoration:none;text-align:center;transition:background .15s}
+.nl-btn:hover{background:var(--em)}
+.nl-btn.ghost{background:transparent;color:var(--em2);border:1.5px solid var(--em2)}
+.nl-tabs{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:2px 0;-webkit-overflow-scrolling:touch}
+.nl-tabs::-webkit-scrollbar{display:none}
+.nl-tabs button{flex:0 0 auto;min-height:46px;border:1px solid var(--line);background:#F4EEE2;color:var(--em);border-radius:999px;padding:0 20px;font-weight:700;font-size:14.5px;cursor:pointer;transition:background .2s,color .2s}
+.nl-tabs button[aria-pressed=true]{background:var(--g);color:#1E1606;border-color:transparent;box-shadow:0 6px 16px rgba(156,122,46,.25)}
+.nl-city{background:var(--white);border:1px solid var(--line);border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:14px;animation:nlin .25s ease;box-shadow:0 8px 24px rgba(60,48,20,.06)}
 @keyframes nlin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .nl-city-top{display:flex;justify-content:space-between;align-items:center}
-.nl-city h3{font-family:var(--font-display,'Bodoni Moda',serif);font-weight:500;font-size:28px;margin:0}
-.nl-x{border:0;background:none;font-size:26px;color:var(--muted);cursor:pointer;line-height:1}
-.nl-city-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.nl-city h3{font-family:var(--display);font-weight:600;font-size:30px;margin:0}
+.nl-x{border:0;background:none;font-size:28px;color:var(--muted);cursor:pointer;line-height:1;width:44px;height:44px}
+.nl-city-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
 @media(min-width:720px){.nl-city-grid{grid-template-columns:repeat(5,1fr)}}
-.nl-city-grid div,.nl-quad div{display:flex;flex-direction:column;gap:2px}
-.nl-city-grid b,.nl-quad b{font-family:var(--font-display,'Bodoni Moda',serif);font-weight:500;font-size:28px;line-height:1.05}
-.nl-city-grid span,.nl-quad span{font-size:12.5px;color:var(--muted)}
-.nl-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.nl-city-grid div,.nl-quad div{display:flex;flex-direction:column;gap:3px}
+.nl-city-grid b,.nl-quad b{font-family:var(--display);font-weight:600;font-size:30px;line-height:1.05}
+.nl-city-grid span,.nl-quad span{font-size:13px;color:var(--muted)}
+.nl-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .nl-row.between{justify-content:space-between}
-.nl-sec{display:flex;flex-direction:column;gap:12px;margin-top:14px;animation:nlin .3s ease}
-.nl-sub{margin:0 0 4px;color:#3F4A43;font-size:15.5px}
-.nl-two{display:grid;gap:12px}
-@media(min-width:880px){.nl-two{grid-template-columns:1fr 1fr;align-items:start}}
-.nl .col{display:flex;flex-direction:column;gap:12px}
-.nl-panel{background:var(--white);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:10px}
-.nl-panel.on{border-color:var(--em2);box-shadow:0 0 0 2px var(--sage)}
-.nl-panel h3{margin:0;font-size:19px;font-weight:800;color:var(--em)}
+.nl-sec{display:flex;flex-direction:column;gap:14px;margin-top:10px;animation:nlin .3s ease}
+.nl-label{font-size:12px;letter-spacing:.24em;font-weight:800;color:var(--goldd);text-transform:uppercase}
+.nl-goldtxt{color:var(--goldd)}
+.nl-h{font-family:var(--display);font-weight:600;font-size:clamp(32px,7vw,48px);line-height:1.06;margin:0;color:var(--em)}
+.nl-h.light{color:var(--white)}
+.nl-sub{margin:0 0 4px;color:#3F4A43;font-size:16px;line-height:1.6}
+.nl-two{display:grid;gap:14px}
+@media(min-width:900px){.nl-two{grid-template-columns:1fr 1fr;align-items:start}}
+.nl .col{display:flex;flex-direction:column;gap:14px}
+.nl-panel{background:var(--white);border:1px solid var(--line);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 8px 24px rgba(60,48,20,.05)}
+.nl-panel.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(217,189,121,.4)}
+.nl-panel h3{margin:0;font-family:var(--display);font-weight:600;font-size:24px;color:var(--em)}
 .nl-panel h4{margin:6px 0 0;font-size:14px}
-.nl-panel p{margin:0;color:#3F4A43;font-size:14.5px}
-.nl-goldpanel{background:linear-gradient(180deg,#FFFDFA,#FBF5E6);border-color:#EADBB0}
-.nl-blackpanel{border-left:4px solid var(--black)}
-.nl-empanel{background:var(--em2);border-color:var(--em2);color:var(--white)}
-.nl-empanel p{color:#D8E2DA}
+.nl-panel p{margin:0;color:#3F4A43;font-size:15px;line-height:1.55}
+.nl-goldpanel{background:linear-gradient(180deg,#FFFDF8,#F8EFD9);border-color:#E7D5A6}
+.nl-blackpanel{background:#0E0F0E;border-color:#0E0F0E;color:var(--pearl)}
+.nl-blackpanel h3{color:var(--pearl)}.nl-blackpanel p{color:#C9C5BB}
+.nl-blackpanel .nl-btn{background:var(--pearl);color:#0E0F0E}
+.nl-empanel{background:var(--em);border-color:var(--em);color:var(--white)}
+.nl-empanel p{color:#D8E2DA}.nl-empanel h3{color:var(--white)}
+.nl-empanel .nl-label,.nl-empanel .nl-goldtxt{color:var(--gold)}
 .nl-ways{display:grid;grid-template-columns:1fr auto;gap:0}
-.nl-ways span,.nl-ways b{padding:11px 0;border-bottom:1px solid #ECE8DF;font-size:15px}
+.nl-ways span,.nl-ways b{padding:12px 0;border-bottom:1px solid #EFE8DA;font-size:15px}
 .nl-ways b{text-align:right;font-weight:800}
 .nl-ways .strong{font-weight:800;border-bottom:0}
-.nl-pill{font-size:12px;font-weight:700;border-radius:999px;padding:5px 11px;background:var(--sage);color:var(--em2)}
-.nl-pill.gold{background:#F3E7C4;color:#7A5B12}.nl-pill.warn{background:#FFF1D2;color:#7A5B00}
-.nl-big{font-family:var(--font-display,'Bodoni Moda',serif);font-weight:500;font-size:30px}
-.nl-bar{display:block;height:5px;border-radius:99px;background:#E7E3D9;overflow:hidden}
-.nl-bar i{display:block;height:100%;background:#2E7D4F;border-radius:99px;transition:width .8s ease}
+.nl-pill,.nl-chip{display:inline-flex;align-items:center;font-size:13px;font-weight:700;border-radius:999px;padding:6px 14px;background:#ECE7DC;color:var(--em2)}
+.nl-pill.gold,.nl-chip.gold{background:var(--g);color:#1E1606}.nl-pill.warn{background:#FFF1D2;color:#7A5B00}.nl-pill.ok{background:var(--sage);color:var(--em2)}
+.nl-big{font-family:var(--display);font-weight:600;font-size:32px}
+.nl-bar{display:block;height:6px;border-radius:99px;background:#ECE6D8;overflow:hidden}
+.nl-bar i{display:block;height:100%;background:linear-gradient(90deg,#1C412E,#2E8A57);border-radius:99px;transition:width .8s ease}
 .nl-bar.gold i{background:linear-gradient(90deg,#B8923F,#F0DB9C,#C9A24E)}
 .nl-grid25{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:6px}
-.nl-mini{position:relative;aspect-ratio:1.586;border-radius:7px;background:linear-gradient(135deg,#EFE6CC,#F8F2E1);border:1px dashed #D9C892;display:flex;align-items:center;justify-content:center;font:700 11px Manrope,system-ui;color:#A8935A}
-.nl-mini.got{background:linear-gradient(125deg,#9C7A2E,#E9D08C 30%,#C9A24E 55%,#F6E6B4 72%,#B48A36);border:1px solid #B8923F;color:#2A2210;box-shadow:0 3px 8px rgba(156,122,46,.35)}
+.nl-mini{position:relative;aspect-ratio:1.586;border-radius:8px;background:#F4EEE2;border:1px dashed #D9C892;display:flex;align-items:center;justify-content:center;font:700 11px Manrope,system-ui;color:#A8935A}
+.nl-mini.got{background:linear-gradient(125deg,#9C7A2E,#E9D08C 30%,#C9A24E 55%,#F6E6B4 72%,#B48A36);border:1px solid #B8923F;color:#2A2210;box-shadow:0 4px 10px rgba(156,122,46,.35)}
 .nl-mini em{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;background:var(--em2);color:#fff;font:800 11px/18px Manrope,system-ui;text-align:center;font-style:normal}
-.nl-li{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid #ECE8DF;background:var(--pearl);border-radius:12px;padding:11px 13px;cursor:pointer;color:var(--em)}
+.nl-li{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid #EFE8DA;background:#FBF8F1;border-radius:14px;padding:12px 14px;cursor:pointer;color:var(--em);min-height:44px}
 .nl-li span{font-size:12.5px;color:var(--muted)}
-.nl-f{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700;color:var(--em)}
+.nl-f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:var(--em)}
 .nl-f.grow{flex:1 1 180px}
-.nl-detail{display:flex;flex-direction:column;gap:10px;border-top:1px solid #ECE8DF;padding-top:10px}
-.nl-kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:14px}.nl-kv span{color:var(--muted)}
+.nl-detail{display:flex;flex-direction:column;gap:10px;border-top:1px solid #EFE8DA;padding-top:12px}
+.nl-kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}.nl-kv span{color:var(--muted)}
 .nl-thin{font-weight:400;font-size:13px;color:var(--muted)}
-.nl-time{list-style:none;margin:4px 0 0;padding:0 0 0 18px;border-left:1.5px solid #CFE0D4;display:flex;flex-direction:column;gap:12px}
+.nl-time{list-style:none;margin:4px 0 0;padding:0 0 0 18px;border-left:1.5px solid #D9CFB6;display:flex;flex-direction:column;gap:12px}
 .nl-time li{position:relative;font-size:14px}
-.nl-time li::before{content:"";position:absolute;left:-24.5px;top:4px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #2E7D4F}
-.nl-time li.now::before{background:#2E7D4F}
+.nl-time li::before{content:"";position:absolute;left:-24.5px;top:4px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--em2)}
+.nl-time li.now::before{background:var(--gold);border-color:var(--goldd)}
 .nl-time span{display:block;font-size:12px;color:var(--muted)}
 .nl-quad{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
 .nl-quad.three{grid-template-columns:repeat(3,1fr)}
 .nl .ok{color:#2E7D4F}.nl .bad{color:#B3261E}
-.nl-trend{display:flex;flex-direction:column;gap:5px;border:0;background:none;padding:8px 0;border-bottom:1px solid #ECE8DF;text-align:left;cursor:pointer;color:var(--em);font-size:14.5px}
-.nl-cardsgrid{display:grid;gap:12px}
+.nl-trend{display:flex;flex-direction:column;gap:6px;border:0;background:none;padding:10px 0;border-bottom:1px solid #EFE8DA;text-align:left;cursor:pointer;color:var(--em);font-size:15px}
+.nl-cardsgrid{display:grid;gap:14px}
 @media(min-width:720px){.nl-cardsgrid{grid-template-columns:1fr 1fr}}
-.nl blockquote{font-family:var(--font-display,'Bodoni Moda',serif);font-style:italic;margin:0;color:#3F4A43}
-.nl-benefits{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-@media(min-width:880px){.nl-benefits{grid-template-columns:repeat(4,1fr)}}
-.nl-benefits div{background:var(--sage);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.nl blockquote{font-family:var(--display);font-style:italic;margin:0;color:#3F4A43}
+.nl-benefits{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(min-width:900px){.nl-benefits{grid-template-columns:repeat(4,1fr)}}
+.nl-benefits div{background:#F4EEE2;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:4px}
 .nl-benefits b{font-size:15px;color:var(--em)}.nl-benefits span{font-size:13px;color:#3F4A43}
 .nl-catlist{display:flex;flex-direction:column}
-.nl-cat{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-bottom:1px solid #ECE8DF}
+.nl-cat{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-bottom:1px solid #EFE8DA}
 .nl-cap{display:flex;gap:3px}
 .nl-cap i{flex:1;height:6px;border-radius:3px}
 .nl-cap i.f{background:#B3261E}.nl-cap i.o{background:#2E7D4F}
-.nl-join{background:var(--em2);color:#fff;border:0;border-radius:999px;padding:7px 16px;font-weight:800;font-size:13px;text-decoration:none;cursor:pointer}
+.nl-join{background:var(--em2);color:#fff;border:0;border-radius:999px;padding:9px 18px;font-weight:800;font-size:13px;text-decoration:none;cursor:pointer}
 .nl-join.full{background:#EFEDE7;color:#9A958A;cursor:not-allowed}
-.nl-ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:14.5px}
-.nl-lost{border:1px solid #B3261E;color:#B3261E;background:transparent;border-radius:999px;padding:10px;font-weight:800;cursor:pointer}
-.nl-lostbox{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:14px;padding:12px}
+.nl-ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.nl-lost{border:1px solid #B3261E;color:#B3261E;background:transparent;border-radius:999px;min-height:46px;padding:0 16px;font-weight:800;cursor:pointer}
+.nl-lostbox{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:16px;padding:14px}
 .nl-ok{background:#E3F2E8;color:#1F6B3E;border-radius:12px;padding:10px;font-size:13px;margin:0}
 .nl-warn{background:#FFF4D6;border-radius:10px;padding:8px 10px;font-size:13px;margin:0}
-.nl-bottom{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(6,1fr);background:var(--white);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
-.nl-bottom button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;color:#8A928C;font-size:11px;font-weight:600;cursor:pointer;padding:4px 0}
-.nl-bottom button[aria-pressed=true]{color:var(--em2)}
-@media(min-width:880px){.nl-bottom{display:none}.nl{padding-bottom:0}}
+.nl-feats{display:grid;gap:16px;margin-top:14px}
+@media(min-width:900px){.nl-feats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.nl-feat{display:grid;grid-template-columns:40% 1fr;background:var(--white);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 10px 28px rgba(60,48,20,.08);min-height:230px}
+.nl-feat img{width:100%;height:100%;object-fit:cover;display:block}
+.nl-feat>div{padding:20px 18px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;justify-content:center}
+.nl-feat h3{font-family:var(--display);font-weight:600;font-size:26px;line-height:1.05;margin:0;color:var(--em)}
+.nl-feat p{margin:0;font-size:14.5px;line-height:1.5;color:#3F4A43}
+.nl-foot{background:var(--deep);color:var(--pearl);overflow:hidden}
+.nl-foot-in{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:1fr;align-items:center}
+.nl-foot-photo{width:100%;height:320px;object-fit:cover;object-position:center 20%;display:block}
+.nl-foot-sig{width:min(280px,70%);margin:30px auto 0}
+.nl-foot-cta{padding:26px 22px 44px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.nl-foot-cta h2{font-family:var(--display);font-weight:600;font-size:34px;margin:0;color:var(--white)}
+.nl-foot-cta p{margin:0;display:flex;gap:22px;font-size:16px;font-weight:700;color:#E8E3D6}
+@media(min-width:900px){.nl-foot-in{grid-template-columns:300px 1fr 1fr}.nl-foot-photo{height:100%;min-height:340px}.nl-foot-sig{margin:0 auto}.nl-foot-cta{border-left:1px solid rgba(217,189,121,.3);padding:40px;align-items:flex-start;text-align:left}}
+.nl-bottom{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(6,1fr);background:rgba(10,28,20,.97);border-top:1px solid rgba(217,189,121,.25);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.nl-bottom button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;color:#9FA9A2;font-size:11px;font-weight:600;cursor:pointer;padding:4px 0;min-height:48px}
+.nl-bottom button[aria-pressed=true]{color:#F3DFA6}
+.nl-isfull .nl-bottom,.nl-isfull .nl-head{display:none}
+@media(min-width:900px){.nl-bottom{display:none}.nl{padding-bottom:0}}
 .nl .maplibregl-ctrl-attrib{font-size:10px}
 @media (prefers-reduced-motion: reduce){.nl *,.nl *::before{animation:none!important;transition:none!important}}
 `;
