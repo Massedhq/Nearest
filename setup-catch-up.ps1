@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Nearest LIVE mobile fixes, pros button to sign-up, prom photo, no region dropdown"
+git commit -m "Nearest LIVE relay card photo and centered Get Started button"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""

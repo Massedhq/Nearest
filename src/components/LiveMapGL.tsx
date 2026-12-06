@@ -155,6 +155,7 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
   const [now, setNow] = useState(() => Date.now());
   const [full, setFull] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [how, setHow] = useState(false);
   const findRef = useRef<HTMLElement>(null);
   const qRef = useRef<HTMLInputElement>(null);
 
@@ -187,6 +188,16 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
     window.addEventListener("keydown", esc);
     return () => { clearTimeout(t); document.body.style.overflow = prev; window.removeEventListener("keydown", esc); };
   }, [full]);
+
+  // "Learn How It Works" pop-up: Escape closes, the page behind stays put
+  useEffect(() => {
+    if (!how) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setHow(false); };
+    window.addEventListener("keydown", esc);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", esc); };
+  }, [how]);
 
   // Live updates + countdown tick
   useEffect(() => {
@@ -387,7 +398,7 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
           <div className="nl-granted-copy">
             <h2>The Nearest <span>GRANTED</span> Experience</h2>
             <p>Find the Gold. Follow the Black. Make Your Vote Count.</p>
-            <button type="button" className="nl-goldbtn" onClick={() => go("all")}>Learn How It Works <span aria-hidden="true">→</span></button>
+            <button type="button" className="nl-goldbtn" onClick={() => setHow(true)}>Learn How It Works <span aria-hidden="true">→</span></button>
           </div>
         </div>
       </section>
@@ -730,7 +741,7 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
           </div>
           <div className="nl-feat">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/live/student-2.webp" alt="" loading="lazy" />
+            <img src="/live/student-3.webp" alt="" loading="lazy" />
             <div><h3>The Black Card Relay</h3><span className="nl-chip">{data.totals.handoffs} Confirmed Handoff{data.totals.handoffs === 1 ? "" : "s"}</span><button type="button" className="nl-goldbtn sm" onClick={() => go("relay")}>Explore Relay <span aria-hidden="true">→</span></button></div>
           </div>
           <div className="nl-feat">
@@ -754,6 +765,33 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
           </div>
         </div>
       </section>
+
+      {how && (
+        <div className="nl-how-back" onClick={(e) => { if (e.target === e.currentTarget) setHow(false); }}>
+          <div className="nl-how" role="dialog" aria-modal="true" aria-labelledby="nl-how-title">
+            <div className="nl-how-top">
+              <span className="nl-eyebrow">NEAREST GRANTED</span>
+              <button type="button" className="nl-how-x" aria-label="Close" onClick={() => setHow(false)}>{ICON('<path d="M6 6l12 12M18 6L6 18"/>', 22)}</button>
+            </div>
+            <h2 id="nl-how-title">How the GRANTED Experience works</h2>
+            <p className="nl-how-lead">Find the Gold. Follow the Black. Make your vote count.</p>
+            <ol className="nl-how-steps">
+              <li><b>Cast your student vote</b><span>Pick your city and every service you want close by — hair, nails, lashes, barbering, brows, makeup and more. It takes about a minute.</span></li>
+              <li><b>Find the Gold</b><span>{data.totals.goldenTotal} one-of-a-kind GRANTED Golden Cards wait at participating stores. You never know where gold might turn up.</span></li>
+              <li><b>Follow the Black</b><span>GRANTED Black Cards travel from student to student. Search your city or ZIP on the map to see stores where a Black Card is waiting for pickup.</span></li>
+              <li><b>Tap the card with your phone</b><span>Vote, then create your free Nearest account and verify you&apos;re a student — with a code sent to your school email, or your school ID and a live selfie.</span></li>
+              <li><b>Claim it at the store</b><span>Your phone shows &ldquo;Ready for Card.&rdquo; The store employee enters the store&apos;s secret number on your phone and hands you the card. Its reward goes straight onto your Nearest account.</span></li>
+              <li><b>Pass the Black Card on</b><span>Tap Pass the card in your account. The next student taps their phone to the card and you approve it. Your reward is confirmed once they finish. A Golden Card is yours to keep — it&apos;s never passed.</span></li>
+              <li><b>Use your reward when you book</b><span>Choose it at checkout on a participating professional&apos;s service. The Deposit/Booking Fee is always paid.</span></li>
+            </ol>
+            <p className="nl-note">One Golden Card and one Black Card reward per student. The map only shows cities — never a name, school or where a person is.</p>
+            <div className="nl-how-btns">
+              <a className="nl-goldbtn" href="/vote">Cast Your Student Vote <span aria-hidden="true">→</span></a>
+              <button type="button" className="nl-btn ghost" onClick={() => { setHow(false); go("all"); }}>See the live map</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <nav className="nl-bottom" aria-label="Nearest LIVE">
         {BOTTOM.map(([k, l, d]) => (
@@ -978,7 +1016,23 @@ const CSS = `
 .nl-foot-cta{grid-column:1/-1;padding:28px 20px 44px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;border-top:1px solid rgba(217,189,121,.25)}
 .nl-foot-cta h2{font-family:var(--display);font-weight:600;font-size:34px;margin:0;color:var(--white)}
 .nl-foot-cta p{margin:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 22px;font-size:16px;font-weight:700;color:#E8E3D6}
-@media(min-width:900px){.nl-foot-in{grid-template-columns:320px minmax(0,1fr) minmax(0,1fr)}.nl-foot-photo img{width:100%;height:500px;object-fit:cover;object-position:center 8%}.nl-foot-sig{width:min(300px,80%)}.nl-foot-cta{grid-column:auto;border-top:0;border-left:1px solid rgba(217,189,121,.3);padding:40px;align-items:flex-start;text-align:left}.nl-foot-cta p{justify-content:flex-start}}
+@media(min-width:900px){.nl-foot-in{grid-template-columns:320px minmax(0,1fr) minmax(0,1fr)}.nl-foot-photo img{width:100%;height:500px;object-fit:cover;object-position:center 8%}.nl-foot-sig{width:min(300px,80%)}.nl-foot-cta{grid-column:auto;border-top:0;border-left:1px solid rgba(217,189,121,.3);padding:40px}}
+.nl-foot-cta .nl-goldbtn{align-self:center;margin:0 auto}
+.nl-how-back{position:fixed;inset:0;z-index:1100;background:rgba(6,16,11,.72);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;animation:nlin .2s ease}
+.nl-how{width:100%;max-width:640px;max-height:92vh;overflow-y:auto;background:var(--cream);color:var(--em);border-radius:24px 24px 0 0;padding:22px 22px calc(26px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.35);border-top:3px solid var(--gold)}
+@media(min-width:700px){.nl-how-back{align-items:center;padding:24px}.nl-how{border-radius:24px;border-top:0;border:1px solid rgba(217,189,121,.6);padding:30px 34px}}
+.nl-how-top{display:flex;justify-content:space-between;align-items:center}
+.nl-how .nl-eyebrow{color:var(--goldd)}
+.nl-how-x{width:44px;height:44px;border:0;background:#EFE8DA;border-radius:50%;color:var(--em);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.nl-how h2{font-family:var(--display);font-weight:600;font-size:clamp(28px,7vw,36px);line-height:1.08;margin:8px 0 6px}
+.nl-how-lead{margin:0 0 18px;font-family:var(--display);font-style:italic;font-size:18px;color:var(--goldd)}
+.nl-how-steps{list-style:none;counter-reset:s;margin:0 0 16px;padding:0;display:flex;flex-direction:column;gap:14px}
+.nl-how-steps li{counter-increment:s;display:grid;grid-template-columns:36px minmax(0,1fr);gap:2px 12px;align-items:start}
+.nl-how-steps li::before{content:counter(s);grid-row:span 2;width:36px;height:36px;border-radius:50%;background:var(--g);color:#1E1606;font:800 15px/36px var(--font-body,Manrope,system-ui);text-align:center;box-shadow:0 4px 10px rgba(156,122,46,.3)}
+.nl-how-steps b{font-size:16px;line-height:1.3;padding-top:7px}
+.nl-how-steps span{font-size:14.5px;line-height:1.55;color:#3F4A43}
+.nl-how-btns{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+@media(min-width:700px){.nl-how-btns{flex-direction:row}.nl-how-btns>*{flex:1}}
 .nl-bottom{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(6,1fr);background:rgba(10,28,20,.97);border-top:1px solid rgba(217,189,121,.25);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .nl-bottom button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;color:#9FA9A2;font-size:11px;font-weight:600;cursor:pointer;padding:4px 0;min-height:48px}
 .nl-bottom button[aria-pressed=true]{color:#F3DFA6}
