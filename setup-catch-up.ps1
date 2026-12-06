@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "One URL usenearest.com/live, tap-only cards, Card locations page, lost card reports"
+git commit -m "25 GRANTED Golden Cards (owner-set value, claimed on the account), Black Card relay (Platinum removed), Nearest LIVE redesign"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""

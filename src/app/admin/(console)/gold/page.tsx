@@ -16,7 +16,7 @@ import { DFW_CITIES } from "@/db/dfw-cities";
 import { HOLD_LABEL } from "@/lib/relay";
 import { PickupFields } from "@/components/PickupFields";
 
-export const metadata = { title: "GRANTED Gold & Platinum" };
+export const metadata = { title: "Black Card relay" };
 export const dynamic = "force-dynamic";
 
 const F = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="field"><label>{label}</label>{children}</div>;
@@ -49,11 +49,11 @@ export default async function GoldPage() {
   }));
   return (
     <>
-      <AdminHead eyebrow="GRANTED campaigns" title="GRANTED Gold & Platinum" />
+      <AdminHead eyebrow="GRANTED campaigns" title="Black Card relay" />
       <datalist id="dfw-cities">{cityOpts.map((n) => <option key={n} value={n} />)}</datalist>
       <div className="col" style={{ gap: 18 }}>
         <section className="card" style={{ gap: 8 }}>
-          <p className="p small" style={{ margin: 0 }}>The relay — yours only. <b>Gold</b> = students (one free service each). <b>Platinum</b> = professionals (a guaranteed spot, never past 10 in a city and service). A card waits at a pickup. The student scans the store&apos;s QR, votes, signs up and verifies (school email, or school ID + live selfie — pending counts), and the employee types the store&apos;s secret number on their phone to release it (Stop 1 = the store). They tap &ldquo;Pass the card&rdquo;; the next person scans the card, votes, signs up, verifies and shares their location, then the holder taps Approve (or the next person types the 6-digit backup code). Their reward stays pending until the next person finishes. The last gift is confirmed right away. Missed time → that reward runs out, the gift goes back on the card, the card goes Inactive and you&apos;re told: put it back at a pickup and tap Activate, or move the remaining gifts to a new card in another city. Confirmed rewards are never taken back. The public map shows cities only.</p>
+          <p className="p small" style={{ margin: 0 }}>The Black Card relay (GRANTED Student Edition) — yours only. Each Black Card is passed from student to student; every claim gives that student one free service. Platinum (professionals) was removed from the campaign. The 25 Golden Cards live on their own page: <a className="link" href="/admin/golden">Golden Cards</a>. A card waits at a pickup. The student scans the store&apos;s QR, votes, signs up and verifies (school email, or school ID + live selfie — pending counts), and the employee types the store&apos;s secret number on their phone to release it (Stop 1 = the store). They tap &ldquo;Pass the card&rdquo;; the next person scans the card, votes, signs up, verifies and shares their location, then the holder taps Approve (or the next person types the 6-digit backup code). Their reward stays pending until the next person finishes. The last gift is confirmed right away. Missed time → that reward runs out, the gift goes back on the card, the card goes Inactive and you&apos;re told: put it back at a pickup and tap Activate, or move the remaining gifts to a new card in another city. Confirmed rewards are never taken back. The public map shows cities only.</p>
           <p className="xs muted" style={{ margin: 0 }}>Everything starts as a draft. A card gives rewards only while it AND its campaign are Active. Paused = no new rewards (you can resume). Stopped = ended for good. Maxed out = its limit was reached — raise the limit and tap Activate to give more. Rewards already given always stay on students&apos; accounts. Free services come from professionals&apos; one free service each — keep limits within what&apos;s available.</p>
         </section>
 
@@ -62,7 +62,7 @@ export default async function GoldPage() {
           return (
             <section key={c.id} className="col" style={{ gap: 14 }}>
               <section className="card" style={{ gap: 10 }}>
-                <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><b>{c.name} <span className="chip">{c.kind === "platinum" ? "Platinum · professionals" : "Gold · students"}</span></b><span className={`tag ${TAG[c.status] ?? ""}`}>{CAMP_LABEL[c.status] ?? c.status}</span></div>
+                <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><b>{c.name} <span className="chip">{c.kind === "platinum" ? "Platinum (retired)" : "Black Card · students"}</span></b><span className={`tag ${TAG[c.status] ?? ""}`}>{CAMP_LABEL[c.status] ?? c.status}</span></div>
                 <span className="xs muted">Pass the card within <b>{c.passHours} hours</b> · next person finishes registering within <b>{c.verifyDays} days</b> · rewards {c.pending ? <b>pending until passed</b> : <b>confirmed right away</b>}</span>
                 <span className="small">Total limit: <b>{c.totalCap ?? "none"}</b> · given <b>{c.claimed}</b>{remaining != null ? <> · <b>{remaining}</b> left</> : null} · Valid thru {mmyy(c.validThru)}</span>
                 {c.status !== "stopped" && (
@@ -94,9 +94,9 @@ export default async function GoldPage() {
               <section className="card" style={{ gap: 10 }}>
                 <span className="eyebrow">Cards</span>
                 {c.status !== "stopped" && (
-                  <ActionForm action={addGoldCard} submitLabel="+ Add a Gold card" buttonClass="btn ghost sm">
+                  <ActionForm action={addGoldCard} submitLabel="+ Add a Black Card" buttonClass="btn ghost sm">
                     <input type="hidden" name="campaignId" value={c.id} />
-                    <div className="grid3"><F label="Card name (blank = Gold 01, 02…)"><input name="label" maxLength={40} /></F>
+                    <div className="grid3"><F label="Card name (blank = Black 01, 02…)"><input name="label" maxLength={40} /></F>
                       <F label="Claim limit (free services this card can give)"><input name="count" type="number" min={1} max={100000} required placeholder="20" /></F>
                       <F label="4-digit code (blank = make one)"><input name="code" inputMode="numeric" maxLength={4} placeholder="8888" /></F></div>
                     <F label="Launch city"><input name="launchCity" list="dfw-cities" maxLength={80} placeholder="Lewisville" /></F>
@@ -191,11 +191,11 @@ export default async function GoldPage() {
           </details>
         </section>
 
-        <details className="card" open={camps.length === 0}><summary className="link small">+ Set up a Gold or Platinum campaign</summary>
+        <details className="card" open={camps.length === 0}><summary className="link small">+ Set up a Black Card campaign</summary>
           <ActionForm action={createGoldCampaign} submitLabel="Make the campaign (draft)">
-            <F label="Who it's for"><select name="kind" defaultValue="gold"><option value="gold">Gold — students (free service)</option><option value="platinum">Platinum — professionals (guaranteed spot)</option></select></F>
+            <F label="Who it's for"><select name="kind" defaultValue="gold"><option value="gold">Black Card — students (free service)</option></select></F>
             <div className="grid3">
-              <F label="Name"><input name="name" maxLength={80} defaultValue="GRANTED Gold" /></F>
+              <F label="Name"><input name="name" maxLength={80} defaultValue="GRANTED Black Card" /></F>
               <F label="Total limit across all cards (blank = none)"><input name="totalCap" type="number" min={1} placeholder="300" /></F>
               <F label="Valid thru (month — blank = a year from now)"><input name="validThru" type="month" /></F>
             </div>

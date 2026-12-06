@@ -2499,3 +2499,29 @@ export const passLostReports = pgTable("pass_lost_reports", {
   handledBy: uuid("handled_by"), handledAt: timestamp("handled_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("pass_lost_reports_card_idx").on(t.cardId), index("pass_lost_reports_status_idx").on(t.status)]);
+
+/**
+ * GRANTED Golden Cards (2026-12-05, owner): 25 one-of-a-kind printed gold cards (GOLD 01 … GOLD 25). Each has its own
+ * 16-digit number + 4-digit code and its own value set by the main owner: a number of free services that last a number
+ * of months, or a percent off every booking for a number of months (months null = forever). A student types the number
+ * + code in Cards on their account (addCardToAccount → claimGolden in src/lib/golden.ts) — one Golden Card per student.
+ * Claiming makes the perk as Nearest Cards (batch purpose "golden"): free → N free-service cards; percent → one
+ * percent-off card at a time (kind "percent", amount_cents = basis points). Pro-honored like every Nearest Card.
+ */
+export const goldenCards = pgTable("golden_cards", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  seq: integer("seq").notNull(), // 1..25 → label GOLD 01
+  number: text("number").notNull(),
+  code: text("code").notNull(),
+  perk: text("perk").notNull().default("free_services"), // free_services | percent_off
+  freeCount: integer("free_count").notNull().default(1),
+  percentBp: integer("percent_bp").notNull().default(1000), // 1000 = 10%
+  months: integer("months"), // null = forever (percent only)
+  status: text("status").notNull().default("unclaimed"), // unclaimed | claimed | off
+  note: text("note"), // private
+  claimedBy: uuid("claimed_by"), claimedAt: timestamp("claimed_at", { withTimezone: true }), claimedCity: text("claimed_city"),
+  perkBatchId: uuid("perk_batch_id"), perkEndsAt: timestamp("perk_ends_at", { withTimezone: true }),
+  failedAttempts: integer("failed_attempts").notNull().default(0),
+  updatedBy: uuid("updated_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("golden_cards_seq_idx").on(t.seq), uniqueIndex("golden_cards_number_idx").on(t.number), index("golden_cards_claimed_by_idx").on(t.claimedBy)]);

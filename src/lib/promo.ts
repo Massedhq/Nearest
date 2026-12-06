@@ -34,6 +34,12 @@ export function promoCap(b: { priceCents: number; serviceFeeCents?: number | nul
   return Math.max(0, b.priceCents - (b.travelFeeCents ?? 0) - (b.serviceFeeCents ?? 0) - (b.depositCents ?? 0) - (b.inviteDiscountCents ?? 0));
 }
 
+/** What a percent-off card (GRANTED Golden) is a percent of: the service price — not the booking fee, travel fee or invite reward. */
+export function promoBase(b: { priceCents: number; serviceFeeCents?: number | null; travelFeeCents?: number | null; inviteDiscountCents?: number | null; modelCallId?: string | null }) {
+  if (b.modelCallId) return 0;
+  return Math.max(0, b.priceCents - (b.travelFeeCents ?? 0) - (b.serviceFeeCents ?? 0) - (b.inviteDiscountCents ?? 0));
+}
+
 /** Has this professional already given their one free service (a Free Card booking that was paid and not cancelled)? */
 export async function freeServiceGiven(proId: string, exceptBookingId?: string) {
   const rows = await db.select({ id: bookings.id }).from(bookings)

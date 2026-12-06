@@ -99,7 +99,8 @@ async function createAndPay(opts: {
     // Cards are honored by the professional: only pros who accepted those Terms, and a Free Card only on their free service.
     const problem = await (await import("@/lib/promo")).cardProblem(opts.cardId, opts.proId, opts.serviceId, { modelCall: Boolean(opts.modelCallId) });
     if (problem) return { error: problem };
-    const r = await cards.setBookingCard(opts.studentId, newId, opts.cardId);
+    const { promoBase } = await import("@/lib/promo");
+    const r = await cards.setBookingCard(opts.studentId, newId, opts.cardId, promoBase({ priceCents: opts.priceCents, travelFeeCents: travelFee, serviceFeeCents: opts.serviceFeeCents ?? 0, inviteDiscountCents: inv?.cents ?? 0, modelCallId: opts.modelCallId }));
     if (!r.ok) return { error: r.error };
     cardAmt = r.amountCents;
   }
@@ -174,9 +175,9 @@ export async function payAcceptedBooking(form: FormData) {
   const bal = b.bundleId ? { pro: 0, general: 0, promo: 0 } : await creditBalances(user.id, b.proId);
   const cards = await import("@/lib/nearest-cards");
   // A Free Card whose professional has since given their one free service can't be used any more.
-  const { promoCap, cardProblem } = await import("@/lib/promo");
+  const { promoCap, promoBase, cardProblem } = await import("@/lib/promo");
   const cardOk = !b.bundleId && b.cardId && !(await cardProblem(b.cardId, b.proId, b.serviceId, { modelCall: Boolean(b.modelCallId), bookingId: b.id }));
-  const use = cards.planWithCard(b.priceCents - b.inviteDiscountCents, bal, cardOk ? await cards.cardAmount(b.cardId, b.id) : 0, promoCap(b));
+  const use = cards.planWithCard(b.priceCents - b.inviteDiscountCents, bal, cardOk ? await cards.cardAmount(b.cardId, b.id, promoBase(b)) : 0, promoCap(b));
   await db.update(bookings).set({ cardCents: use.card, cardId: use.card > 0 ? b.cardId : null, promoCents: use.promoCents, creditProCents: use.pro, creditGeneralCents: use.general, chargedCents: use.charge }).where(eq(bookings.id, id));
   if (use.charge === 0) { await confirmBooking(id); redirect(`/bookings/${id}?booked=1`); }
   if (!stripeEnabled()) redirect(`/bookings/${id}?payment=unavailable`);

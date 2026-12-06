@@ -15,7 +15,7 @@ import { Icon } from "@/components/Icon";
 import { cancelMyBooking, resumePayment, abandonBooking, payAcceptedBooking } from "@/app/book-actions";
 import { NearestCardForm } from "@/components/NearestCardForm";
 import { chooseBookingCard } from "@/app/card-actions";
-import { usableCards, cardLabel } from "@/lib/nearest-cards";
+import { usableCards, cardLabel, cardWorth } from "@/lib/nearest-cards";
 import Link from "next/link";
 import { addressUnlocked, checkinOpen, finishOpen } from "@/lib/appointment";
 import { studentCheckIn } from "@/app/day-actions";
@@ -117,7 +117,7 @@ export default async function Booking({ params, searchParams }: { params: Promis
                 <form action={chooseBookingCard}><input type="hidden" name="bookingId" value={b.id} /><input type="hidden" name="cardId" value="" /><button className={`chip${!b.cardId ? " on" : ""}`} type="submit" style={{ width: "100%" }}>Don&apos;t use a card</button></form>
                 {myCards.map((x) => (
                   <form key={x.c.id} action={chooseBookingCard}><input type="hidden" name="bookingId" value={b.id} /><input type="hidden" name="cardId" value={x.c.id} />
-                    <button className={`chip${b.cardId === x.c.id ? " on" : ""}`} type="submit" style={{ width: "100%" }}>{cardLabel(x.b.kind, !!x.b.sharedNumber)} •••• {x.c.number.slice(-4)} — {x.b.kind === "free" ? "free service" : `${money(x.b.amountCents)} off`}</button>
+                    <button className={`chip${b.cardId === x.c.id ? " on" : ""}`} type="submit" style={{ width: "100%" }}>{cardLabel(x.b.kind, !!x.b.sharedNumber, x.b.purpose)} •••• {x.c.number.slice(-4)} — {cardWorth(x.b.kind, x.b.amountCents)}</button>
                   </form>
                 ))}
                 <span className="xs muted">Only the card you choose is used, and only on this booking. It covers the service — the Deposit/Booking Fee is still paid. One card per booking; any value it doesn&apos;t cover here isn&apos;t kept.</span>

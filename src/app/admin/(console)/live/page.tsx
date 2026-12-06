@@ -11,7 +11,7 @@ import { adSlug } from "@/lib/ad-links";
 import { SITE_URL } from "@/lib/public/site";
 
 export const metadata = { title: "Nearest LIVE & Digital Rewards" };
-const SOURCE_LABEL: Record<string, string> = { physical: "Printed GRANTED cards & vouchers", tap: "Tap links", friend: "Share with a friend", online: "Online ads (reward wheel)", poster: "Community posters", gift: "Parent Gift Referral", gold: "GRANTED Gold cards" };
+const SOURCE_LABEL: Record<string, string> = { physical: "Printed GRANTED cards & vouchers", tap: "Tap links", friend: "Share with a friend", online: "Online ads (reward wheel)", poster: "Community posters", gift: "Parent Gift Referral", gold: "GRANTED Black Cards" };
 export const dynamic = "force-dynamic";
 
 const field = { borderRadius: 10, border: "1px solid #2A2A2D", background: "#0E0E10", color: "#ECE8E1", padding: "0 10px", height: 40 } as const;

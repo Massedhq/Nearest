@@ -28,18 +28,18 @@ async function card(id: string) {
 
 export async function createGoldCampaign(_: FormState, form: FormData): Promise<FormState> {
   const a = await requireMainOwner();
-  const name = s(form, "name", 80) || "GRANTED Gold";
+  const name = s(form, "name", 80) || "GRANTED Black Card";
   const totalCap = int(s(form, "totalCap", 7));
   const validThru = validThruOrYear(s(form, "validThru", 7), endOfMonth);
   if (Number.isNaN(totalCap) || (totalCap !== null && (totalCap < 1 || totalCap > 1000000))) return { error: "Total limit: a whole number, or leave it blank for no campaign total." };
   if (!validThru) return { error: "Enter Valid thru as a month (for example 2027-12)." };
-  const kind = s(form, "kind", 10) === "platinum" ? "platinum" : "gold";
+  const kind = "gold"; // Platinum (professionals) was removed from the campaign (2026-12-05)
   const rules = relayRules(form);
   if ("error" in rules) return { error: rules.error };
-  const [c] = await db.insert(passCampaigns).values({ kind, name: s(form, "name", 80) || (kind === "platinum" ? "GRANTED Platinum" : name), totalCap, validThru, status: "draft", createdBy: a.user.id, ...rules }).returning();
+  const [c] = await db.insert(passCampaigns).values({ kind, name, totalCap, validThru, status: "draft", createdBy: a.user.id, ...rules }).returning();
   await logActivity({ actorUserId: a.user.id, action: "gold.campaign_created", targetType: "pass_campaign", targetId: c.id, after: { kind, name: c.name, totalCap, validThru, ...rules } });
   refresh();
-  return { ok: `${kind === "platinum" ? "Platinum" : "Gold"} campaign made (draft). Add cards, then activate when you're ready.` };
+  return { ok: `Black Card campaign made (draft). Add cards, then activate when you're ready.` };
 }
 
 export async function updateGoldCampaign(_: FormState, form: FormData): Promise<FormState> {
@@ -90,8 +90,9 @@ export async function addGoldCard(_: FormState, form: FormData): Promise<FormSta
   const count = int(s(form, "count", 7));
   if (count === null || Number.isNaN(count) || count < 1 || count > 100000) return { error: "Enter how many free-service rewards this card can give." };
   const n = Number((await db.execute(sql`select count(*)::int as n from nearest_card_batches where pass_campaign_id = ${c.id}`)).rows[0]?.n ?? 0) + 1;
+  if (c.kind === "platinum") return { error: "Platinum was removed from the campaign — add Black Cards to a Black Card campaign." };
   const purpose = c.kind === "platinum" ? "platinum" : "gold";
-  const label = s(form, "label", 40) || `${purpose === "platinum" ? "Platinum" : "Gold"} ${String(n).padStart(2, "0")}`;
+  const label = s(form, "label", 40) || `${purpose === "platinum" ? "Platinum" : "Black"} ${String(n).padStart(2, "0")}`;
   const launch = s(form, "launchCity", 80) || null;
   const number = await newCampaignNumber();
   const pc = await pickCode(s(form, "code", 6), number);
@@ -226,7 +227,7 @@ async function newCardFor(b: Card, o: { city: string; pickupId: string | null; l
   const retired = await db.update(nearestCardBatches).set({ status: "retired", count: b.claimed, passPickupId: null }).where(sql`${nearestCardBatches.id} = ${b.id} and status = 'inactive' and claimed = ${b.claimed}`).returning({ id: nearestCardBatches.id });
   if (!retired.length) return { error: "The card changed — try again." };
   const n = Number((await db.execute(sql`select count(*)::int as n from nearest_card_batches where pass_campaign_id = ${b.passCampaignId}`)).rows[0]?.n ?? 0) + 1;
-  const label = o.label || `${b.purpose === "platinum" ? "Platinum" : "Gold"} ${String(n).padStart(2, "0")}`;
+  const label = o.label || `${b.purpose === "platinum" ? "Platinum" : "Black"} ${String(n).padStart(2, "0")}`;
   const number = await newCampaignNumber();
   const [nb] = await db.insert(nearestCardBatches).values({
     name: `${b.name.split(" — ")[0]} — ${label}`, kind: b.kind, amountCents: b.amountCents, count: left, validThru: b.validThru, status: "active", draft: true,

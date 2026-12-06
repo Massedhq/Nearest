@@ -33,9 +33,11 @@ export async function discountNumbersLeft() {
   return 10000 - n;
 }
 
-export type CardKind = "discount" | "free";
-/** Card name students see. GRANTED vouchers (shared campaign number) get their own name. */
-export const cardLabel = (kind: string, voucher = false) => (voucher ? (kind === "free" ? "GRANTED Voucher — free service" : "GRANTED Voucher — discount") : kind === "free" ? "Nearest Free Card" : "Nearest Card");
+export type CardKind = "discount" | "free" | "percent";
+/** Card name students see. GRANTED vouchers (shared campaign number) and Golden Card perks (purpose "golden") get their own names. */
+export const cardLabel = (kind: string, voucher = false, purpose?: string | null) => (purpose === "golden" ? (kind === "percent" ? "GRANTED Golden — % off" : "GRANTED Golden — free service") : voucher ? (kind === "free" ? "GRANTED Voucher — free service" : "GRANTED Voucher — discount") : kind === "free" ? "Nearest Free Card" : "Nearest Card");
+/** What a card is worth, in words: "free service" / "$10 off" / "20% off" (percent cards keep basis points in amount_cents). */
+export const cardWorth = (kind: string, amountCents: number) => (kind === "free" ? "free service" : kind === "percent" ? `${amountCents / 100}% off` : `$${(amountCents / 100).toFixed(amountCents % 100 ? 2 : 0)} off`);
 export const digits = (s: string) => String(s ?? "").replace(/\D/g, "");
 export const last4 = (n: string) => n.slice(-4);
 export const groupNumber = (n: string) => n.replace(/(\d{4})(?=\d)/g, "$1 ");
@@ -100,8 +102,8 @@ export async function maxCards() {
 /** Cards toward the limit: every card in a batch that isn't discarded, plus discarded cards a student had already saved. */
 export async function cardTotals() {
   const r = (await db.execute(sql`select
-      (select count(*)::int from nearest_cards c join nearest_card_batches b on b.id = c.batch_id where not c.shared and (b.status <> 'discarded' or c.status = 'activated' or c.credit_id is not null)) as made,
-      (select count(*)::int from nearest_cards where not shared and student_id is not null and status = 'activated') as activated`)).rows[0] as { made: number; activated: number };
+      (select count(*)::int from nearest_cards c join nearest_card_batches b on b.id = c.batch_id where not c.shared and coalesce(b.purpose, '') <> 'golden' and (b.status <> 'discarded' or c.status = 'activated' or c.credit_id is not null)) as made,
+      (select count(*)::int from nearest_cards c join nearest_card_batches b on b.id = c.batch_id where not c.shared and coalesce(b.purpose, '') <> 'golden' and c.student_id is not null and c.status = 'activated') as activated`)).rows[0] as { made: number; activated: number };
   const max = await maxCards();
   return { max, made: r.made, activated: r.activated, canMake: Math.max(0, max - r.made), leftToActivate: Math.max(0, max - r.activated) };
 }
@@ -163,7 +165,7 @@ export async function createCardBatch(input: { name: string; kind: CardKind; amo
   return batch;
 }
 
-export type AddResult = { ok: true; amountCents: number; kind: CardKind; last4: string; id: string } | { ok: false; error: string };
+export type AddResult = { ok: true; amountCents: number; kind: CardKind; last4: string; id: string; golden?: string } | { ok: false; error: string };
 const WRONG = "That card number and code don't match. Check both and try again — the code is the 3 or 4 digits on the back.";
 
 /** A student adds a card to their account: checks everything, then saves it there (no credit yet — they choose a booking). */
@@ -182,6 +184,13 @@ export async function addCardToAccount(userId: string, rawNumber: string, rawCod
   };
   if (number.length !== 16) { await miss(); return { ok: false, error: "Enter all 16 digits from the front of the card." }; }
   if (code.length !== 3 && code.length !== 4) { await miss(); return { ok: false, error: "Enter the 3 or 4 digit code from the back of the card." }; }
+  // GRANTED Golden Card (25 one-of-a-kind cards, src/lib/golden.ts) — checked first, its own numbers.
+  const gold = await (await import("./golden")).claimGolden(userId, number, code);
+  if (gold) {
+    if (!gold.ok) { if (gold.miss) await miss(); return { ok: false, error: gold.error }; }
+    await db.insert(nearestCardAttempts).values({ userId, last4: last4(number), ok: true });
+    return { ok: true, amountCents: gold.amountCents, kind: gold.kind, last4: gold.last4, id: gold.id, golden: `${gold.label} — ${gold.value}` };
+  }
   // Nearest GRANTED Certificate Voucher: one shared number + code per campaign (src/lib/vouchers.ts).
   const { checkCampaign, activateVoucher } = await import("./vouchers");
   const camp = await checkCampaign(number, code);
@@ -204,7 +213,7 @@ export async function addCardToAccount(userId: string, rawNumber: string, rawCod
   const days = await activateDays();
   if (activateBy(b, days).getTime() < Date.now()) return { ok: false, error: `This card is no longer good — cards must be saved to an account within ${days} days of being handed out.` };
   // One Nearest Card per student, ever (a card an owner turned off or discarded doesn't count).
-  const mine = await db.query.nearestCards.findFirst({ where: and(eq(nearestCards.studentId, userId), eq(nearestCards.status, "activated"), eq(nearestCards.shared, false)) });
+  const mine = await db.query.nearestCards.findFirst({ where: and(eq(nearestCards.studentId, userId), eq(nearestCards.status, "activated"), eq(nearestCards.shared, false), sql`not exists (select 1 from nearest_card_batches gb where gb.id = ${nearestCards.batchId} and gb.purpose = 'golden')`) });
   if (mine) return { ok: false, error: "You already have a Nearest Card on your account. It's one card per student." };
   // Claim it atomically so two people can never add the same card.
   const [claimed] = await db.update(nearestCards).set({ status: "activated", studentId: userId, activatedAt: new Date() })
@@ -222,6 +231,7 @@ export type CardState = "ready" | "saved" | "used";
 
 /** A student's added cards, newest first, with whether each is ready, saved for a booking or used. */
 export async function myCards(userId: string) {
+  await (await import("./golden")).topUpGoldenPercent(userId).catch(() => undefined);
   const rows = await db.select({
     c: nearestCards, b: nearestCardBatches,
     bStatus: sql<string | null>`(select bk.status::text from bookings bk where bk.id = ${nearestCards.usedBookingId})`,
@@ -232,7 +242,7 @@ export async function myCards(userId: string) {
   return rows.map((r) => {
     const state: CardState = !r.c.usedBookingId ? "ready" : r.bPaid ? "used" : r.bStatus === "requested" || r.bStatus === "pending_payment" ? "saved" : "ready";
     return { ...r, state, bookingId: state === "ready" ? null : r.c.usedBookingId };
-  });
+  }).filter((r) => !(r.b.purpose === "golden" && r.state === "ready" && r.b.validThru.getTime() < Date.now())); // a Golden perk ends when its months run out
 }
 
 /** Cards the student can choose for a booking right now (plus the one already on this booking, if any). */
@@ -270,13 +280,13 @@ export function planWithCard(due: number, bal: { pro: number; general: number; p
  * free service, whatever its listed price — planWithCard caps it at promoCap (service only), so the deposit and booking
  * fee stay payable. A discount card covers its stated amount.
  */
-export const cardValue = (kind: string, amountCents: number) => (kind === "free" ? Number.MAX_SAFE_INTEGER : amountCents);
+export const cardValue = (kind: string, amountCents: number, base = 0) => (kind === "free" ? Number.MAX_SAFE_INTEGER : kind === "percent" ? Math.floor((Math.max(0, base) * amountCents) / 10000) : amountCents);
 
 /**
  * Put a card on a booking (or take it off with cardId null). Reserves the card atomically so it can't be on two
  * bookings. Returns the card's amount (0 when none) or an error.
  */
-export async function setBookingCard(userId: string, bookingId: string, cardId: string | null): Promise<{ ok: true; amountCents: number; kind?: CardKind; last4?: string } | { ok: false; error: string }> {
+export async function setBookingCard(userId: string, bookingId: string, cardId: string | null, base = 0): Promise<{ ok: true; amountCents: number; kind?: CardKind; last4?: string } | { ok: false; error: string }> {
   // Release whatever card this booking held.
   await db.update(nearestCards).set({ usedBookingId: null }).where(and(eq(nearestCards.usedBookingId, bookingId), eq(nearestCards.studentId, userId)));
   if (!cardId) return { ok: true, amountCents: 0 };
@@ -284,7 +294,7 @@ export async function setBookingCard(userId: string, bookingId: string, cardId: 
     .where(and(eq(nearestCards.id, cardId), eq(nearestCards.studentId, userId), eq(nearestCards.status, "activated"), FREE_SQL)).returning();
   if (!card) return { ok: false, error: "That card is already being used on another booking, or isn't on your account." };
   const batch = (await db.query.nearestCardBatches.findFirst({ where: eq(nearestCardBatches.id, card.batchId) }))!;
-  return { ok: true, amountCents: cardValue(batch.kind, batch.amountCents), kind: batch.kind as CardKind, last4: last4(card.number) };
+  return { ok: true, amountCents: cardValue(batch.kind, batch.amountCents, base), kind: batch.kind as CardKind, last4: last4(card.number) };
 }
 
 /** On confirm: the chosen card's value becomes credit right before the booking uses it (net zero, keeps the books straight). */
@@ -292,7 +302,7 @@ export async function creditCardForBooking(b: { id: string; studentId: string; c
   if (!b.cardId || b.cardCents <= 0) return;
   const card = await db.query.nearestCards.findFirst({ where: eq(nearestCards.id, b.cardId) });
   const batch = card ? await db.query.nearestCardBatches.findFirst({ where: eq(nearestCardBatches.id, card.batchId) }) : null;
-  const [cr] = await db.insert(credits).values({ studentId: b.studentId, proId: null, promo: true, amountCents: b.cardCents, reason: `${cardLabel(batch?.kind ?? "discount", !!batch?.sharedNumber)} •••• ${card ? last4(card.number) : ""} used on ${code}`, bookingId: b.id }).returning();
+  const [cr] = await db.insert(credits).values({ studentId: b.studentId, proId: null, promo: true, amountCents: b.cardCents, reason: `${cardLabel(batch?.kind ?? "discount", !!batch?.sharedNumber, batch?.purpose)} •••• ${card ? last4(card.number) : ""} used on ${code}`, bookingId: b.id }).returning();
   if (card) await db.update(nearestCards).set({ creditId: cr.id, usedBookingId: b.id }).where(eq(nearestCards.id, card.id));
 }
 
@@ -304,11 +314,11 @@ export async function cardForBooking(b: { cardId: string | null; cardCents: numb
 }
 
 /** The full value of the card a booking holds (0 if none, or if the card is no longer tied to that booking). */
-export async function cardAmount(cardId: string | null, bookingId: string) {
+export async function cardAmount(cardId: string | null, bookingId: string, base = 0) {
   if (!cardId) return 0;
   const row = (await db.select({ amount: nearestCardBatches.amountCents, kind: nearestCardBatches.kind }).from(nearestCards).innerJoin(nearestCardBatches, eq(nearestCardBatches.id, nearestCards.batchId))
     .where(and(eq(nearestCards.id, cardId), eq(nearestCards.usedBookingId, bookingId))).limit(1))[0];
-  return row ? cardValue(row.kind, row.amount) : 0;
+  return row ? cardValue(row.kind, row.amount, base) : 0;
 }
 
 /**

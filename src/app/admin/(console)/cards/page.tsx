@@ -60,7 +60,7 @@ export default async function AdminCards({ searchParams }: { searchParams: Promi
       added: sql<number>`(select count(*)::int from nearest_cards c where c.batch_id = ${nearestCardBatches.id} and c.status = 'activated')`,
       used: sql<number>`(select count(*)::int from nearest_cards c where c.batch_id = ${nearestCardBatches.id} and c.credit_id is not null)`,
       notSaved: sql<number>`(select count(*)::int from nearest_cards c where c.batch_id = ${nearestCardBatches.id} and c.status = 'issued')`,
-    }).from(nearestCardBatches).where(sql`${nearestCardBatches.sharedNumber} is null and ${nearestCardBatches.channel} <> 'digital'`).orderBy(desc(nearestCardBatches.createdAt)).limit(100), // GRANTED voucher campaigns live on /admin/vouchers
+    }).from(nearestCardBatches).where(sql`${nearestCardBatches.sharedNumber} is null and ${nearestCardBatches.channel} <> 'digital' and coalesce(${nearestCardBatches.purpose}, '') <> 'golden'`).orderBy(desc(nearestCardBatches.createdAt)).limit(100), // GRANTED voucher campaigns live on /admin/vouchers
     db.select({
       made: sql<number>`count(*)::int`,
       added: sql<number>`count(*) filter (where ${nearestCards.status} = 'activated')::int`,

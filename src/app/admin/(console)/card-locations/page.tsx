@@ -33,20 +33,20 @@ export default async function CardLocations() {
   const cards = (await db.execute(sql`select b.id, b.pass_label as label, b.purpose, b.status, b.draft, b.count, b.claimed, b.pass_code, b.pass_pickup_id, c.name as campaign,
       exists (select 1 from pass_holds h where h.card_id = b.id and h.status in ('linked','holding')) as moving
     from nearest_card_batches b left join pass_campaigns c on c.id = b.pass_campaign_id
-    where b.purpose in ('gold','platinum') and b.status not in ('retired','stopped') order by b.purpose, b.created_at`)).rows as CardRow[];
+    where b.purpose = 'gold' and b.status not in ('retired','stopped') order by b.purpose, b.created_at`)).rows as CardRow[];
   const lost = await lostReports();
   const openLost = lost.filter((r) => r.status === "open");
   const storeName = new Map(stores.map((p) => [p.id, `${p.name}${p.cityName ? ` · ${p.cityName}` : ""}`]));
   const waiting = (id: string) => cards.filter((k) => k.pass_pickup_id === id && !k.moving);
   const cityOpts = DFW_CITIES.map((c) => c.name).sort();
-  const type = (k: CardRow) => (k.purpose === "platinum" ? "Platinum" : "Gold");
+  const type = (_k: CardRow) => "Black Card";
   const state = (k: CardRow) => (k.draft ? "Draft" : k.moving ? "Moving between people" : k.status === "active" ? (k.pass_pickup_id ? "Waiting at a store" : "Not at a store yet") : k.status[0].toUpperCase() + k.status.slice(1));
 
   return (
     <div className="col" style={{ gap: 18 }}>
       <AdminHead eyebrow="GRANTED cards" title="Card locations" />
       <datalist id="dfw-cities">{cityOpts.map((n) => <option key={n} value={n} />)}</datalist>
-      <p className="p small muted" style={{ margin: 0 }}>Where every Gold and Platinum card is. One address for everyone: <b>usenearest.com/live</b>. Cards are tap only — no QR on the card.</p>
+      <p className="p small muted" style={{ margin: 0 }}>Where every Black Card is (the 25 Golden Cards are hidden by hand and tracked on Golden Cards). One address for everyone: <b>usenearest.com/live</b>. Cards are tap only — no QR on the card.</p>
       <nav className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         <a className="chip" href="#assign">1. Put a card at a store</a><a className="chip" href="#stores">2. Stores &amp; poster QR</a>
         <a className="chip" href="#lost">3. Lost cards{openLost.length ? ` (${openLost.length})` : ""}</a><Link className="chip" href="/live?back=/admin/card-locations">Open Nearest LIVE</Link>
@@ -54,7 +54,7 @@ export default async function CardLocations() {
 
       <section id="assign" className="card" style={{ gap: 12 }}>
         <h2 className="disp h3" style={{ margin: 0 }}>1. Put a card at a store</h2>
-        {!stores.length ? <p className="small muted" style={{ margin: 0 }}>Add a store first (step 2).</p> : !cards.length ? <p className="small muted" style={{ margin: 0 }}>No cards yet — make them in <Link className="link" href="/admin/gold">GRANTED Gold &amp; Platinum</Link>.</p> : (
+        {!stores.length ? <p className="small muted" style={{ margin: 0 }}>Add a store first (step 2).</p> : !cards.length ? <p className="small muted" style={{ margin: 0 }}>No cards yet — make them in <Link className="link" href="/admin/gold">Black Card relay</Link>.</p> : (
           <form action={setCardPickup} className="grid3" style={{ alignItems: "end" }}>
             <div className="field"><label>Card</label><select name="id" required>{cards.filter((k) => !k.moving).map((k) => <option key={k.id} value={k.id}>{k.label} ({type(k)}){k.pass_pickup_id ? ` — now at ${storeName.get(k.pass_pickup_id) ?? "a store"}` : ""}</option>)}</select></div>
             <div className="field"><label>Store</label><select name="pickup">{stores.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{storeName.get(p.id)}</option>)}<option value="">— Take it off its store —</option></select></div>
@@ -75,7 +75,7 @@ export default async function CardLocations() {
             ))}</tbody>
           </table>
         </div>
-        <span className="xs muted">A card someone is holding can&apos;t be moved — it&apos;s on its way to the next person. Make, activate or stop cards in <Link className="link" href="/admin/gold">GRANTED Gold &amp; Platinum</Link>.</span>
+        <span className="xs muted">A card someone is holding can&apos;t be moved — it&apos;s on its way to the next person. Make, activate or stop cards in <Link className="link" href="/admin/gold">Black Card relay</Link>.</span>
       </section>
 
       <section id="stores" className="card" style={{ gap: 12 }}>

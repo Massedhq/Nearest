@@ -64,7 +64,7 @@ export async function checkCampaign(number: string, code: string): Promise<Campa
   // GRANTED Gold card typed in by hand: its own state (paused / stopped / maxed out) decides.
   if (b.purpose === "gold" || b.purpose === "platinum") {
     // Relay cards (2026-12-03) are never typed in — they're claimed with a pass code on the Cards page.
-    if (b.purpose === "gold") return { ok: false, error: "This is a GRANTED Gold relay card. Scan its QR, vote, create your account and finish verifying — then type the pass code from the person who gave you the card on your Cards page." };
+    if (b.purpose === "gold") return { ok: false, error: "This is a GRANTED Black Card (relay card). Scan its QR, vote, create your account and finish verifying — then type the pass code from the person who gave you the card on your Cards page." };
     const st = passState(b, await passCampaign(b.passCampaignId));
     if (st !== "active") return { ok: false, error: `${PASS_MESSAGE[st].title} ${PASS_MESSAGE[st].body ?? ""}`.trim() };
     return { ok: true, batch: b };
@@ -82,7 +82,7 @@ export async function activateVoucher(userId: string, batch: typeof nearestCardB
   const kind = batch.kind;
   // GRANTED Gold: one reward per student across the whole Gold campaign (every card in it).
   if (batch.purpose === "gold" && batch.passCampaignId && await hasPassReward(userId, batch.passCampaignId))
-    return { ok: false, error: "You already have a GRANTED Gold reward — it's one per student." };
+    return { ok: false, error: "You already have a GRANTED Black Card reward — it's one per student." };
   const same = (await db.execute(sql`select c.id, c.batch_id as "batchId" from nearest_cards c join nearest_card_batches b on b.id = c.batch_id
     where c.shared and c.student_id = ${userId} and c.status = 'activated' and b.kind = ${kind} limit 1`)).rows[0] as { id: string; batchId: string } | undefined;
   if (same) return same.batchId === batch.id

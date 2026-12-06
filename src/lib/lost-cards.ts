@@ -24,7 +24,7 @@ export async function reportLost(i: { cardId: string; what: string; note?: strin
   const already = (await db.execute(sql`select 1 from pass_lost_reports where card_id = ${card.id} and status = 'open' limit 1`)).rows.length > 0;
   await db.insert(passLostReports).values({ cardId: card.id, what, note: (i.note ?? "").trim().slice(0, 500) || null, contact: (i.contact ?? "").trim().slice(0, 120) || null, reporterUserId: i.userId ?? null, ip: i.ip ?? null });
   if (!already) {
-    const label = card.pass_label ?? (card.purpose === "platinum" ? "A Platinum Card" : "A Gold Card");
+    const label = card.pass_label ? card.pass_label.replace(/^gold\b/i, "Black") : "A Black Card";
     const title = `${label} reported ${what === "lost" ? "lost" : LOST_WHAT[what].toLowerCase()}`;
     const body = `Someone reported ${label} on Nearest LIVE${i.note ? `: "${i.note.trim().slice(0, 200)}"` : ""}. Open Card locations to send a new card to the store where it started, or close it if it turns up.`;
     const { mainOwnerId } = await import("./partner");

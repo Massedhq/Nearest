@@ -28,7 +28,12 @@ import { passState, PASS_STATE_LABEL, type PassState } from "./pass-cards";
 
 export type Audience = "student" | "pro";
 export const AUDIENCE_OF: Record<string, Audience> = { gold: "student", platinum: "pro" };
-export const CARD_NAME: Record<Audience, string> = { student: "Gold Card", pro: "Platinum Card" };
+export const CARD_NAME: Record<Audience, string> = { student: "Black Card", pro: "Platinum Card" };
+/** Platinum (professionals) was removed from the campaign (2026-12-05, owner). Its code stays dormant: no new Platinum
+ *  campaigns, no pro relay box, no guaranteed spot, and Platinum cards are left off Nearest LIVE. */
+export const PLATINUM_ENABLED = false;
+/** The relay card is now the "Black Card" (2026-12-05). Older cards were labelled "Gold 01" — shown as "Black 01". */
+export const relayLabel = (l: string | null | undefined) => (l ?? "Black Card").replace(/^gold\b/i, "Black");
 export const PURPOSE: Record<Audience, string> = { student: "gold", pro: "platinum" };
 export const PIN_TRIES = 5; // wrong secret numbers per 15 minutes per account
 export const HOLD_LABEL: Record<string, string> = { linked: "Finishing registration", holding: "Has the card — pass it on", confirmed: "Passed on — confirmed", last: "Took the last gift — confirmed", expired: "Expired" };
@@ -68,6 +73,7 @@ export const readyFor = (userId: string, a: Audience) => (a === "student" ? stud
 
 /** Does this professional hold (or is finishing) a Platinum Card? → their guaranteed spot (never past 10). */
 export async function hasPlatinum(userId: string) {
+  if (!PLATINUM_ENABLED) return false;
   return (await db.execute(sql`select 1 from pass_holds where user_id = ${userId} and audience = 'pro' and status in ('linked','holding','confirmed','last') limit 1`)).rows.length > 0;
 }
 
@@ -106,7 +112,7 @@ async function tellOwner(title: string, body: string) {
   await notifyAdmins({ kind: "relay", title, body, href: "/admin/gold" }, [owner]).catch(() => undefined);
   const o = await db.query.users.findFirst({ where: eq(users.id, owner), columns: { email: true } });
   const { sendEmail } = await import("./email");
-  await sendEmail({ to: o?.email, subject: title, eyebrow: "GRANTED relay", heading: title, lines: body.split("\n"), button: { label: "Open GRANTED Gold", url: `${APP()}/admin/gold` } }).catch(() => undefined);
+  await sendEmail({ to: o?.email, subject: title, eyebrow: "GRANTED relay", heading: title, lines: body.split("\n"), button: { label: "Open the Black Card relay", url: `${APP()}/admin/gold` } }).catch(() => undefined);
 }
 
 async function tellPerson(userId: string, a: Audience, title: string, body: string) {
@@ -166,7 +172,7 @@ export async function completeIfReady(h: Hold): Promise<{ done: boolean; last?: 
   if (a === "student") {
     const status = took.last || !camp.pending ? "activated" : "pending";
     const r = await db.execute(sql`insert into nearest_cards (batch_id, number, code, status, student_id, activated_at, shared, source_text, source_match)
-      values (${card.id}, ${card.sharedNumber}, ${card.sharedCode}, ${status}, ${h.userId}, now(), true, ${`Gold relay — ${card.passLabel ?? "card"}`}, 'none')
+      values (${card.id}, ${card.sharedNumber}, ${card.sharedCode}, ${status}, ${h.userId}, now(), true, ${`Black Card relay — ${relayLabel(card.passLabel)}`}, 'none')
       on conflict do nothing returning id`);
     rewardCardId = (r.rows[0] as { id: string } | undefined)?.id ?? null;
   }
@@ -181,7 +187,7 @@ export async function completeIfReady(h: Hold): Promise<{ done: boolean; last?: 
       await db.update(passHolds).set({ status: "confirmed", confirmedAt: new Date() }).where(eq(passHolds.id, prev.id));
       if (prev.rewardCardId) await db.execute(sql`update nearest_cards set status = 'activated' where id = ${prev.rewardCardId} and status = 'pending'`);
       await tellPerson(prev.userId, a, a === "student" ? "Your free service is confirmed" : "Your guaranteed spot is confirmed",
-        a === "student" ? "The person you passed the GRANTED Gold Card to finished registering. Your free-service voucher is confirmed — choose it at checkout." : "The professional you passed the Platinum Card to finished registering. Your guaranteed spot is secured.");
+        a === "student" ? "The person you passed the GRANTED Black Card to finished registering. Your free-service voucher is confirmed — choose it at checkout." : "The professional you passed the Platinum Card to finished registering. Your guaranteed spot is secured.");
     }
   }
   await tellPerson(h.userId, a, took.last ? `You took the last gift on ${card.passLabel ?? "this card"}` : `You have the ${CARD_NAME[a]}`,
@@ -371,7 +377,7 @@ export async function relayContext(userId: string, a: Audience): Promise<null
   const g = await currentPass();
   if (!g || AUDIENCE_OF[String(g.card.purpose)] !== a) return null;
   const card = g.card;
-  const label = card.passLabel ?? CARD_NAME[a];
+  const label = card.passLabel ? relayLabel(card.passLabel) : CARD_NAME[a];
   const holds = await openHolds(card.id);
   if (!holds.length && card.passPickupId) {
     const p = await db.query.passPickups.findFirst({ where: eq(passPickups.id, card.passPickupId) });
@@ -498,7 +504,7 @@ export async function myRelay(userId: string, a: Audience): Promise<MyRelay> {
   const ask = h.status === "holding" ? ((await db.execute(sql`select h.id, h.city_name, u.first_name, u.last_name from pass_holds h join users u on u.id = h.user_id
     where h.prev_hold_id = ${h.id} and h.status = 'linked' and h.approved_at is null order by h.linked_at desc limit 1`)).rows[0] as { id: string; city_name: string | null; first_name: string | null; last_name: string | null } | undefined) : undefined;
   return { audience: a, ready, pickups, hold: {
-    id: h.id, status: h.status, label: card?.passLabel ?? CARD_NAME[a], deadline: h.deadlineAt?.toISOString() ?? null, passCode: h.passCode,
+    id: h.id, status: h.status, label: card?.passLabel ? relayLabel(card.passLabel) : CARD_NAME[a], deadline: h.deadlineAt?.toISOString() ?? null, passCode: h.passCode,
     verifyBy: h.status === "linked" ? new Date(h.linkedAt.getTime() + (camp?.verifyDays ?? 7) * 86_400_000).toISOString() : null,
     reward, cityName: h.cityName, nextLinked, total: card?.count ?? 0, claimed: card?.claimed ?? 0,
     approve: ask ? { id: ask.id, name: `${ask.first_name?.trim() || "Someone"}${ask.last_name ? ` ${ask.last_name.trim()[0]}.` : ""}`, city: ask.city_name } : null,
@@ -538,10 +544,10 @@ export async function relayMapCards(): Promise<MapCard[]> {
   const cards = (await db.execute(sql`select b.*, c.status as camp_status, c.valid_thru as camp_valid, c.total_cap, c.claimed as camp_claimed, c.kind as camp_kind,
       p.name as pickup_name, p.kind as pickup_kind, p.public as pickup_public, p.city_name as pickup_city, p.lat as pickup_lat, p.lng as pickup_lng, p.street as pickup_street, p.zip as pickup_zip,
       exists (select 1 from pass_holds oh where oh.card_id = b.id and oh.status in ('linked','holding')) as moving,
-      (select b2.pass_label from nearest_card_batches b2 where b2.id = b.pass_replaced_by) as replaced_by_label,
-      (select b3.pass_label from nearest_card_batches b3 where b3.id = b.pass_replaces) as replaces_label
+      (select regexp_replace(b2.pass_label, '^[Gg]old', 'Black') from nearest_card_batches b2 where b2.id = b.pass_replaced_by) as replaced_by_label,
+      (select regexp_replace(b3.pass_label, '^[Gg]old', 'Black') from nearest_card_batches b3 where b3.id = b.pass_replaces) as replaces_label
     from nearest_card_batches b join pass_campaigns c on c.id = b.pass_campaign_id left join pass_pickups p on p.id = b.pass_pickup_id
-    where b.purpose in ('gold','platinum') and not b.draft and c.status <> 'draft' and b.status <> 'stopped' order by b.created_at`)).rows as Record<string, unknown>[];
+    where b.purpose = 'gold' and not b.draft and c.status <> 'draft' and b.status <> 'stopped' order by b.created_at`)).rows as Record<string, unknown>[];
   const out: MapCard[] = [];
   for (const b of cards) {
     const holds = (await db.execute(sql`select seq, status, via, city_name, coalesce(ready_at, linked_at) as at, ready_at, deadline_at from pass_holds
@@ -567,7 +573,7 @@ export async function relayMapCards(): Promise<MapCard[]> {
     const directions = pub ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(b.pickup_lat != null ? `${b.pickup_lat},${b.pickup_lng}` : `${b.pickup_name}, ${waitingAddress}`)}` : null;
     const point: [number, number] | null = b.pass_pickup_id && b.pickup_public && b.pickup_lng != null ? [Number(b.pickup_lng), Number(b.pickup_lat)] : cityPoint(holds.at(-1)?.city_name ?? (b.pickup_city as string | null) ?? launch);
     out.push({
-      id: String(b.id), label: String(b.pass_label ?? (a === "student" ? "Gold" : "Platinum")), audience: a, state: st, stateLabel: st === "retired" ? "Retired" : st === "inactive" ? "Inactive" : PASS_STATE_LABEL[st as PassState],
+      id: String(b.id), label: relayLabel(b.pass_label as string | null), audience: a, state: st, stateLabel: st === "retired" ? "Retired" : st === "inactive" ? "Inactive" : PASS_STATE_LABEL[st as PassState],
       launchCity: launch, lastCity, lastAt: holds.at(-1)?.at ? new Date(holds.at(-1)!.at).toISOString() : null,
       total: Number(b.count), claimed: Number(b.claimed), remaining: Math.max(0, Number(b.count) - Number(b.claimed)),
       handoffs: holds.filter((h) => h.via === "pass").length, countdown: current?.deadline_at ? new Date(current.deadline_at).toISOString() : null,

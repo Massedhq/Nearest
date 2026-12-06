@@ -4,7 +4,7 @@ import { canSeeLive } from "@/lib/live/data";
 import { liveMapData } from "@/lib/live/relay-map";
 import { LiveMapGL } from "@/components/LiveMapGL";
 
-export const metadata = { title: "Nearest LIVE — Find the Gold", description: "Follow the Nearest GRANTED Gold Cards across Texas and see where students are voting for student prices." };
+export const metadata = { title: "Nearest LIVE — Find the Gold. Follow the Black.", description: "25 GRANTED Golden Cards, the Black Card relay, student votes, community locations and open spots for professionals — live across DFW." };
 export const dynamic = "force-dynamic";
 
 /** Nearest LIVE — a real street map (MapLibre + OpenFreeMap): Gold/Platinum relay, student votes, community locations, open spots. Owners only until Rules & Settings → live.public is on. */
@@ -25,7 +25,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
   const map = <LiveMapGL initial={await liveMapData()} />;
   if (!backTo) return map;
   return (
-    <div style={{ background: "#F6F4F0" }}>
+    <div style={{ background: "#F5F3ED" }}>
       <div style={{ maxWidth: 1100, margin: "0 auto", padding: "12px 16px 0" }}>
         <Link href={backTo} className="btn ghost sm" style={{ width: "auto", display: "inline-flex" }}>{backTo === "/admin" ? "← Back to Admin" : backTo === "/admin/live" || backTo === "/admin/card-locations" ? "← Back" : "← Back to Field team"}</Link>
       </div>

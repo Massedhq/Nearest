@@ -29,7 +29,8 @@ export function ClaimsLeft({ total, claimed }: { total: number; claimed: number 
 const Done = ({ text }: { text: string }) => <div className="card small" style={{ gap: 3, borderColor: "#2E5A43" }}><b style={{ color: "#9FD8B8", letterSpacing: ".04em" }}>ALL CLAIMS COMPLETED</b><span>{text}</span></div>;
 
 /**
- * Gold / Platinum relay box (2026-12-03, owner) — top of the student's Account + Cards and the pro's Home.
+ * Black Card relay box (2026-12-03, owner; was "Gold") — top of the student's Account + Cards. Platinum (pros) was removed
+ * from the campaign 2026-12-05, so the pro Home no longer shows it.
  * In order of what the person needs: the holder's Approve request → holding the card (Pass the card, claims left,
  * backup code) → a scan waiting for approval / finishing registration → done. With no card yet, the card they scanned
  * (cookie) decides: waiting at a store → the employee releases it here; being passed → share location.
@@ -123,7 +124,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
     return (
       <section className="card" style={GOLD}>
         <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
-          <span className="eyebrow">GRANTED {audience === "student" ? "Gold" : "Platinum"}</span>
+          <span className="eyebrow">GRANTED {audience === "student" ? "Black Card" : "Platinum"}</span>
           {r.ready.ready || audience === "pro" ? <span className="tag ok">Ready for a {name}</span> : <span className="tag warn">Not ready yet</span>}
         </div>
         <b className="disp h3" style={{ margin: 0 }}>{ctx.label}</b>
@@ -158,7 +159,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
   return (
     <section className="card" style={{ gap: 10 }}>
       <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
-        <span className="eyebrow">GRANTED {audience === "student" ? "Gold" : "Platinum"}</span>
+        <span className="eyebrow">GRANTED {audience === "student" ? "Black Card" : "Platinum"}</span>
         {r.ready.ready ? <span className="tag ok">Ready for a {name}</span> : <span className="tag warn">Not ready yet</span>}
       </div>
       <span className="small">Find a {name} waiting at a store near you on <Link className="link" href="/live">Nearest LIVE</Link>, then scan the store&apos;s Nearest QR when you get there.{!r.ready.ready && r.ready.href ? <> First, <Link className="link" href={r.ready.href}>{(r.ready.missing ?? "").replace(/\.$/, "").toLowerCase()}</Link>.</> : null}</span>

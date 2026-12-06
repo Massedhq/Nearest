@@ -7,7 +7,7 @@ import { isAdult } from "@/lib/age";
 import { liveProWhere } from "@/lib/search";
 import { openSlots } from "@/lib/availability";
 import { creditBalances } from "@/lib/credits";
-import { usableCards, planWithCard, cardLabel, cardValue } from "@/lib/nearest-cards";
+import { usableCards, planWithCard, cardLabel, cardValue, cardWorth } from "@/lib/nearest-cards";
 import Link from "next/link";
 import { NearestCardForm } from "@/components/NearestCardForm";
 import { getSettings } from "@/lib/settings";
@@ -58,7 +58,7 @@ export default async function Confirm({ params, searchParams }: { params: Promis
   const inv = bundleItem ? null : await inviteRewardFor(user.id, svc.userId, price); // $5 off a first booking with this pro
   // Nearest Cards are never applied automatically: the student picks one below (?card=ID) or none.
   // Cards are honored by the professional: only cards this pro takes are offered (a Free Card only on their free service).
-  const { cardProblem, promoCap } = await import("@/lib/promo");
+  const { cardProblem, promoCap, promoBase } = await import("@/lib/promo");
   const checked = bundleItem ? [] : await Promise.all((await usableCards(user.id)).map(async (x) => ({ x, problem: await cardProblem(x.c.id, svc.userId, svc.id) })));
   const myCards = checked.filter((c) => !c.problem).map((c) => c.x);
   const notHere = [...new Set(checked.filter((c) => c.problem).map((c) => c.problem as string))];
@@ -67,7 +67,7 @@ export default async function Confirm({ params, searchParams }: { params: Promis
   const cap = promoCap({ priceCents: price, serviceFeeCents: svc.proPriceCents == null ? 0 : svc.serviceFeeCents, depositCents: deposit, inviteDiscountCents: inv?.cents ?? 0 });
   const use = bundleItem
     ? { card: 0, pro: 0, general: 0, charge: price } // credits can't be used on bundle bookings
-    : planWithCard(price - (inv?.cents ?? 0), await creditBalances(user.id, svc.userId), chosen ? cardValue(chosen.b.kind, chosen.b.amountCents) : 0, cap);
+    : planWithCard(price - (inv?.cents ?? 0), await creditBalances(user.id, svc.userId), chosen ? cardValue(chosen.b.kind, chosen.b.amountCents, promoBase({ priceCents: price, serviceFeeCents: svc.proPriceCents == null ? 0 : svc.serviceFeeCents, inviteDiscountCents: inv?.cents ?? 0 })) : 0, cap);
   const starts = chicagoToUtc(day, time);
   const city = pro.cityId ? await db.query.cities.findFirst({ where: eq(cities.id, pro.cityId) }) : null;
   const travels = pro.serviceMode === "travel" || pro.serviceMode === "both" || !pro.addressLine;
@@ -103,7 +103,7 @@ export default async function Confirm({ params, searchParams }: { params: Promis
                 <Link className={`chip${!chosen ? " on" : ""}`} href={`/book/${svc.id}/confirm?day=${day}&time=${time}${q}`} replace scroll={false}>Don&apos;t use a card</Link>
                 {myCards.map((x) => (
                   <Link key={x.c.id} className={`chip${chosen?.c.id === x.c.id ? " on" : ""}`} href={`/book/${svc.id}/confirm?day=${day}&time=${time}${q}&card=${x.c.id}`} replace scroll={false}>
-                    {cardLabel(x.b.kind, !!x.b.sharedNumber)} •••• {x.c.number.slice(-4)} — {x.b.kind === "free" ? "free service" : `${money(x.b.amountCents)} off`}
+                    {cardLabel(x.b.kind, !!x.b.sharedNumber, x.b.purpose)} •••• {x.c.number.slice(-4)} — {cardWorth(x.b.kind, x.b.amountCents)}
                   </Link>
                 ))}
                 <span className="xs muted">Only the card you choose is used, and only on this booking. It covers the service — the Deposit/Booking Fee is still paid. One card per booking; any value it doesn&apos;t cover here isn&apos;t kept.</span>
@@ -117,7 +117,7 @@ export default async function Confirm({ params, searchParams }: { params: Promis
             </details>
           </div>
         )}
-        <PriceBox price={price} fee={svc.proPriceCents == null ? 0 : svc.serviceFeeCents} card={use.card} cardLabel={chosen ? `${cardLabel(chosen.b.kind, !!chosen.b.sharedNumber)} •••• ${chosen.c.number.slice(-4)}` : undefined} deposit={deposit} pro={use.pro} general={use.general} charge={use.charge} invite={inv?.cents ?? 0} />
+        <PriceBox price={price} fee={svc.proPriceCents == null ? 0 : svc.serviceFeeCents} card={use.card} cardLabel={chosen ? `${cardLabel(chosen.b.kind, !!chosen.b.sharedNumber, chosen.b.purpose)} •••• ${chosen.c.number.slice(-4)}` : undefined} deposit={deposit} pro={use.pro} general={use.general} charge={use.charge} invite={inv?.cents ?? 0} />
         <Terms deposit={deposit} cutoffHours={Number(s["cancel.cutoff_hours"])} graceMin={Number(s["appt.grace_minutes"])} />
         <ActionForm action={bookService} submitLabel={instantBooking() ? "Pay and book" : "Send booking request"}>
           <input type="hidden" name="serviceId" value={svc.id} />

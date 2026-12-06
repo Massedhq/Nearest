@@ -16,6 +16,7 @@ export async function addNearestCard(_: FormState, form: FormData): Promise<Form
   const back = String(form.get("back") ?? "");
   if (back.startsWith("/") && !back.startsWith("//")) revalidatePath(back.split("?")[0]);
   revalidatePath("/cards");
+  if (r.golden) return { ok: `Your GRANTED Golden Card is claimed and saved to your account: ${r.golden}. Choose it at checkout when you book.` };
   return { ok: r.kind && (await (await import("@/lib/vouchers")).campaignByNumber(String(form.get("number") ?? "").replace(/\D/g, ""))) ? "Your GRANTED voucher is activated and saved to your account. You may use it anytime during checkout." : "Your card was successfully saved to your account. You may use it anytime during checkout." };
 }
 
@@ -29,9 +30,9 @@ export async function chooseBookingCard(form: FormData) {
   if (!b || b.bundleId) return;
   const valid = /^[0-9a-f-]{36}$/.test(cardId) ? cardId : null;
   // Cards are honored by the professional: only pros who accepted those Terms, and a Free Card only on their free service.
-  const { cardProblem, promoCap } = await import("@/lib/promo");
+  const { cardProblem, promoCap, promoBase } = await import("@/lib/promo");
   if (valid && (await cardProblem(valid, b.proId, b.serviceId, { modelCall: Boolean(b.modelCallId), bookingId: b.id }))) { revalidatePath(`/bookings/${b.id}`); return; }
-  const r = await setBookingCard(user.id, b.id, valid);
+  const r = await setBookingCard(user.id, b.id, valid, promoBase(b));
   const amount = r.ok ? r.amountCents : 0;
   const use = planWithCard(b.priceCents - b.inviteDiscountCents, await creditBalances(user.id, b.proId), amount, promoCap(b));
   await db.update(bookings).set({ cardId: use.card > 0 && r.ok && cardId ? cardId : null, cardCents: use.card, promoCents: use.promoCents, creditProCents: use.pro, creditGeneralCents: use.general, chargedCents: use.charge }).where(eq(bookings.id, b.id));
