@@ -33,6 +33,8 @@ export const CARD_NAME: Record<Audience, string> = { student: "Black Card", pro:
  *  campaigns, no pro relay box, no guaranteed spot, and Platinum cards are left off Nearest LIVE. */
 export const PLATINUM_ENABLED = false;
 /** The relay card is now the "Black Card" (2026-12-05). Older cards were labelled "Gold 01" — shown as "Black 01". */
+/** What one claim on this Black Card is worth, in words (owner sets it per card: one free service or $ off). */
+export const rewardWord = (c: { kind: string; amountCents: number }) => (c.kind === "free" ? "free-service voucher" : `$${Math.round(c.amountCents / 100)}-off voucher`);
 export const relayLabel = (l: string | null | undefined) => (l ?? "Black Card").replace(/^gold\b/i, "Black");
 export const PURPOSE: Record<Audience, string> = { student: "gold", pro: "platinum" };
 export const PIN_TRIES = 5; // wrong secret numbers per 15 minutes per account
@@ -109,10 +111,10 @@ async function tellOwner(title: string, body: string) {
   const owner = await mainOwnerId();
   if (!owner) return;
   const { notifyAdmins } = await import("./outreach");
-  await notifyAdmins({ kind: "relay", title, body, href: "/admin/gold" }, [owner]).catch(() => undefined);
+  await notifyAdmins({ kind: "relay", title, body, href: "/admin/black-cards" }, [owner]).catch(() => undefined);
   const o = await db.query.users.findFirst({ where: eq(users.id, owner), columns: { email: true } });
   const { sendEmail } = await import("./email");
-  await sendEmail({ to: o?.email, subject: title, eyebrow: "GRANTED relay", heading: title, lines: body.split("\n"), button: { label: "Open the Black Card relay", url: `${APP()}/admin/gold` } }).catch(() => undefined);
+  await sendEmail({ to: o?.email, subject: title, eyebrow: "GRANTED relay", heading: title, lines: body.split("\n"), button: { label: "Open Black Cards", url: `${APP()}/admin/black-cards` } }).catch(() => undefined);
 }
 
 async function tellPerson(userId: string, a: Audience, title: string, body: string) {
@@ -186,14 +188,15 @@ export async function completeIfReady(h: Hold): Promise<{ done: boolean; last?: 
     if (prev && prev.status === "holding") {
       await db.update(passHolds).set({ status: "confirmed", confirmedAt: new Date() }).where(eq(passHolds.id, prev.id));
       if (prev.rewardCardId) await db.execute(sql`update nearest_cards set status = 'activated' where id = ${prev.rewardCardId} and status = 'pending'`);
-      await tellPerson(prev.userId, a, a === "student" ? "Your free service is confirmed" : "Your guaranteed spot is confirmed",
-        a === "student" ? "The person you passed the GRANTED Black Card to finished registering. Your free-service voucher is confirmed — choose it at checkout." : "The professional you passed the Platinum Card to finished registering. Your guaranteed spot is secured.");
+      await tellPerson(prev.userId, a, a === "student" ? "Your Black Card reward is confirmed" : "Your guaranteed spot is confirmed",
+        a === "student" ? `The person you passed the GRANTED Black Card to finished registering. Your ${rewardWord(card)} is confirmed — choose it at checkout.` : "The professional you passed the Platinum Card to finished registering. Your guaranteed spot is secured.");
     }
   }
-  await tellPerson(h.userId, a, took.last ? `You took the last gift on ${card.passLabel ?? "this card"}` : `You have the ${CARD_NAME[a]}`,
+  if (a === "student") await (await import("./black-cards")).notifyClaim(card.id, h.cityName, took.last).catch(() => undefined);
+  await tellPerson(h.userId, a, took.last ? `You took the last gift on ${relayLabel(card.passLabel)}` : `You have the ${CARD_NAME[a]}`,
     took.last
-      ? (a === "student" ? "You took the last gift on this card, so there's nothing to pass on. Your free-service voucher is confirmed." : "You took the last spot on this card, so there's nothing to pass on. Your guaranteed spot is secured.")
-      : `Tap "Pass the card" at the top of your account within ${camp.passHours} hours, then have the next ${a === "student" ? "student" : "professional"} scan the card. ${a === "student" ? "Your free-service voucher" : "Your guaranteed spot"} is secured once they finish registering.`);
+      ? (a === "student" ? `You took the last gift on this card, so there's nothing to pass on. Your ${rewardWord(card)} is confirmed.` : "You took the last spot on this card, so there's nothing to pass on. Your guaranteed spot is secured.")
+      : `Tap "Pass the card" at the top of your account within ${camp.passHours} hours, then have the next ${a === "student" ? "student" : "professional"} scan the card. ${a === "student" ? `Your ${rewardWord(card)}` : "Your guaranteed spot"} is secured once they finish registering.`);
   return { done: true, last: took.last };
 }
 
@@ -313,7 +316,7 @@ export async function linkByCode(userId: string, a: Audience, code: string, spot
   const r = await linkTo(userId, a, prev, spot, true);
   if ("error" in r) return { error: r.error ?? "Try again." };
   const done = await completeIfReady(r.h);
-  if (!done.done) await tellPerson(prev.userId, a, "Your code was entered", `The next ${a === "student" ? "student" : "professional"} typed your code. Help them finish — your ${a === "student" ? "free-service voucher" : "guaranteed spot"} is secured the moment they're done.`);
+  if (!done.done) await tellPerson(prev.userId, a, "Your code was entered", `The next ${a === "student" ? "student" : "professional"} typed your code. Help them finish — your ${a === "student" ? "Black Card reward" : "guaranteed spot"} is secured the moment they're done.`);
   return { ok: done.done ? `You have ${r.card.passLabel ?? `the ${CARD_NAME[a]}`}!` : `Card linked. Finish registering within ${r.camp.verifyDays} days to complete your claim.` };
 }
 
@@ -454,7 +457,7 @@ export async function runPassRelay() {
         if (h.prevHoldId) {
           const prev = await db.query.passHolds.findFirst({ where: eq(passHolds.id, h.prevHoldId) });
           if (prev && prev.status === "holding" && await expireHold(prev, "The next person didn't finish registering")) {
-            await tellPerson(prev.userId, prev.audience as Audience, "Your pending reward ran out", `The person you passed the card to didn't finish registering in time, so your ${prev.audience === "student" ? "free-service voucher" : "guaranteed spot"} ran out.`);
+            await tellPerson(prev.userId, prev.audience as Audience, "Your pending reward ran out", `The person you passed the card to didn't finish registering in time, so your ${prev.audience === "student" ? "Black Card reward" : "guaranteed spot"} ran out.`);
           }
         }
         await stall(h.cardId, "The next person didn't finish registering in time.");
@@ -467,7 +470,7 @@ export async function runPassRelay() {
     if (hasNext) continue; // the next person is finishing — their own deadline decides
     if (await expireHold(h, "Didn't pass the card in time")) {
       expired++;
-      await tellPerson(h.userId, h.audience as Audience, "Your pending reward ran out", `The card wasn't passed on in time, so your ${h.audience === "student" ? "free-service voucher" : "guaranteed spot"} ran out.`);
+      await tellPerson(h.userId, h.audience as Audience, "Your pending reward ran out", `The card wasn't passed on in time, so your ${h.audience === "student" ? "Black Card reward" : "guaranteed spot"} ran out.`);
       await stall(h.cardId, "The card wasn't passed on in time.");
     }
   }
@@ -542,7 +545,7 @@ export type MapCard = {
 export async function relayMapCards(): Promise<MapCard[]> {
   const { cityPoint } = await import("./live/city-coords");
   const cards = (await db.execute(sql`select b.*, c.status as camp_status, c.valid_thru as camp_valid, c.total_cap, c.claimed as camp_claimed, c.kind as camp_kind,
-      p.name as pickup_name, p.kind as pickup_kind, p.public as pickup_public, p.city_name as pickup_city, p.lat as pickup_lat, p.lng as pickup_lng, p.street as pickup_street, p.zip as pickup_zip,
+      p.name as pickup_name, p.kind as pickup_kind, (p.public and p.materials_at is not null) as pickup_public, p.public as pickup_listed, p.city_name as pickup_city, p.lat as pickup_lat, p.lng as pickup_lng, p.street as pickup_street, p.zip as pickup_zip,
       exists (select 1 from pass_holds oh where oh.card_id = b.id and oh.status in ('linked','holding')) as moving,
       (select regexp_replace(b2.pass_label, '^[Gg]old', 'Black') from nearest_card_batches b2 where b2.id = b.pass_replaced_by) as replaced_by_label,
       (select regexp_replace(b3.pass_label, '^[Gg]old', 'Black') from nearest_card_batches b3 where b3.id = b.pass_replaces) as replaces_label
@@ -558,13 +561,13 @@ export async function relayMapCards(): Promise<MapCard[]> {
     const journey: MapCard["journey"] = [];
     if (launch) journey.push({ seq: 0, city: launch, at: new Date(b.created_at as string).toISOString(), event: b.replaces_label ? `Relay continues from ${b.replaces_label}` : "Launched", who: "", point: cityPoint(launch) });
     holds.forEach((h, i) => journey.push({ seq: h.seq, city: h.city_name ? `${h.city_name}, TX` : "Location unavailable", at: new Date(h.at).toISOString(), event: `Stop ${i + 1} — ${h.via === "release" ? "First pickup" : "Successful handoff"}`, who: `${who} #${i + 1}`, point: cityPoint(h.city_name) }));
-    const card = b as unknown as Card;
+    const card = { ...b, validThru: new Date(b.valid_thru as string), claimed: Number(b.claimed), count: Number(b.count) } as unknown as Card; // raw row → the fields passState reads
     const camp = { status: b.camp_status, validThru: new Date(b.camp_valid as string), totalCap: b.total_cap, claimed: b.camp_claimed } as unknown as typeof passCampaigns.$inferSelect;
     const st = b.status === "retired" ? "retired" : b.status === "inactive" ? "inactive" : passState(card, camp);
     if (b.status === "inactive") journey.push({ seq: 999, city: holds.at(-1)?.city_name ?? launch, at: new Date().toISOString(), event: "Stopped moving — inactive", who: "", point: null });
     if (b.status === "retired" && b.replaced_by_label) journey.push({ seq: 1000, city: null, at: new Date().toISOString(), event: `Retired — the relay continues on ${b.replaced_by_label}`, who: "", point: null });
     const current = holds.filter((h) => h.status === "holding").at(-1);
-    const waitingAt = b.pass_pickup_id && b.pickup_public && b.pickup_kind === "business" ? String(b.pickup_name) : b.pass_pickup_id ? `${b.pickup_city ?? "A pickup"}` : null;
+    const waitingAt = b.pass_pickup_id && b.pickup_listed && b.pickup_kind === "business" ? String(b.pickup_name) : b.pass_pickup_id ? `${b.pickup_city ?? "A pickup"}` : null;
     const lastCity = holds.at(-1)?.city_name ? `${holds.at(-1)!.city_name}, TX` : null;
     // Only a card sitting at a public store, with nobody mid-claim, is "available" — a circulating card never is.
     const available = !!b.pass_pickup_id && !b.moving && st === "active";

@@ -2452,6 +2452,10 @@ export const passPickups = pgTable("pass_pickups", {
   public: boolean("public").notNull().default(false), // shown on the map as a pickup (businesses only)
   active: boolean("active").notNull().default(true),
   qrCode: text("qr_code"), // the store's own QR → usenearest.com/pk/<qr_code> (2026-12-03)
+  // Black Cards page (2026-12-05): materials dropped off at the store → its street address shows on Nearest LIVE.
+  // public = on the map (name + city only until materials_at is set).
+  materialsAt: timestamp("materials_at", { withTimezone: true }),
+  createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("pass_pickups_qr_idx").on(t.qrCode)]);
 
@@ -2525,3 +2529,19 @@ export const goldenCards = pgTable("golden_cards", {
   updatedBy: uuid("updated_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("golden_cards_seq_idx").on(t.seq), uniqueIndex("golden_cards_number_idx").on(t.number), index("golden_cards_claimed_by_idx").on(t.claimedBy)]);
+
+/**
+ * Black Card helpers (2026-12-05, owner): a separate staff login (/card-team) that can ONLY work the Black Cards —
+ * add stores, set a store's 6-digit secret number, put a card at a store, activate/pause cards, mark materials
+ * dropped off (address shows on Nearest LIVE) and check a store's secret number — plus see Nearest LIVE.
+ * The main owner creates and removes them on Admin → Black Cards.
+ */
+export const cardHelpers = pgTable("card_helpers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  status: text("status").notNull().default("active"), // active | removed
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("card_helpers_user_idx").on(t.userId)]);

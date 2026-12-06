@@ -174,13 +174,13 @@ export async function savePickup(_: FormState, form: FormData): Promise<FormStat
   if (ID.test(id)) {
     const old = await db.query.passPickups.findFirst({ where: eq(passPickups.id, id) });
     if (!old) return { error: "Pickup not found." };
-    await db.update(passPickups).set({ ...values, ...(pin ? { pinHash: pinHash(id, pin) } : {}) }).where(eq(passPickups.id, id));
+    await db.update(passPickups).set({ ...values, ...(values.public && !old.materialsAt ? { materialsAt: new Date() } : {}), ...(pin ? { pinHash: pinHash(id, pin) } : {}) }).where(eq(passPickups.id, id));
     await logActivity({ actorUserId: a.user.id, action: "relay.pickup_edited", targetType: "pass_pickup", targetId: id, before: { name: old.name, city: old.cityName, public: old.public, active: old.active }, after: { name, city, public: values.public, active: values.active, pinChanged: !!pin } });
     refresh();
     return { ok: "Saved." };
   }
   if (!pin) return { error: "Set the secret number employees will type to release the card." };
-  const [p] = await db.insert(passPickups).values({ ownerId: a.user.id, ...values, pinHash: "x" }).returning();
+  const [p] = await db.insert(passPickups).values({ ownerId: a.user.id, ...values, ...(values.public ? { materialsAt: new Date() } : {}), pinHash: "x" }).returning(); // this older form's "Show on the map" = address showing
   await db.update(passPickups).set({ pinHash: pinHash(p.id, pin) }).where(eq(passPickups.id, p.id));
   await logActivity({ actorUserId: a.user.id, action: "relay.pickup_added", targetType: "pass_pickup", targetId: p.id, after: { name, kind, city, public: values.public } });
   refresh();

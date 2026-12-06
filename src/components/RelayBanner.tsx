@@ -42,7 +42,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
   if (!live && !r.hold && !ctx) return null;
   const name = CARD_NAME[audience];
   const next = audience === "student" ? "student" : "professional";
-  const reward = audience === "student" ? "free-service voucher" : "guaranteed spot";
+  const reward = audience === "student" ? "Black Card reward" : "guaranteed spot";
   const h = r.hold;
 
   if (h?.status === "holding") {

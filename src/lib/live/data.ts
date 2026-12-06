@@ -57,6 +57,8 @@ export async function canSeeLive() {
   const { db: d, adminMembers } = await import("@/db");
   const { eq } = await import("drizzle-orm");
   if (await d.query.adminMembers.findFirst({ where: eq(adminMembers.userId, v.user.id) })) return true;
+  // Black Card helpers watch the map to check their stores show up (2026-12-05).
+  if (await (await import("../black-cards")).helperFor(v.user.id)) return true;
   // Owners' assistants see the vote map too, to plan where to work next (2026-11-22).
   return !!(await (await import("../team")).teamAssistantFor(v.user.id));
 }

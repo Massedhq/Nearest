@@ -30,6 +30,7 @@ export type LiveMapData = {
 
 export async function liveMapData(): Promise<LiveMapData> {
   const { goldenPublic, GOLDEN_TOTAL } = await import("../golden");
+  await (await import("../black-cards")).backfillMaterials().catch(() => undefined);
   const [cards, golden, voteRows, ways, sup, pick, interest, people, voteCities] = await Promise.all([
     relayMapCards(),
     goldenPublic(),
@@ -44,7 +45,7 @@ export async function liveMapData(): Promise<LiveMapData> {
         count(*)::int as total, count(distinct coalesce(v.user_id::text, v.session_id))::int as people
       from student_votes v`),
     db.execute(sql`select id, name, kind, street, city_name, state, lat, lng, comment from community_supporters where status = 'published'`),
-    db.execute(sql`select p.id, p.name, p.street, p.city_name, p.lat, p.lng from pass_pickups p where p.active and p.public and p.kind = 'business'`),
+    db.execute(sql`select p.id, p.name, p.street, p.city_name, p.lat, p.lng, p.materials_at from pass_pickups p where p.active and p.public and p.kind = 'business'`),
     db.execute(sql`select c.name as city, x.cat, count(*)::int as n from student_votes v join cities c on c.id = v.city_id, unnest(v.categories) as x(cat) where v.state = 'TX' group by 1, 2`),
     db.execute(sql`select (select count(*)::int from users where account_type = 'student') as students,
         (select count(*)::int from professional_profiles where entry_paid_at is not null and placement_released_at is null) as pros`),
@@ -57,11 +58,14 @@ export async function liveMapData(): Promise<LiveMapData> {
     const pt: Pt | null = r.lng != null && r.lat != null ? [Number(r.lng), Number(r.lat)] : cityPoint(r.city_name);
     if (pt) places.push({ id: r.id, name: r.name, kind: r.kind, address: [r.street, r.city_name].filter(Boolean).join(", ") || null, city: r.city_name, point: pt, pickup: false, comment: r.comment });
   }
-  for (const r of pick.rows as { id: string; name: string; street: string | null; city_name: string | null; lat: number | null; lng: number | null }[]) {
-    const pt: Pt | null = r.lng != null && r.lat != null ? [Number(r.lng), Number(r.lat)] : cityPoint(r.city_name);
+  // Black Card stores (2026-12-05): on the map once "Show on the map" is on — the street address (and exact spot) only
+  // after the materials are dropped off (materials_at); before that, the city only.
+  for (const r of pick.rows as { id: string; name: string; street: string | null; city_name: string | null; lat: number | null; lng: number | null; materials_at: string | null }[]) {
+    const open = !!r.materials_at;
+    const pt: Pt | null = open && r.lng != null && r.lat != null ? [Number(r.lng), Number(r.lat)] : cityPoint(r.city_name);
     const same = places.find((p) => p.name.toLowerCase() === r.name.toLowerCase());
     if (same) { same.pickup = true; continue; }
-    if (pt) places.push({ id: r.id, name: r.name, kind: "Black Card pickup", address: [r.street, r.city_name].filter(Boolean).join(", ") || null, city: r.city_name, point: pt, pickup: true, comment: null });
+    if (pt) places.push({ id: r.id, name: r.name, kind: open ? "Black Card pickup" : "Black Card pickup — coming soon", address: open ? [r.street, r.city_name].filter(Boolean).join(", ") || null : null, city: r.city_name, point: pt, pickup: true, comment: null });
   }
   // Open spots for professionals: every city + service opens with growth.target_per_category (5) spots; an owner may
   // authorize ONE more opening up to growth.cap_per_category (never past 10). Same rule as enrollment (src/lib/slots.ts).

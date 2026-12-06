@@ -5,6 +5,9 @@
 export type MenuItem = { section: string; label: string; icon: string; href: string; mainOnly?: boolean };
 
 export const ALL_MENU_ITEMS: MenuItem[] = [
+  // Its own section at the very top so the main owner finds it at once (2026-12-05).
+  { section: "GRANTED Cards", label: "Black Cards", icon: "sparkle", href: "/admin/black-cards", mainOnly: true },
+  { section: "GRANTED Cards", label: "Golden Cards", icon: "sparkle", href: "/admin/golden", mainOnly: true },
   { section: "Overview", label: "Command Center", icon: "home", href: "/admin" },
   { section: "Overview", label: "First In", icon: "sparkle", href: "/admin/founding" },
   { section: "Overview", label: "Coverage", icon: "map", href: "/admin/coverage" },
@@ -48,8 +51,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Business", label: "My card report", icon: "chart", href: "/admin/my-vouchers" },
   { section: "Business", label: "Nearest Cards", icon: "wallet", href: "/admin/cards", mainOnly: true },
   { section: "Business", label: "Parent Gift Referral", icon: "sparkle", href: "/admin/gift", mainOnly: true },
-  { section: "Business", label: "Golden Cards", icon: "sparkle", href: "/admin/golden", mainOnly: true },
-  { section: "Business", label: "Black Card relay", icon: "sparkle", href: "/admin/gold", mainOnly: true },
+  { section: "Business", label: "Black Card relay settings", icon: "sparkle", href: "/admin/gold", mainOnly: true },
   { section: "Business", label: "Card locations", icon: "pin", href: "/admin/card-locations", mainOnly: true },
   { section: "Business", label: "Sales Board", icon: "users", href: "/admin/sales-board", mainOnly: true },
   { section: "Business", label: "Insurance interest", icon: "shield", href: "/admin/insurance" },
@@ -59,7 +61,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Help", label: "How it works", icon: "file", href: "/admin/guide" },
 ];
 
-export const SECTIONS = ["Overview", "People", "Operations", "Professional Outreach", "Business", "Owner", "Help"];
+export const SECTIONS = ["GRANTED Cards", "Overview", "People", "Operations", "Professional Outreach", "Business", "Owner", "Help"];
 
 /** What Kisses and Lakeesha start with (owner's list, 2026-11-26). Learn at Nearest is view-only for them. */
 export const SIMPLE_MENU = [
