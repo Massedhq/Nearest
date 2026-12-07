@@ -119,6 +119,20 @@ export function processingFeeCents(b: typeof bookings.$inferSelect) {
   const creditFee = creditPart > 0 ? Math.round(creditPart * CARD_RATE) + (b.chargedCents === 0 ? CARD_FIXED_CENTS : 0) : 0;
   return (b.stripeFeeCents ?? 0) + creditFee;
 }
+/**
+ * What the professional sees about a booking's money (2026-12-07, owner): never the client's total or Nearest's
+ * booking fee. paid = the client's payment minus the booking fee and any promotional value the pro honors;
+ * processing = the Stripe card processing fee (estimated at 2.9% + 30¢ until Stripe reports it);
+ * deposit = what goes to the pro's bank. Campaign reward bookings pay their set payout.
+ */
+export function proMoney(b: typeof bookings.$inferSelect) {
+  if (b.campaignEntryId) return { paid: b.campaignPayoutCents ?? 0, processing: 0, deposit: b.campaignPayoutCents ?? 0, estimated: false };
+  const paid = Math.max(0, b.priceCents - b.inviteDiscountCents - b.serviceFeeCents - promoOf(b));
+  const reported = b.stripeFeeCents != null || b.chargedCents === 0;
+  const processing = reported && b.paidAt ? processingFeeCents(b)
+    : (b.chargedCents > 0 || !b.paidAt ? Math.round((b.priceCents - b.inviteDiscountCents - (b.paidAt ? b.creditProCents + b.creditGeneralCents : 0)) * CARD_RATE) + CARD_FIXED_CENTS : processingFeeCents(b));
+  return { paid, processing, deposit: Math.max(0, paid - processing), estimated: !(reported && b.paidAt) };
+}
 /** The processing fee that belongs to part of a booking (e.g. a forfeited deposit), in proportion to the whole. */
 export function processingShare(b: typeof bookings.$inferSelect, amountCents: number) {
   const t = total(b);

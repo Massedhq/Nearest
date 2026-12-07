@@ -38,6 +38,7 @@ export default async function ProAppointment({ params, searchParams }: { params:
   const total = b.chargedCents + b.creditProCents + b.creditGeneralCents;
   const cardUsed = await (await import("@/lib/nearest-cards")).cardForBooking(b);
   const live = b.status === "confirmed";
+  const pm = (await import("@/lib/bookings")).proMoney(b);
   const addrDay = fmtDate(b.startsAt, { weekday: "short", month: "short", day: "numeric" });
   const activeBooking = ["requested", "pending_payment", "confirmed", "completed"].includes(b.status);
   const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -94,13 +95,15 @@ export default async function ProAppointment({ params, searchParams }: { params:
             <Link className="iconbtn" href={`/pro/appointments/${b.id}/messages`} aria-label="Message"><Icon name="msg" /></Link></div>
           {(sp?.prefersText || sp?.wantsAsl) && <div className="row small"><Icon name="hand" size="s" /><span className="muted">{[sp?.prefersText && "Prefers text communication", sp?.wantsAsl && "Looking for ASL"].filter(Boolean).join(" • ")}</span></div>}
           <hr className="hr" />
-          <div className="row between"><span>Price</span><span className="b">{money(b.priceCents)}</span></div>
+          {/* The professional sees only her own money (2026-12-07, owner): never the client's total or Nearest's booking fee. */}
+          <div className="row between"><span>{b.paidAt ? "Paid" : "Client pays you"}</span><span className="b">{money(pm.paid)}</span></div>
+          {(b.travelFeeCents > 0 || b.addonsCents > 0) && <span className="xs muted">Includes {[b.addonsCents > 0 && `${money(b.addonsCents)} in add-ons`, b.travelFeeCents > 0 && `your ${money(b.travelFeeCents)} travel fee`].filter(Boolean).join(" and ")}.</span>}
+          {b.promoCents > 0 && <span className="xs muted">{cardUsed?.kind === "free" ? "A Nearest Free Card covered your free service" : cardUsed ? "A Nearest Card" : "Nearest promotional credit"} ({money(b.promoCents)}) — you honor this part.</span>}
+          {b.inviteDiscountCents > 0 && <span className="xs muted">Includes the {money(b.inviteDiscountCents)} student invite reward you agreed to.</span>}
+          <div className="row between"><span>Stripe card processing fee{pm.estimated ? " (about)" : ""}</span><span className="b">−{money(pm.processing)}</span></div>
+          <div className="row between"><span className="b">{b.transferId ? "Amount deposited" : "Amount to be deposited"}</span><span className="b">{money(pm.deposit)}</span></div>
           {b.balanceDueCents > 0 && <div className="row between"><span>Collect at the appointment (Model Call deposit booking)</span><span className="b">{money(b.balanceDueCents)}</span></div>}
-          {b.inviteDiscountCents > 0 && <div className="row between"><span>Student invite reward</span><span className="b">−{money(b.inviteDiscountCents)}</span></div>}
-          {b.promoCents > 0 && <div className="row between"><span>{cardUsed?.kind === "free" ? "Nearest Free Card (your free service)" : cardUsed ? "Nearest Card" : "Nearest promotional credit"}</span><span className="b">−{money(b.promoCents)}</span></div>}
-          {b.travelFeeCents > 0 && <div className="row between"><span>Travel fee (included in the price)</span><span className="b">{money(b.travelFeeCents)}</span></div>}
-          {b.serviceFeeCents > 0 && <div className="row between"><span>Booking fee</span><span className="b">−{money(b.serviceFeeCents)}</span></div>}
-          <span className="xs muted">{b.status === "completed" ? "Released to you" : `Paid in full • held until the ${who} releases it`}</span>
+          <span className="xs muted">{b.status === "completed" ? (b.payoutOwedCents ? "Released — set up payouts to receive it" : "Released to you") : b.paidAt ? `Held until the ${who} releases it` : "Not paid yet"}</span>
         </div>
         {b.bundleId && (
           <div className="card small" style={{ gap: 4 }}>
@@ -146,7 +149,7 @@ export default async function ProAppointment({ params, searchParams }: { params:
                 );
               })}
             </div>
-            <div className="card"><div className="row between"><span>When released</span><span className="b">{money(Math.max(0, b.priceCents - b.inviteDiscountCents - b.serviceFeeCents - (await import("@/lib/bookings")).processingFeeCents(b)))} → Available</span></div></div>
+            <div className="card"><div className="row between"><span>When released</span><span className="b">{money(pm.deposit)} → Available</span></div></div>
             <p className="xs muted p" style={{ margin: 0 }}>If the customer leaves without finishing, Nearest applies its completion policy automatically.</p>
           </>
         )}

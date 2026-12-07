@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { PARTNER_SIDE_SQL } from "@/lib/model-calls";
 import Image from "next/image";
-import { and, asc, eq, gt, inArray, sql, ne } from "drizzle-orm";
-import { db, professionalProfiles, proServices, modelCalls, reviews } from "@/db";
+import { and, asc, desc, eq, gt, inArray, sql, ne } from "drizzle-orm";
+import { db, professionalProfiles, proServices, modelCalls, reviews, bookings } from "@/db";
+import { ReviewsPopup } from "@/components/ReviewsPopup";
+import { publicReviewMedia } from "@/lib/review-media";
 import { liveProWhere } from "@/lib/search";
 import { partnerPagePath, videoInfo, PARTNER_APPLY_PATH, type publicPartnerPage } from "@/lib/partners";
 import { partnerName, sidePrice } from "@/lib/partner-booking";
@@ -27,8 +29,13 @@ export async function PartnerPageView({ r, preview = false }: { r: NonNullable<A
     top.length ? db.select().from(proServices).where(and(eq(proServices.userId, id), eq(proServices.active, true), inArray(proServices.id, top), ne(proServices.showOn, "student"))) : Promise.resolve([]),
     db.select().from(proServices).where(and(eq(proServices.userId, id), eq(proServices.active, true), ne(proServices.showOn, "student"))).orderBy(asc(proServices.sort)).limit(4),
     db.select({ n: sql<number>`count(*)::int`, min: sql<number | null>`min(${modelCalls.publicPriceCents})::int` }).from(modelCalls).where(and(eq(modelCalls.userId, id), eq(modelCalls.status, "open"), gt(modelCalls.startsAt, new Date()), sql`${modelCalls.spotsTaken} < ${modelCalls.spots}`, PARTNER_SIDE_SQL)),
-    db.select({ avg: sql<number | null>`avg(${reviews.rating})::float`, n: sql<number>`count(*)::int` }).from(reviews).where(eq(reviews.proId, id)),
+    db.select({ avg: sql<number | null>`avg(${reviews.rating})::float`, n: sql<number>`count(*)::int` }).from(reviews).where(and(eq(reviews.proId, id), eq(reviews.hidden, false))),
   ]);
+  // The rating opens the reviews in a pop-up (2026-12-07, owner); approved appointment photos show with each review.
+  const revRows = rating.n > 0 ? await db.select({ id: reviews.id, rating: reviews.rating, body: reviews.body, createdAt: reviews.createdAt, media: bookings.reviewMedia, consent: bookings.reviewMediaConsent })
+    .from(reviews).innerJoin(bookings, eq(bookings.id, reviews.bookingId))
+    .where(and(eq(reviews.proId, id), eq(reviews.hidden, false))).orderBy(desc(reviews.createdAt)).limit(30) : [];
+  const popupReviews = revRows.map((v) => ({ id: v.id, rating: v.rating, body: v.body, date: v.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" }), media: publicReviewMedia(v.media, v.consent).map((m) => ({ id: m.id, kind: m.kind, url: m.url })) }));
   const products = await shopProducts(id);
   const bookable = Boolean(live);
   const services = top.length ? top.map((sid) => topServices.find((s) => s.id === sid)).filter((s): s is NonNullable<typeof s> => Boolean(s)) : fallback;
@@ -59,11 +66,9 @@ export async function PartnerPageView({ r, preview = false }: { r: NonNullable<A
             : <div style={{ width: 184, height: 184, borderRadius: 20, border: `2px solid ${ACCENT}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 48, fontFamily: "var(--font-display), Georgia, serif" }}>{name.slice(0, 2).toUpperCase()}</div>}
           <h1 style={{ margin: 0, fontFamily: "var(--font-display), Georgia, serif", fontWeight: 500, fontSize: 32, lineHeight: 1.1 }}>{name}</h1>
           {(r.page.headline || r.p.businessName) && <span style={{ fontSize: 14, color: "#D9D4CA" }}>{r.page.headline || r.p.businessName}</span>}
-          <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14 }}>
-            {rating.n > 0
-              ? <><span aria-hidden="true" style={{ color: "#D4B886", letterSpacing: 2 }}>★★★★★</span><b>{Number(rating.avg).toFixed(1)}</b><span style={{ color: "#B8B2A7", fontSize: 13 }}>({rating.n} review{rating.n === 1 ? "" : "s"})</span></>
-              : <span style={{ color: "#B8B2A7", fontSize: 13 }}>New on Nearest</span>}
-          </span>
+          {rating.n > 0
+            ? <ReviewsPopup avg={Number(rating.avg)} count={rating.n} reviews={popupReviews} name={name} />
+            : <span style={{ color: "#B8B2A7", fontSize: 13 }}>New on Nearest</span>}
           <div style={{ display: "flex", gap: 10 }}>
             {socials.map(([h, toUrl, label, icon]) => h ? (
               <a key={label} href={toUrl(h)} target="_blank" rel="noopener noreferrer" aria-label={label} style={{ width: 40, height: 40, borderRadius: 20, border: "1px solid #2A2A2E", display: "flex", alignItems: "center", justifyContent: "center", color: "#F4F1EA" }}>

@@ -9,6 +9,8 @@ import { PortfolioViewer } from "@/components/PortfolioViewer";
 import { getFlag } from "@/lib/settings";
 import { chicagoNow, label12, money, WEEKDAYS } from "@/lib/time";
 import { partnerForBooking, partnerServices, sidePrice } from "@/lib/partner-booking";
+import { recentWork } from "@/lib/recent-work";
+import { RecentWorkGrid } from "@/components/RecentWorkGrid";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Book", robots: { index: false, follow: false } };
@@ -41,6 +43,8 @@ export default async function PartnerBookProfile({ params }: { params: Promise<{
       .where(and(eq(reviews.proId, id), eq(reviews.hidden, false))).orderBy(desc(reviews.createdAt)).limit(10),
   ]);
   const bookingOpen = await getFlag("status.bookings");
+  // Recent bookings made on this partner page — only photos the client approved (2026-12-06, owner).
+  const work = await recentWork(id, { channel: "partner", limit: 12 });
   const avg = revs.length ? Math.round((revs.reduce((a, r) => a + r.rating, 0) / revs.length) * 10) / 10 : null;
   const langs = (p.languages ?? []).filter((l) => l !== "ASL");
   const chips = [
@@ -101,6 +105,13 @@ export default async function PartnerBookProfile({ params }: { params: Promise<{
             const s = ph.serviceId ? services.find((v) => v.id === ph.serviceId) : undefined;
             return { id: ph.id, url: ph.url, kind: ph.kind, durationSec: ph.durationSec, more: ph.lookPhotos, lookVideo: ph.lookVideoUrl, lookVideoSec: ph.lookVideoSec, serviceName: s ? `${s.name}${s.adultsOnly ? " (18+)" : ""}` : null, price: s ? money(sidePrice(s)) : null, bookHref: s ? svcHref(s.id) : null };
           })} />
+        </section>
+      )}
+
+      {work.length > 0 && (
+        <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <span style={PS.eyebrow}>Recent bookings</span>
+          <RecentWorkGrid items={work} accent={P_ACCENT} bookHref={(sid) => (bookingOpen && services.some((v) => v.id === sid) ? svcHref(sid) : null)} />
         </section>
       )}
 

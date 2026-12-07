@@ -7,6 +7,8 @@ import { openSlots, nextDays } from "@/lib/availability";
 import { getFlag } from "@/lib/settings";
 import { label12, money } from "@/lib/time";
 import { addonIds, pickAddons } from "@/lib/addons";
+import { recentWork } from "@/lib/recent-work";
+import { RecentWorkGrid } from "@/components/RecentWorkGrid";
 import { NO_CAP, bundleExtras, carry, partnerForBooking, partnerService, sidePrice } from "@/lib/partner-booking";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +32,7 @@ export default async function PartnerChooseTime({ params, searchParams }: { para
   const day = days.includes(sp.day ?? "") ? sp.day! : days[0];
   const slots = open && day ? await openSlots(svc.userId, length, day) : [];
   const d = (s: string) => new Date(`${s}T12:00:00Z`);
+  const work = await recentWork(x.pro.userId, { channel: "partner", serviceId: svc.id, limit: 6 });
   return (
     <PartnerBookShell name={x.name} photo={x.pro.photoUrl} back={extras.length ? `${x.base}/bundle` : `${x.base}/book`} step={2}>
       <h2 style={PS.h1}>Pick a day &amp; time</h2>
@@ -39,6 +42,12 @@ export default async function PartnerChooseTime({ params, searchParams }: { para
         <span style={PS.muted}>{length} min{extras.length ? ` · bundled: ${extras.map((e) => e.name).join(" + ")}` : ""}{picked.list.length ? ` · add-ons: ${picked.list.map((a) => a.name).join(" + ")}` : ""}</span>
         {extras.length > 0 && <Link href={`${x.base}/bundle?${[svc.id, ...extras.map((e) => e.id)].map((id) => `s=${id}`).join("&")}`} style={{ fontSize: 12, color: P_GOLD, fontWeight: 700 }}>Change bundled services</Link>}
       </div>
+      {work.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <span style={PS.eyebrow}>{svc.name} from recent bookings</span>
+          <RecentWorkGrid items={work} />
+        </div>
+      )}
       {(svc.addons ?? []).length > 0 && (
         <AddonPicker action={`${x.base}/book/${svc.id}`} addons={svc.addons} chosen={picked.list.map((a) => a.id)} baseCents={sidePrice(svc)} capCents={NO_CAP}
           hidden={{ ...(day ? { day } : {}), ...(extras.length ? { with: extras.map((e) => e.id).join(",") } : {}) }} />
