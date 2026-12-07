@@ -27,7 +27,9 @@ export async function POST(request: Request) {
           return { allowedContentTypes: ["image/jpeg", "image/png", "image/webp"], maximumSizeInBytes: 15 * 1024 * 1024, addRandomSuffix: true };
         }
         // Pros upload portfolio/profile photos; students upload their appointment result photo.
-        const ok = u && (((await proAccess(viewer)) && pathname.startsWith(`pros/${u.id}/`)) || ((u.accountType === "student" || viewer?.admin?.role === "OWNER") && pathname.startsWith(`students/${u.id}/`)));
+        const ok = u && (((await proAccess(viewer)) && pathname.startsWith(`pros/${u.id}/`)) || ((u.accountType === "student" || viewer?.admin?.role === "OWNER") && pathname.startsWith(`students/${u.id}/`))
+          // Partner clients (customers, 2026-12-06): only their appointment check-in and result photos.
+          || (u.accountType === "customer" && (pathname.startsWith(`students/${u.id}/checkin/`) || pathname.startsWith(`students/${u.id}/results/`))));
         if (!ok) throw new Error("Invalid upload.");
         // A partner's assistant: only photos/videos for the work they manage (portfolio, looks, services, Model Calls).
         if (viewer?.assisting && !/^pros\/[0-9a-f-]{36}\/(portfolio|portfolio-video|look-photo|look-video|service|modelcalls)\//.test(pathname)) throw new Error("Invalid upload.");
