@@ -38,6 +38,10 @@ export default async function ProAppointment({ params, searchParams }: { params:
   const total = b.chargedCents + b.creditProCents + b.creditGeneralCents;
   const cardUsed = await (await import("@/lib/nearest-cards")).cardForBooking(b);
   const live = b.status === "confirmed";
+  const addrDay = fmtDate(b.startsAt, { weekday: "short", month: "short", day: "numeric" });
+  const activeBooking = ["requested", "pending_payment", "confirmed", "completed"].includes(b.status);
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const addressMoved = b.locationType === "pro" && Boolean(b.locationAddress && profile.addressLine) && !norm(b.locationAddress!).includes(norm(profile.addressLine!));
 
   return (
     <div className="scr">
@@ -67,12 +71,19 @@ export default async function ProAppointment({ params, searchParams }: { params:
         {b.locationType === "student" ? (
           <div className="card warn" style={{ gap: 6 }}>
             <div className="row"><Icon name="car" /><span className="b">You travel to the {who}</span></div>
-            <span className="small">{addressUnlocked(b) ? <>Address: <span className="b">{b.locationAddress}</span></> : `Their address shows here at 12:00 AM on the appointment day.`}{b.travelFeeCents > 0 ? ` Your ${money(b.travelFeeCents)} travel fee is included in the price.` : ""}</span>
+            <span className="small">{addressUnlocked(b) ? <>Their address: <span className="b">{b.locationAddress}</span></> : `Their address shows here at 12:00 AM on ${addrDay}.`}{b.travelFeeCents > 0 ? ` Your ${money(b.travelFeeCents)} travel fee is included in the price.` : ""}</span>
+            {addressUnlocked(b) && b.locationAddress && <a className="link small" href={`https://maps.google.com/?q=${encodeURIComponent(b.locationAddress)}`} target="_blank" rel="noreferrer">Get directions</a>}
           </div>
         ) : (
           <div className="card ok" style={{ gap: 6 }}>
             <div className="row"><Icon name="home" /><span className="b">The {who} comes to you</span></div>
-            <span className="small">At your place. They get your address on the appointment day — you don&apos;t travel.</span>
+            <span className="small">At your place — you don&apos;t travel.</span>
+            {activeBooking && (addressUnlocked(b) ? (
+              <div className="row top-a" style={{ gap: 8 }}><Icon name="check" /><span className="small"><span className="b">Address sent</span> — showing in {first}&apos;s account since 12:00 AM on {addrDay}{b.locationAddress ? <>: <span className="b">{b.locationAddress}</span></> : ""}</span></div>
+            ) : (
+              <div className="row top-a" style={{ gap: 8 }}><Icon name="lock" /><span className="small">Your address goes to {first} at 12:00 AM on {addrDay}. Until then it stays private.</span></div>
+            ))}
+            {activeBooking && addressMoved && <span className="small b">This is the address you had when they booked. If you&apos;ve moved, message {first} your new address.</span>}
           </div>
         )}
         <div className="card">

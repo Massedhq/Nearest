@@ -86,10 +86,10 @@ export default async function Booking({ params, searchParams }: { params: Promis
           <div className="row"><Icon name="cal" /><div className="grow"><div className="b">{fmtDate(b.startsAt, { weekday: "long", month: "long", day: "numeric" })}</div><div className="small muted">{fmtTime(b.startsAt)} – {fmtTime(b.endsAt)}</div></div></div>
           <hr className="hr" />
           {addressUnlocked(b) || b.locationType === "student" ? (
-            <div className="row top-a"><Icon name="pin" /><div className="grow"><div className="b">{b.locationType === "student" ? "At your place" : "Address"}</div><div className="small">{b.locationAddress ?? "Your professional will message you the address."}</div>
+            <div className="row top-a"><Icon name="pin" /><div className="grow"><div className="b">{b.locationType === "student" ? "At your place" : "Address unlocked"}</div>{b.locationType === "pro" && <div className="xs muted">Showing since 12:00 AM on {fmtDate(b.startsAt, { weekday: "short", month: "short", day: "numeric" })}</div>}<div className="small">{b.locationAddress ?? "Your professional will message you the address."}</div>
               {b.locationAddress && b.locationType === "pro" && <a className="link small" href={`https://maps.google.com/?q=${encodeURIComponent(b.locationAddress)}`} target="_blank" rel="noreferrer">Get directions</a>}</div></div>
           ) : (
-            <div className="row"><Icon name="lock" /><div className="grow"><div className="b">Address locked</div><div className="small muted">Unlocks at 12:00 AM on your appointment day. Only you will see it.</div></div></div>
+            <div className="row"><Icon name="lock" /><div className="grow"><div className="b">Address locked</div><div className="small muted">Unlocks at 12:00 AM on {fmtDate(b.startsAt, { weekday: "short", month: "short", day: "numeric" })} (your appointment day). Only you will see it.</div></div></div>
           )}
         </div>
         <div className="card">
