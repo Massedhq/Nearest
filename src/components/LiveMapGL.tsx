@@ -491,7 +491,6 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
               <div className="col">
                 <div className="nl-panel nl-goldpanel">
                   <div className="nl-row between"><h3>The Golden Collection</h3><span className="nl-pill gold">{goldLeft} remaining</span></div>
-                  <p>{data.totals.goldenTotal} one-of-a-kind cards. You never know where gold might turn up.</p>
                   <button type="button" className="nl-goldbtn" onClick={() => go("gold")}>View Golden Card activity</button>
                 </div>
                 <div className="nl-panel nl-blackpanel">

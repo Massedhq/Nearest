@@ -32,6 +32,7 @@ export default async function ProAppointment({ params, searchParams }: { params:
   const complaint = await db.query.incidents.findFirst({ where: eq(incidents.bookingId, b.id) });
   const review = await db.query.reviews.findFirst({ where: eq(reviews.bookingId, b.id) });
   const student = { firstName: first, lastName: last };
+  const who = b.channel === "partner" ? "client" : "student";
   const noShowAt = await noShowAllowedAt(b);
   const canNoShow = b.status === "confirmed" && !b.checkedInAt && Date.now() >= noShowAt.getTime();
   const total = b.chargedCents + b.creditProCents + b.creditGeneralCents;
@@ -63,6 +64,17 @@ export default async function ProAppointment({ params, searchParams }: { params:
         )}
         {complaint && <div className="card bad small"><span className="b">The student reported a problem: {complaint.reason}</span><span className="muted">Nearest is reviewing it.</span></div>}
 
+        {b.locationType === "student" ? (
+          <div className="card warn" style={{ gap: 6 }}>
+            <div className="row"><Icon name="car" /><span className="b">You travel to the {who}</span></div>
+            <span className="small">{addressUnlocked(b) ? <>Address: <span className="b">{b.locationAddress}</span></> : `Their address shows here at 12:00 AM on the appointment day.`}{b.travelFeeCents > 0 ? ` Your ${money(b.travelFeeCents)} travel fee is included in the price.` : ""}</span>
+          </div>
+        ) : (
+          <div className="card ok" style={{ gap: 6 }}>
+            <div className="row"><Icon name="home" /><span className="b">The {who} comes to you</span></div>
+            <span className="small">At your place. They get your address on the appointment day — you don&apos;t travel.</span>
+          </div>
+        )}
         <div className="card">
           <div className="row between"><span className="b">{b.serviceName}</span><span className="xs muted">#{bookingCode(b.number)}</span></div>
           <div className="small">{fmtDate(b.startsAt, { weekday: "long", month: "short", day: "numeric" })} • {fmtTime(b.startsAt)} – {fmtTime(b.endsAt)}</div>
@@ -70,16 +82,14 @@ export default async function ProAppointment({ params, searchParams }: { params:
           <div className="row"><div className="avatar sm">{(first ?? "?")[0]}{(last ?? "")[0]}</div><div className="grow"><div className="b">{first} {last?.[0]}.</div>{b.channel === "partner" ? <div className="xs badge mute">Partner client — booked from your partner page</div> : <div className="xs badge"><Icon name="shield" size="s" /> Verified Student</div>}</div>
             <Link className="iconbtn" href={`/pro/appointments/${b.id}/messages`} aria-label="Message"><Icon name="msg" /></Link></div>
           {(sp?.prefersText || sp?.wantsAsl) && <div className="row small"><Icon name="hand" size="s" /><span className="muted">{[sp?.prefersText && "Prefers text communication", sp?.wantsAsl && "Looking for ASL"].filter(Boolean).join(" • ")}</span></div>}
-          {b.locationType === "student" && (
-            <div className="row small top-a"><Icon name="car" size="s" /><span>{addressUnlocked(b) ? <>You travel to: <span className="b">{b.locationAddress}</span></> : "You travel to the student. Their address unlocks at 12:00 AM on the appointment day."}</span></div>
-          )}
           <hr className="hr" />
           <div className="row between"><span>Price</span><span className="b">{money(b.priceCents)}</span></div>
           {b.balanceDueCents > 0 && <div className="row between"><span>Collect at the appointment (Model Call deposit booking)</span><span className="b">{money(b.balanceDueCents)}</span></div>}
           {b.inviteDiscountCents > 0 && <div className="row between"><span>Student invite reward</span><span className="b">−{money(b.inviteDiscountCents)}</span></div>}
           {b.promoCents > 0 && <div className="row between"><span>{cardUsed?.kind === "free" ? "Nearest Free Card (your free service)" : cardUsed ? "Nearest Card" : "Nearest promotional credit"}</span><span className="b">−{money(b.promoCents)}</span></div>}
+          {b.travelFeeCents > 0 && <div className="row between"><span>Travel fee (included in the price)</span><span className="b">{money(b.travelFeeCents)}</span></div>}
           {b.serviceFeeCents > 0 && <div className="row between"><span>Booking fee</span><span className="b">−{money(b.serviceFeeCents)}</span></div>}
-          <span className="xs muted">{b.status === "completed" ? "Released to you" : "Paid in full • held until the student releases it"}</span>
+          <span className="xs muted">{b.status === "completed" ? "Released to you" : `Paid in full • held until the ${who} releases it`}</span>
         </div>
         {b.bundleId && (
           <div className="card small" style={{ gap: 4 }}>
