@@ -26,3 +26,31 @@ export async function recentWork(proId: string, opts: { channel?: "student" | "p
   for (const r of rows) for (const m of r.media ?? []) out.push({ ...m, bookingId: r.id, serviceId: r.serviceId, serviceName: r.serviceName, at: r.startsAt, consent: r.consent, clientFirst: r.first });
   return out.slice(0, opts.limit ?? 24);
 }
+
+/**
+ * Service galleries (2026-12-07, owner): every service's photo grows into a gallery of the pro's own approved
+ * appointment photos from bookings of THAT service (newest first). Matched by service id, or by name because saving
+ * the menu replaces service rows (and a booking's name may carry add-ons: "Cornrows + Beads").
+ */
+export type GalleryItem = { id: string; kind: "image" | "video"; url: string; at: Date };
+export async function serviceGalleries(proId: string, services: { id: string; name: string }[], perService = 12) {
+  const out = new Map<string, GalleryItem[]>();
+  if (!services.length) return out;
+  const rows = await db
+    .select({ serviceId: bookings.serviceId, serviceName: bookings.serviceName, startsAt: bookings.startsAt, media: bookings.reviewMedia })
+    .from(bookings)
+    .where(and(eq(bookings.proId, proId), eq(bookings.reviewMediaConsent, "approved"), sql`jsonb_array_length(coalesce(${bookings.reviewMedia}, '[]'::jsonb)) > 0`))
+    .orderBy(desc(bookings.startsAt)).limit(300);
+  const norm = (x: string) => x.trim().toLowerCase();
+  for (const s of services) {
+    const n = norm(s.name);
+    const list: GalleryItem[] = [];
+    for (const r of rows) {
+      const bn = norm(r.serviceName ?? "");
+      if (r.serviceId !== s.id && bn !== n && !bn.startsWith(`${n} + `)) continue;
+      for (const m of r.media ?? []) if (list.length < perService) list.push({ id: m.id, kind: m.kind, url: m.url, at: r.startsAt });
+    }
+    out.set(s.id, list);
+  }
+  return out;
+}

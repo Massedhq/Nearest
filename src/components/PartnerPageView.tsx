@@ -4,6 +4,8 @@ import Image from "next/image";
 import { and, asc, desc, eq, gt, inArray, sql, ne } from "drizzle-orm";
 import { db, professionalProfiles, proServices, modelCalls, reviews, bookings } from "@/db";
 import { ReviewsPopup } from "@/components/ReviewsPopup";
+import { ServiceGallery } from "@/components/ServiceGallery";
+import { serviceGalleries } from "@/lib/recent-work";
 import { publicReviewMedia } from "@/lib/review-media";
 import { liveProWhere } from "@/lib/search";
 import { partnerPagePath, videoInfo, PARTNER_APPLY_PATH, type publicPartnerPage } from "@/lib/partners";
@@ -39,6 +41,8 @@ export async function PartnerPageView({ r, preview = false }: { r: NonNullable<A
   const products = await shopProducts(id);
   const bookable = Boolean(live);
   const services = top.length ? top.map((sid) => topServices.find((s) => s.id === sid)).filter((s): s is NonNullable<typeof s> => Boolean(s)) : fallback;
+  const galleries = await serviceGalleries(id, services.map((v) => ({ id: v.id, name: v.name })));
+  const gal = (sid: string) => (galleries.get(sid) ?? []).map((m) => ({ id: m.id, kind: m.kind, url: m.url, date: m.at.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }) }));
   // The partner side books here, open to anyone, with no $150 cap (2026-11-09). The student side (/pro-<slug>) stays separate.
   const bookHref = `${partnerPagePath(r.p.slug!)}/book`;
   // Model Calls open THIS partner's own public Model Calls page (public price, anyone 18+), never the student profile.
@@ -91,11 +95,14 @@ export async function PartnerPageView({ r, preview = false }: { r: NonNullable<A
           <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <span style={eyebrow}>Top services</span>
             {services.map((s) => (
-              <Link key={s.id} href={`${bookHref}/${s.id}`} style={tile}>{/* straight to booking this service, not the whole profile */}
-                {s.photoUrl ? <Image src={s.photoUrl} alt={`${s.name} by ${name}`} width={48} height={48} style={{ width: 48, height: 48, borderRadius: 8, objectFit: "cover", flex: "none" }} /> : <span style={{ width: 48, height: 48, borderRadius: 8, background: "#1C1C1F", flex: "none" }} />}
+              <div key={s.id} style={tile}>
+                {/* The photo is the service's gallery: its photo + approved photos from earlier bookings of it (2026-12-07). */}
+                <ServiceGallery cover={s.photoUrl} name={s.name} items={gal(s.id)} bookHref={`${bookHref}/${s.id}`} accent={ACCENT} />
+                <Link href={`${bookHref}/${s.id}`} style={{ display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0, color: "inherit", textDecoration: "none" }}>{/* straight to booking this service, not the whole profile */}
                 <span style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1 }}><span style={{ fontSize: 14, fontWeight: 800 }}>{s.name}{s.adultsOnly ? " (18+)" : ""}{s.forKids ? " · Kids" : ""}</span><span style={{ fontSize: 12, color: "#B8B2A7" }}>{money(sidePrice(s))} · {s.durationMin} min</span>{s.videoUrl && <span style={{ fontSize: 11, fontWeight: 800, color: ACCENT }}>360° view available</span>}</span>
                 <span style={{ fontSize: 12, fontWeight: 800, color: ACCENT }}>Book</span>
-              </Link>
+                </Link>
+              </div>
             ))}
           </section>
         )}

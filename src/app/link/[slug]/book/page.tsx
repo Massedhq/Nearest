@@ -9,7 +9,8 @@ import { PortfolioViewer } from "@/components/PortfolioViewer";
 import { getFlag } from "@/lib/settings";
 import { chicagoNow, label12, money, WEEKDAYS } from "@/lib/time";
 import { partnerForBooking, partnerServices, sidePrice } from "@/lib/partner-booking";
-import { recentWork } from "@/lib/recent-work";
+import { recentWork, serviceGalleries } from "@/lib/recent-work";
+import { ServiceGallery } from "@/components/ServiceGallery";
 import { RecentWorkGrid } from "@/components/RecentWorkGrid";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +46,8 @@ export default async function PartnerBookProfile({ params }: { params: Promise<{
   const bookingOpen = await getFlag("status.bookings");
   // Recent bookings made on this partner page — only photos the client approved (2026-12-06, owner).
   const work = await recentWork(id, { channel: "partner", limit: 12 });
+  const galleries = await serviceGalleries(id, services.map((v) => ({ id: v.id, name: v.name })));
+  const gal = (sid: string) => (galleries.get(sid) ?? []).map((m) => ({ id: m.id, kind: m.kind, url: m.url, date: m.at.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }) }));
   const avg = revs.length ? Math.round((revs.reduce((a, r) => a + r.rating, 0) / revs.length) * 10) / 10 : null;
   const langs = (p.languages ?? []).filter((l) => l !== "ASL");
   const chips = [
@@ -123,7 +126,7 @@ export default async function PartnerBookProfile({ params }: { params: Promise<{
             <span style={{ fontSize: 15, fontWeight: 800 }}>{c.name}</span>
             {c.list.map((s) => (
               <div key={s.id} style={PS.tile}>
-                {s.photoUrl ? <Image src={s.photoUrl} alt="" width={48} height={48} style={{ width: 48, height: 48, borderRadius: 8, objectFit: "cover", flex: "none" }} /> : <span style={{ width: 48, height: 48, borderRadius: 8, background: "#1C1C1F", flex: "none" }} />}
+                <ServiceGallery cover={s.photoUrl} name={s.name} items={gal(s.id)} bookHref={bookingOpen ? svcHref(s.id) : null} accent={P_ACCENT} />
                 <span style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 0 }}>
                   <span style={{ fontSize: 14, fontWeight: 800 }}>{s.name}{s.adultsOnly ? " (18+)" : ""}</span>
                   <span style={{ fontSize: 12, color: "#B8B2A7" }}>{money(sidePrice(s))} · {mins(s.durationMin)}</span>

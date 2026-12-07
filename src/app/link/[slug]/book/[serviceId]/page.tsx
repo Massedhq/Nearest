@@ -7,7 +7,7 @@ import { openSlots, nextDays } from "@/lib/availability";
 import { getFlag } from "@/lib/settings";
 import { label12, money } from "@/lib/time";
 import { addonIds, pickAddons } from "@/lib/addons";
-import { recentWork } from "@/lib/recent-work";
+import { serviceGalleries } from "@/lib/recent-work";
 import { RecentWorkGrid } from "@/components/RecentWorkGrid";
 import { NO_CAP, bundleExtras, carry, partnerForBooking, partnerService, sidePrice } from "@/lib/partner-booking";
 
@@ -32,7 +32,8 @@ export default async function PartnerChooseTime({ params, searchParams }: { para
   const day = days.includes(sp.day ?? "") ? sp.day! : days[0];
   const slots = open && day ? await openSlots(svc.userId, length, day) : [];
   const d = (s: string) => new Date(`${s}T12:00:00Z`);
-  const work = await recentWork(x.pro.userId, { channel: "partner", serviceId: svc.id, limit: 6 });
+  // Same gallery as the service photo: approved photos from earlier bookings of this service (2026-12-07).
+  const work = ((await serviceGalleries(x.pro.userId, [{ id: svc.id, name: svc.name }], 6)).get(svc.id) ?? []).map((m) => ({ ...m, serviceName: svc.name, serviceId: svc.id }));
   return (
     <PartnerBookShell name={x.name} photo={x.pro.photoUrl} back={extras.length ? `${x.base}/bundle` : `${x.base}/book`} step={2}>
       <h2 style={PS.h1}>Pick a day &amp; time</h2>
