@@ -1949,6 +1949,19 @@ export const teamAssistants = pgTable("team_assistants", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("team_assistants_owner_idx").on(t.ownerId), index("team_assistants_user_idx").on(t.userId), index("team_assistants_token_idx").on(t.token)]);
 
+/**
+ * Lockout views (2026-12-08, owner): every time an assistant whose access was ended by a work check signs in and the
+ * black Notice of Termination screen opens, a row is saved (10-minute de-dupe) so the owner knows she tried and saw it.
+ */
+export const assistantLockViews = pgTable("assistant_lock_views", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  assistantId: uuid("assistant_id").notNull().references(() => teamAssistants.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  ip: text("ip"),
+  device: text("device"),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("assistant_lock_views_assistant_idx").on(t.assistantId, t.at)]);
+
 /** People the team talks to at an organization (card_places) or about a pop-up. Private — owners and their assistant only. */
 export const fieldContacts = pgTable("field_contacts", {
   id: uuid("id").primaryKey().defaultRandom(),

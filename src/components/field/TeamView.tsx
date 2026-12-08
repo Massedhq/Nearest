@@ -5,7 +5,7 @@ import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import type { FieldActor } from "@/lib/team";
 import { MAX_TEAM_ASSISTANTS } from "@/lib/team";
 import { inviteTeamAssistant, resendTeamAssistant, removeTeamAssistant, createAssistantLogin, resetAssistantPassword, saveAssistantSigner, setWorkCheck, cancelWorkCheck, restoreTeamAssistant } from "@/app/field-actions";
-import { ensureMondayCheck, totalWorked, workText, NOTICE_TITLE } from "@/lib/work-check";
+import { ensureMondayCheck, totalWorked, workText, lockViews, NOTICE_TITLE } from "@/lib/work-check";
 import { viewAsAssistant } from "@/app/task-actions";
 import { minutesToday } from "@/lib/field-tasks";
 import { TimeBar } from "./TaskViews";
@@ -24,6 +24,7 @@ export async function TeamView({ actor }: { actor: FieldActor }) {
   const totals = new Map(await Promise.all(ids.map(async (id) => [id, await totalWorked(id)] as const)));
   const at = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const start = await orientationProgress(ids);
+  const views = await lockViews(rows.filter((r) => r.a.status === "ended").map((r) => r.a.id));
   const minHours = (await (await import("@/lib/field-goals")).fieldGoals()).minHours;
   const label = (a: string) => a.replace(/^field\./, "").replace(/^vouchers\./, "cards ").replace(/^live\./, "").replace(/_/g, " ");
   return (
@@ -64,6 +65,17 @@ export async function TeamView({ actor }: { actor: FieldActor }) {
             {a.status === "ended" && (
               <div className="card small" style={{ gap: 6, borderColor: "#6A2F26" }}>
                 <b>Locked out {a.endedAt ? at(a.endedAt) : ""} — {workText(a.endedMinutes ?? 0)} logged at the work check</b>
+                {(() => {
+                  const v = views.get(a.id) ?? [];
+                  return v.length === 0
+                    ? <span className="tag" style={{ alignSelf: "flex-start" }}>Hasn&apos;t signed in since — she hasn&apos;t seen the notice yet</span>
+                    : <div className="col" style={{ gap: 4 }}>
+                        <span className="tag bad" style={{ alignSelf: "flex-start" }}>Signed in and saw the notice {v.length} time{v.length === 1 ? "" : "s"} · last {at(v[0].at)}</span>
+                        <details><summary className="link xs">See every try</summary>
+                          <div className="col" style={{ gap: 2, marginTop: 6 }}>{v.slice(0, 50).map((x, i) => <span key={i} className="xs">{at(x.at)} · {x.device ?? "Unknown device"}</span>)}</div>
+                        </details>
+                      </div>;
+                })()}
                 <span className="muted">When she signs in she sees only a black screen with this notice:</span>
                 <details><summary className="link xs">Read the notice</summary>
                   <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}><b>{NOTICE_TITLE}</b>{(a.endNotice ?? "").split(/\n\n+/).map((p, i) => <span key={i}>{p}</span>)}<b>Nearest Management</b></div>

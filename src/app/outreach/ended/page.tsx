@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { getViewer } from "@/lib/viewer";
-import { endedAssistantFor, NOTICE_SIGNATURE, NOTICE_TITLE } from "@/lib/work-check";
+import { endedAssistantFor, recordLockView, NOTICE_SIGNATURE, NOTICE_TITLE } from "@/lib/work-check";
 
 export const metadata = { title: "Nearest", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -15,6 +16,12 @@ export default async function Ended() {
   if (!v?.user) redirect("/sign-in");
   const row = await endedAssistantFor(v.user.id);
   if (!row) redirect("/");
+  // She signed in and is looking at the notice — save it and tell the owner (2026-12-08).
+  const h = await headers();
+  if (h.get("next-router-prefetch") !== "1" && h.get("purpose") !== "prefetch") {
+    const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip");
+    await recordLockView(row, ip, h.get("user-agent")).catch(() => undefined);
+  }
   const paras = (row.endNotice ?? "").split(/\n\n+/).filter(Boolean);
   return (
     <div style={{ position: "fixed", inset: 0, background: "#000", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, zIndex: 9999 }}>

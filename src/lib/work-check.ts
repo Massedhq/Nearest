@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
-import { db, teamAssistants, users } from "@/db";
+import { db, teamAssistants, users, assistantLockViews } from "@/db";
 import { chicagoToUtc } from "./time";
 
 /**
@@ -78,6 +78,49 @@ export async function runWorkChecks(now = new Date()) {
 export async function endedAssistantFor(userId: string | null | undefined) {
   if (!userId) return null;
   return (await db.query.teamAssistants.findFirst({ where: and(eq(teamAssistants.userId, userId), eq(teamAssistants.status, "ended")) })) ?? null;
+}
+
+/** "iPhone · Safari" style label from a user agent. */
+export function deviceLabel(ua: string | null | undefined) {
+  const u = ua ?? "";
+  const dev = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android phone" : /Macintosh/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows computer" : u ? "Other device" : "Unknown device";
+  const br = /Edg\//.test(u) ? "Edge" : /CriOS|Chrome\//.test(u) ? "Chrome" : /FxiOS|Firefox\//.test(u) ? "Firefox" : /Safari\//.test(u) ? "Safari" : "";
+  return br ? `${dev} · ${br}` : dev;
+}
+
+/**
+ * She signed in and the termination notice opened (2026-12-08, owner): save it and tell the owner. Opens within 10
+ * minutes of the last one count once (refreshes). The owner gets a bell every time it's saved and an email for the
+ * first one each day (Central).
+ */
+export async function recordLockView(row: Row, ip: string | null, ua: string | null, now = new Date()) {
+  const last = (await db.execute(sql`select at from assistant_lock_views where assistant_id = ${row.id} order by at desc limit 1`)).rows[0] as { at: string } | undefined;
+  if (last && now.getTime() - new Date(last.at).getTime() < 10 * 60 * 1000) return false;
+  const day = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const firstToday = !last || day(new Date(last.at)) !== day(now);
+  const device = deviceLabel(ua);
+  await db.insert(assistantLockViews).values({ assistantId: row.id, userId: row.userId, ip: ip?.slice(0, 64) ?? null, device, at: now });
+  const when = now.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const title = `${row.name} signed in and saw the termination notice`;
+  const body = `${when} on ${device}. She's still locked out — that screen is all she can see. Every try is listed under her name on Field team → My assistants.`;
+  const { notifyAdmins } = await import("./outreach");
+  await notifyAdmins({ kind: "team", title, body, href: "/admin/field/team" }, [row.ownerId]).catch(() => undefined);
+  if (firstToday) {
+    const o = await db.query.users.findFirst({ where: eq(users.id, row.ownerId), columns: { email: true } });
+    const { sendEmail } = await import("./email");
+    await sendEmail({ to: o?.email, subject: title, eyebrow: "Field team", heading: title, lines: [body] }).catch(() => undefined);
+  }
+  return true;
+}
+
+/** Every lockout view for these assistants, newest first. */
+export async function lockViews(assistantIds: string[]) {
+  const out = new Map<string, { at: Date; device: string | null }[]>();
+  if (!assistantIds.length) return out;
+  const rows = (await db.execute(sql`select assistant_id, at, device from assistant_lock_views
+    where assistant_id in (${sql.join(assistantIds.map((i) => sql`${i}`), sql`, `)}) order by at desc limit 500`)).rows as { assistant_id: string; at: string; device: string | null }[];
+  for (const r of rows) { const l = out.get(r.assistant_id) ?? []; l.push({ at: new Date(r.at), device: r.device }); out.set(r.assistant_id, l); }
+  return out;
 }
 
 /**
