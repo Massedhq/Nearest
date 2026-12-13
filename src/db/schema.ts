@@ -335,6 +335,30 @@ export const proServices = pgTable("pro_services", {
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [index("pro_services_user_idx").on(t.userId)]);
 
+/**
+ * Custom booking links (2026-12-12, owner): a professional makes a one-off service just for one person (name, price,
+ * length, note) and sends them a private link usenearest.com/o/<token>. side "student" = booked in the student app
+ * (verified students, $150 limit on the student price); side "partner" = booked through their partner page (anyone
+ * with an account, partners only, no limit). One booking per link; open until expires_at. Never listed anywhere.
+ */
+export const customOffers = pgTable("custom_offers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  proId: uuid("pro_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  token: text("token").notNull(), // 32 hex
+  side: text("side").notNull().default("student"), // student | partner
+  name: text("name").notNull(),
+  about: text("about"),
+  forName: text("for_name"), // private label for the pro ("Jasmine — prom hair"); never shown to the client
+  proPriceCents: integer("pro_price_cents").notNull(), // what the pro gets for the service
+  serviceFeeCents: integer("service_fee_cents").notNull().default(0), // Nearest booking fee, added on top
+  priceCents: integer("price_cents").notNull(), // what the client pays for the service (pro price + fee)
+  durationMin: integer("duration_min").notNull(),
+  adultsOnly: boolean("adults_only").notNull().default(false),
+  status: text("status").notNull().default("open"), // open | cancelled (booked/expired are worked out from bookings + expires_at)
+  expiresAt: ts("expires_at").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("custom_offers_token_idx").on(t.token), index("custom_offers_pro_idx").on(t.proId)]);
+
 export const proHours = pgTable("pro_hours", {
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   kind: hoursKind("kind").notNull(),
@@ -517,6 +541,7 @@ export const bookings = pgTable("bookings", {
   // their payout, per the Professional Terms). Credit only; no cash value.
   promoCents: integer("promo_cents").notNull().default(0),
   serviceFeeCents: integer("service_fee_cents").notNull().default(0), // Nearest's service fee in this price — kept when the booking completes
+  customOfferId: uuid("custom_offer_id"), // booked through a pro's custom booking link (custom_offers, 2026-12-12)
   balanceDueCents: integer("balance_due_cents").notNull().default(0), // deposit-only Model Calls: paid to the pro at the appointment, outside Nearest
   // Launch campaign reward booking: the student pays $0; Nearest pays the pro campaign_payout_cents when it completes.
   campaignEntryId: uuid("campaign_entry_id"),

@@ -78,6 +78,7 @@ async function createAndPay(opts: {
   // invite rewards or promotional credit (their own credit from a cancelled partner booking still applies).
   channel?: "student" | "partner";
   balanceDueCents?: number; // deposit-only Model Calls: the rest, paid to the pro at the appointment (priceCents = what's paid online)
+  customOfferId?: string; // booked through a pro's custom booking link (one booking per link)
 }): Promise<FormState> {
   const partner = opts.channel === "partner";
   if (!partner && opts.priceCents > MAX_PRICE_CENTS) return { error: `This is priced above Nearest's $${MAX_PRICE_CENTS / 100} student limit, so it can't be booked.` };
@@ -122,6 +123,7 @@ async function createAndPay(opts: {
     serviceName: opts.serviceName, startsAt: opts.startsAt, endsAt, priceCents: opts.priceCents, travelFeeCents: travelFee, depositCents: deposit,
     addons: opts.addons?.length ? opts.addons : null, addonsCents: (opts.addons ?? []).reduce((t, a) => t + a.priceCents, 0),
     creditProCents: use.pro, creditGeneralCents: use.general, chargedCents: use.charge, inviteDiscountCents: inv?.cents ?? 0, bundleId: opts.bundleId ?? null, isRequest, serviceFeeCents: opts.serviceFeeCents ?? 0, balanceDueCents: Math.max(0, opts.balanceDueCents ?? 0),
+    customOfferId: opts.customOfferId ?? null,
     status: isRequest ? "requested" : "pending_payment",
     holdExpiresAt: isRequest ? null : new Date(Date.now() + HOLD_MIN * 60000),
     requestExpiresAt: isRequest ? requestDeadline(opts.startsAt) : null,
@@ -148,6 +150,17 @@ async function createAndPay(opts: {
       await db.update(bookings).set({ status: "expired" }).where(eq(bookings.id, b.id));
       await restoreInviteRewards();
       return { error: "Someone just booked that time. Please pick another." };
+    }
+  }
+  // Custom booking link: one booking per link — if someone got in first, give this one up.
+  if (opts.customOfferId) {
+    const first = await db.select({ id: bookings.id }).from(bookings).where(and(
+      eq(bookings.customOfferId, opts.customOfferId), ne(bookings.id, b.id), lt(bookings.number, b.number),
+      or(inArray(bookings.status, ["confirmed", "completed", "requested"]), and(eq(bookings.status, "pending_payment"), gt(bookings.holdExpiresAt, new Date()))),
+    )).limit(1);
+    if (first.length) {
+      await db.update(bookings).set({ status: "expired" }).where(eq(bookings.id, b.id));
+      return { error: "This booking link has already been used." };
     }
   }
 
@@ -372,5 +385,48 @@ export async function bookPartnerService(_: FormState, form: FormData): Promise<
     serviceName: withAddons(svc.name, list), startsAt: chicagoToUtc(day, time), durationMin: length,
     priceCents: sidePrice(svc) + list.reduce((t, a) => t + a.priceCents, 0),
     serviceFeeCents: svc.proPriceCents == null ? 0 : svc.serviceFeeCents, addons: list,
+  });
+}
+
+/**
+ * Book through a professional's custom booking link (2026-12-12). Student-side links: verified students only, the same
+ * $150 limit (checked in createAndPay). Partner-side links: anyone signed in, booked as a partner-page booking.
+ * No Nearest Cards or invite rewards on custom links; the person's own credit still applies as usual.
+ */
+export async function bookCustomOffer(_: FormState, form: FormData): Promise<FormState> {
+  const { offerByToken, offerProblem } = await import("@/lib/custom-offers");
+  const o = await offerByToken(String(form.get("token") ?? ""));
+  if (!o) return { error: "This booking link isn't available." };
+  if (form.get("agree") !== "on") return { error: "Please agree to the booking and cancellation terms." };
+  let user: { id: string; email: string | null; dateOfBirth: string | null; status?: string | null };
+  let pro: typeof professionalProfiles.$inferSelect | null;
+  let proName: string;
+  if (o.side === "partner") {
+    const { getViewer } = await import("@/lib/viewer");
+    const viewer = await getViewer();
+    if (!viewer?.user || viewer.user.status === "deactivated") return { error: "Please sign in to book." };
+    user = viewer.user;
+    const slug = (await db.query.professionalProfiles.findFirst({ where: eq(professionalProfiles.userId, o.proId), columns: { slug: true } }))?.slug;
+    const x = slug ? await (await import("@/lib/partner-booking")).partnerForBooking(slug) : null;
+    if (!x) return { error: "This professional isn't taking bookings right now." };
+    pro = x.pro; proName = x.name;
+  } else {
+    const s = await requireVerifiedStudent();
+    if (studentSuspendedUntil(s.profile)) return { error: "Booking is temporarily unavailable on your account." };
+    user = s.user;
+    pro = await livePro(o.proId);
+    if (!pro) return { error: "This professional isn't taking bookings right now." };
+    proName = pro.businessName ?? "your professional";
+  }
+  const problem = await offerProblem(o, user.id);
+  if (problem) return { error: problem === "booked-by-you" ? "You've already booked this — see My bookings." : problem };
+  if (o.adultsOnly && !isAdult(user.dateOfBirth)) return { error: "This service is 18+ only. You must be 18 or older to book it." };
+  const day = String(form.get("day") ?? ""), time = String(form.get("time") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !(await openSlots(o.proId, o.durationMin, day)).includes(time)) return { error: "That time was just taken or is no longer available. Please pick another." };
+  const where = await resolveLocation(pro, form);
+  if ("error" in where) return { error: where.error };
+  return createAndPay({ channel: o.side === "partner" ? "partner" : "student", where, travelFeeCents: pro.travelFeeCents ?? 3500,
+    studentId: user.id, email: user.email, proId: o.proId, proName, serviceName: o.name, startsAt: chicagoToUtc(day, time),
+    durationMin: o.durationMin, priceCents: o.priceCents, serviceFeeCents: o.serviceFeeCents, customOfferId: o.id,
   });
 }

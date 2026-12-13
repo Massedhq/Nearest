@@ -20,6 +20,7 @@ export function howBooked(b: B) {
   const out = [b.channel === "partner" ? "Partner page" : "Student app"];
   if (b.campaignEntryId) out.push("Launch campaign reward");
   else if (b.modelCallId) out.push("Model Call");
+  else if (b.customOfferId) out.push("Custom booking link");
   else out.push("Service");
   if (b.bundleId) out.push("Bundle Me");
   if (b.isRequest) out.push("Request (pro accepts)");
