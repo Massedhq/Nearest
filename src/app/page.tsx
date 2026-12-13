@@ -50,8 +50,7 @@ export default async function Welcome() {
         <Link className="btn" href="/sign-up">Create account</Link>
         <Link className="btn ghost" href="/sign-in">Sign in</Link>
         {circles.length > 0 && (
-          <section aria-label="Why educators support Nearest" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, margin: "18px 0 6px" }}>
-            <h2 className="disp" style={{ fontSize: 22, textAlign: "center" }}>Why educators support Nearest</h2>
+          <section aria-label="Our supporters" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, margin: "18px 0 6px" }}>
             <div className="row" style={{ gap: 6, justifyContent: "center", flexWrap: "nowrap" }}>
               {circles.map((c) => (
                 <Link key={c.id} href={`/supporters#s-${c.id}`} aria-label={`${c.name} — read their statement`} style={{ textDecoration: "none" }}>
