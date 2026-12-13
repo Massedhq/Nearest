@@ -46,6 +46,15 @@ export async function POST(req: Request) {
         }
         break;
       }
+      // Cash App Pay and other wallets that finish after the page closes (2026-12-12): confirm the booking when Stripe
+      // says the money arrived, even if the person never made it back to Nearest.
+      case "checkout.session.async_payment_succeeded": {
+        const s = event.data.object;
+        if (s.mode === "payment" && s.metadata?.kind === "shop") await (await import("@/lib/shop")).confirmShopOrder(s.id);
+        else if (s.mode === "payment" && s.metadata?.kind === "class") await (await import("@/lib/live-classes")).confirmClassCheckout(s.id);
+        else if (s.mode === "payment" && !s.metadata?.fineId) await confirmFromCheckout(s.id);
+        break;
+      }
       case "customer.subscription.updated":
       case "customer.subscription.deleted": {
         const sub = event.data.object;

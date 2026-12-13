@@ -1,6 +1,6 @@
 import "server-only";
 import type Stripe from "stripe";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, notInArray, sql } from "drizzle-orm";
 import { db, bookings, credits, modelCalls, professionalProfiles } from "@/db";
 import { stripe } from "./stripe";
 import { getSettings } from "./settings";
@@ -10,7 +10,12 @@ import { useInviteReward, restoreInviteRewards } from "./student-invites";
 export const bookingCode = (n: number) => `NEA-${10000 + n}`;
 
 export async function expireStaleHolds() {
-  await db.update(bookings).set({ status: "expired" }).where(and(eq(bookings.status, "pending_payment"), lt(bookings.holdExpiresAt, new Date())));
+  // A payment Stripe already has (Cash App can finish late) is confirmed, never let go.
+  const stale = await db.select({ id: bookings.id, status: bookings.status, stripeCheckoutId: bookings.stripeCheckoutId }).from(bookings)
+    .where(and(eq(bookings.status, "pending_payment"), lt(bookings.holdExpiresAt, new Date()), sql`${bookings.stripeCheckoutId} is not null`)).limit(20);
+  const keep: string[] = [];
+  for (const b of stale) { const r = await syncCheckout(b); if (r.state === "paid" || r.state === "processing") keep.push(b.id); }
+  await db.update(bookings).set({ status: "expired" }).where(and(eq(bookings.status, "pending_payment"), lt(bookings.holdExpiresAt, new Date()), keep.length ? notInArray(bookings.id, keep) : sql`true`));
   await restoreInviteRewards();
 }
 
@@ -71,10 +76,9 @@ export async function releaseHold(bookingId: string, studentId: string): Promise
       await stripe().checkout.sessions.expire(b.stripeCheckoutId);
     } catch {
       // Already finished or expired. If it was paid, keep the booking.
-      try {
-        const s = await stripe().checkout.sessions.retrieve(b.stripeCheckoutId);
-        if (s.payment_status === "paid") { await confirmFromCheckout(s.id); return "paid"; }
-      } catch (e) { console.error(e); }
+      // Already finished or expired. If it was paid (or Stripe is still finishing a Cash App payment), keep the booking.
+      const r = await syncCheckout(b);
+      if (r.state === "paid" || r.state === "processing") return "paid";
     }
   }
   if (accepted) { await db.update(bookings).set({ stripeCheckoutId: null }).where(eq(bookings.id, b.id)); return "none"; } // keep the accepted booking — they can still pay
@@ -94,11 +98,32 @@ export async function confirmFromCheckout(sessionId: string) {
   const session = await stripe().checkout.sessions.retrieve(sessionId, { expand: ["payment_intent.latest_charge.balance_transaction"] });
   const bookingId = session.metadata?.bookingId;
   if (session.mode !== "payment" || !bookingId) return null;
-  if (session.payment_status !== "paid") return null;
   const pi = session.payment_intent as Stripe.PaymentIntent | null;
+  // Cash App Pay and other wallets can finish a moment after the page returns: a succeeded payment counts as paid.
+  if (session.payment_status !== "paid" && pi?.status !== "succeeded") return null;
   const ch = pi?.latest_charge as Stripe.Charge | null;
   const bt = ch?.balance_transaction as Stripe.BalanceTransaction | null;
   return confirmBooking(bookingId, { chargeId: ch?.id ?? "", chargedCents: session.amount_total ?? 0, feeCents: bt?.fee ?? 0 });
+}
+
+/**
+ * Where a booking's Stripe payment stands (2026-12-12 Cash App fix). Paying with Cash App Pay leaves the browser for
+ * the Cash App and comes back later (or in a different browser), so the page can't rely on the return trip: this asks
+ * Stripe directly. "paid" = confirmed now (or already); "processing" = Stripe has the payment and is finishing it —
+ * never ask them to pay again; "open" = they haven't paid yet (the same Stripe page can be reopened); "none" = no
+ * Stripe page or it closed unpaid.
+ */
+export async function syncCheckout(b: { id: string; status: string; stripeCheckoutId: string | null }): Promise<{ state: "paid" | "processing" | "open" | "none"; url?: string }> {
+  if (b.status === "confirmed" || b.status === "completed") return { state: "paid" };
+  if (!b.stripeCheckoutId || !["pending_payment", "expired"].includes(b.status)) return { state: "none" };
+  try {
+    const s = await stripe().checkout.sessions.retrieve(b.stripeCheckoutId, { expand: ["payment_intent"] });
+    const pi = s.payment_intent as Stripe.PaymentIntent | null;
+    if (s.payment_status === "paid" || pi?.status === "succeeded") { await confirmFromCheckout(s.id); return { state: "paid" }; }
+    if (s.status === "complete" || pi?.status === "processing" || pi?.status === "requires_capture") return { state: "processing" };
+    if (s.status === "open" && s.url) return { state: "open", url: s.url };
+  } catch (e) { console.error("syncCheckout", e); }
+  return { state: "none" };
 }
 
 const total = (b: typeof bookings.$inferSelect) => b.chargedCents + b.creditProCents + b.creditGeneralCents;

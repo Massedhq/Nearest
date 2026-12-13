@@ -1,9 +1,9 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { depositFeeSplit, DepositFeeNote } from "@/components/BookingTerms";
 import { and, eq } from "drizzle-orm";
 import { db, bookings, professionalProfiles } from "@/db";
 import { requireBooker } from "@/lib/student";
-import { bookingCode, confirmFromCheckout, expireStaleHolds } from "@/lib/bookings";
+import { bookingCode, confirmFromCheckout, expireStaleHolds, syncCheckout } from "@/lib/bookings";
 import { cancelBookingRequest } from "@/app/book-actions";
 import { getSettings } from "@/lib/settings";
 import { fmtDate, fmtTime, money } from "@/lib/time";
@@ -39,6 +39,11 @@ export default async function Booking({ params, searchParams }: { params: Promis
     .innerJoin(professionalProfiles, eq(professionalProfiles.userId, bookings.proId))
     .where(and(eq(bookings.id, id), eq(bookings.studentId, user.id))).limit(1))[0];
   if (!row) notFound();
+  // Ask Stripe directly whether this was paid (Cash App can finish after the page closed, 2026-12-12) — never show
+  // "Payment isn't finished" for money Stripe already has.
+  const pay = row.b.status === "pending_payment" ? await syncCheckout(row.b) : null;
+  if (pay?.state === "paid") redirect(`/bookings/${row.b.id}?booked=1`);
+  const processing = pay?.state === "processing";
   const { b, pro } = row;
   const shareLink = proLink((await ensureProSlug(b.proId)) ?? b.proId);
   const s = await getSettings();
@@ -64,7 +69,14 @@ export default async function Booking({ params, searchParams }: { params: Promis
             <Icon name="check" size="xl" /><span className="disp h2">You&apos;re Booked</span><span className="small muted">Your payment is held until you release it.</span>
           </div>
         )}
-        {b.status === "pending_payment" && (b.isRequest && b.respondedAt
+        {processing && (
+          <div className="card ok small" style={{ gap: 4 }}>
+            <meta httpEquiv="refresh" content="5" />
+            <span className="b">Payment received — finishing up</span>
+            <span>Stripe has your payment and is confirming it. This page updates on its own. You don&apos;t need to pay again.</span>
+          </div>
+        )}
+        {b.status === "pending_payment" && !processing && (b.isRequest && b.respondedAt
           ? <div className="card ok small" style={{ gap: 4 }}><span className="b">Accepted! Complete payment to confirm.</span><span>{pro} accepted your request. Pay {money(b.chargedCents)}{b.holdExpiresAt ? ` by ${fmtDate(b.holdExpiresAt, { weekday: "short", month: "short", day: "numeric" })} at ${fmtTime(b.holdExpiresAt)}` : ""} to confirm your appointment — after that the time is released.</span></div>
           : <div className="card warn small"><span>Payment isn&apos;t finished, so this isn&apos;t booked yet and you haven&apos;t been charged. Finish paying to keep this time, or cancel to let it go.</span></div>)}
         {b.status === "requested" && (
@@ -130,7 +142,7 @@ export default async function Booking({ params, searchParams }: { params: Promis
           </div>
         )}
 
-        {b.status === "pending_payment" && (
+        {b.status === "pending_payment" && !processing && (
           <div className="col" style={{ gap: 10 }}>
             {b.isRequest && b.respondedAt
               ? <form action={payAcceptedBooking}><input type="hidden" name="id" value={b.id} /><button className="btn" type="submit" style={{ width: "100%" }}>Pay {money(b.chargedCents)} and confirm</button></form>

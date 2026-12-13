@@ -59,7 +59,9 @@ async function checkout(b: typeof bookings.$inferSelect, email: string | null, p
     payment_intent_data: { transfer_group: b.id, metadata: { bookingId: b.id } },
     metadata: { bookingId: b.id },
     expires_at: Math.floor(Date.now() / 1000) + HOLD_MIN * 60,
-    success_url: `${base}/bookings/${b.id}?session_id={CHECKOUT_SESSION_ID}`,
+    // Public return page (2026-12-12): Cash App Pay can bring people back in a different browser where they aren't
+    // signed in — /paid confirms with Stripe and shows the confirmation either way.
+    success_url: `${base}/paid?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${base}/api/book/abandon?id=${b.id}`, // Stripe's back arrow: give the time back, return to where they were
   });
   await db.update(bookings).set({ stripeCheckoutId: session.id }).where(eq(bookings.id, b.id));
@@ -302,7 +304,14 @@ export async function bookPartnerModelCall(_: FormState, form: FormData): Promis
 export async function resumePayment(form: FormData) {
   const { user } = await requireBooker();
   const b = await db.query.bookings.findFirst({ where: and(eq(bookings.id, String(form.get("id"))), eq(bookings.studentId, user.id), eq(bookings.status, "pending_payment")) });
-  if (!b || !b.holdExpiresAt || b.holdExpiresAt.getTime() < Date.now()) redirect("/bookings");
+  if (!b) redirect("/bookings");
+  // Never charge twice: if they already paid (Cash App can finish after the page closed), confirm instead; if their
+  // Stripe page is still open, send them back to that same page rather than starting a new payment.
+  const { syncCheckout } = await import("@/lib/bookings");
+  const now = await syncCheckout(b);
+  if (now.state === "paid" || now.state === "processing") redirect(`/bookings/${b.id}?booked=1`);
+  if (now.state === "open" && now.url) redirect(now.url);
+  if (!b.holdExpiresAt || b.holdExpiresAt.getTime() < Date.now()) redirect("/bookings");
   const pro = await db.query.professionalProfiles.findFirst({ where: eq(professionalProfiles.userId, b.proId) });
   redirect(await checkout(b, user.email, pro?.businessName ?? "your professional"));
 }
