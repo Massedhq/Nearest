@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Review photos: retake fix, true close-ups, more photos + video, pro replace, auto-approve, service photo fill"
+git commit -m "Sales Track for other owners: counts only, no shared pool or pool share"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
