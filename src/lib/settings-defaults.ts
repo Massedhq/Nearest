@@ -18,6 +18,7 @@ export const SETTINGS: Record<string, SettingDef> = {
   "booking.request_reminder_same_day_minutes": { label: "Remind sooner when the appointment is within 12 hours", group: "Booking", type: "number", unit: "min", value: 30 },
   "appt.grace_minutes": { label: "Late grace period", group: "Appointment", type: "number", unit: "min", value: 15 },
   "appt.checkin_radius_ft": { label: "Check-in geofence", group: "Appointment", type: "number", unit: "ft", value: 100 },
+  "review.media_auto_days": { label: "Review photos show automatically after (adult clients who don't answer)", group: "Appointment", type: "number", unit: "days", value: 3 },
   "appt.messaging_days": { label: "Messaging window", group: "Appointment", type: "number", unit: "days", value: 90 },
   "appt.deposit_cents": { label: "Protected deposit", group: "Appointment", type: "cents", value: 500 },
   "cancel.cutoff_hours": { label: "Cancellation cutoff", group: "Cancellation & credits", type: "number", unit: "hours", value: 24 },

@@ -14,6 +14,7 @@ import { ServiceTimer } from "@/components/ServiceTimer";
 import { proStart, proFinish, proNoShow } from "@/app/day-actions";
 import { proCancelBooking } from "@/app/pro/pay-actions";
 import { ReviewMediaUploader } from "@/components/ReviewMediaUploader";
+import { ReviewMediaReplace } from "@/components/ReviewMediaReplace";
 import { removeReviewMedia } from "@/app/pro/review-media-actions";
 
 export const metadata = { title: "Appointment" };
@@ -40,6 +41,7 @@ export default async function ProAppointment({ params, searchParams }: { params:
   const live = b.status === "confirmed";
   const pm = (await import("@/lib/bookings")).proMoney(b);
   const addrDay = fmtDate(b.startsAt, { weekday: "short", month: "short", day: "numeric" });
+  const autoAt = await (await import("@/lib/review-share")).autoApproveAt(b);
   const activeBooking = ["requested", "pending_payment", "confirmed", "completed"].includes(b.status);
   const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
   const addressMoved = b.locationType === "pro" && Boolean(b.locationAddress && profile.addressLine) && !norm(b.locationAddress!).includes(norm(profile.addressLine!));
@@ -166,7 +168,11 @@ export default async function ProAppointment({ params, searchParams }: { params:
                       ? <video src={m.url} muted playsInline preload="metadata" style={{ width: 104, height: 104, objectFit: "cover", borderRadius: 10, background: "#111" }} />
                       // eslint-disable-next-line @next/next/no-img-element
                       : <img src={m.url} alt="" style={{ width: 104, height: 104, objectFit: "cover", borderRadius: 10 }} />}
-                    <form action={removeReviewMedia}><input type="hidden" name="bookingId" value={b.id} /><input type="hidden" name="mediaId" value={m.id} /><button className="link xs" type="submit">Remove</button></form>
+                    {m.source === "client" && <span className="xs muted">From {first ?? "your client"}</span>}
+                    <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+                      {m.source !== "client" && <ReviewMediaReplace userId={user.id} bookingId={b.id} mediaId={m.id} kind={m.kind} />}
+                      <form action={removeReviewMedia}><input type="hidden" name="bookingId" value={b.id} /><input type="hidden" name="mediaId" value={m.id} /><button className="link xs" type="submit">Remove</button></form>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -176,7 +182,7 @@ export default async function ProAppointment({ params, searchParams }: { params:
                 {b.reviewMediaConsent === "approved" ? (review && !review.hidden ? "Showing with their review" : "Approved — shows once they leave a review") : b.reviewMediaConsent === "declined" ? `${first ?? "Your client"} chose not to share these` : `Waiting for ${first ?? "your client"} to approve`}
               </span>
             )}
-            <span className="xs muted">{b.photoForPortfolio ? `${first ?? "Your client"} allowed sharing when they finished, so these show with their review.` : `${first ?? "Your client"} is asked to approve them first — nothing shows until they do.`}</span>
+            <span className="xs muted">{b.photoForPortfolio ? `${first ?? "Your client"} allowed sharing when they finished, so these show with their review.` : autoAt ? `${first ?? "Your client"} is asked to approve them. You can replace or remove any of yours until then. If they don't answer, they show automatically on ${fmtDate(autoAt, { weekday: "short", month: "short", day: "numeric" })} (changing a photo restarts the wait).` : `${first ?? "Your client"} is asked to approve them first — nothing shows until they do. You can replace or remove any of yours until then.`}</span>
             <ReviewMediaUploader userId={user.id} bookingId={b.id} count={(b.reviewMedia ?? []).length} videos={(b.reviewMedia ?? []).filter((m) => m.kind === "video").length} />
           </div>
         )}

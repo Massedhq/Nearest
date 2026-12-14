@@ -28,15 +28,21 @@ async function discard(url: string) { try { const { del } = await import("@verce
 async function afterAdd(b: typeof bookings.$inferSelect, items: ReviewMediaItem[], proName: string) {
   let consent = b.reviewMediaConsent;
   if (!consent) consent = b.photoForPortfolio ? "approved" : "asked";
-  await db.update(bookings).set({ reviewMedia: items, reviewMediaConsent: consent, ...(consent === "asked" && !b.reviewMediaAskedAt ? { reviewMediaAskedAt: new Date() } : {}) }).where(eq(bookings.id, b.id));
+  // While the client hasn't answered, every change restarts their answer window (2026-12-14) so they always get the
+  // full time to look at what will actually be shown.
+  await db.update(bookings).set({ reviewMedia: items.map((m) => ({ ...m, source: m.source ?? "pro" })), reviewMediaConsent: consent, ...(consent === "asked" ? { reviewMediaAskedAt: new Date() } : {}) }).where(eq(bookings.id, b.id));
+  if (consent === "approved") await (await import("@/lib/review-share")).fillServicePhoto(b.id).catch((e) => console.error(e));
   if (consent === "asked" && !b.reviewMediaAskedAt) {
     try {
       const { inbox } = await import("@/lib/inbox");
-      await inbox(b.studentId, { kind: "review_media", title: `${proName} added photos from your appointment`, body: "They'd like to show them with your review. Nothing is shown unless you approve.", href: `/bookings/${b.id}` });
+      await inbox(b.studentId, { kind: "review_media", title: `${proName} added photos from your appointment`, body: "They'd like to show them with your review. Open the booking to approve or say no.", href: `/bookings/${b.id}` });
       const u = await db.query.users.findFirst({ where: (t, { eq: e }) => e(t.id, b.studentId), columns: { email: true } });
       const { sendEmail } = await import("@/lib/email");
       const base = process.env.APP_URL || "https://www.usenearest.com";
-      await sendEmail({ to: u?.email, subject: `${proName} added photos from your appointment`, eyebrow: "Your review", heading: "Okay to show these with your review?", lines: [`${proName} added photos or a video from your ${b.serviceName} appointment and would like to show them with your review.`, "Nothing is shown unless you approve. You can change your mind anytime."], button: { label: "See them and decide", url: `${base}/bookings/${b.id}` } });
+      const { autoApproveAllowed } = await import("@/lib/review-share");
+      const adult = await autoApproveAllowed(b.studentId);
+      const days = Number((await (await import("@/lib/settings")).getSettings())["review.media_auto_days"] ?? 3);
+      await sendEmail({ to: u?.email, subject: `${proName} added photos from your appointment`, eyebrow: "Your review", heading: "Okay to show these with your review?", lines: [`${proName} added photos or a video from your ${b.serviceName} appointment and would like to show them with your review.`, adult ? `If you don't answer within ${days} days, they'll show with your review. You can change your mind anytime.` : "Nothing is shown unless you approve. You can change your mind anytime."], button: { label: "See them and decide", url: `${base}/bookings/${b.id}` } });
     } catch (e) { console.error("review media ask", e); }
   }
   revalidatePath(`/pro/appointments/${b.id}`);
@@ -84,9 +90,39 @@ export async function removeReviewMedia(form: FormData) {
   const id = String(form.get("mediaId") ?? "");
   const gone = (m.b.reviewMedia ?? []).find((x) => x.id === id);
   if (!gone) return;
-  await db.update(bookings).set({ reviewMedia: (m.b.reviewMedia ?? []).filter((x) => x.id !== id) }).where(eq(bookings.id, m.b.id));
-  await discard(gone.url);
+  await db.update(bookings).set({ reviewMedia: (m.b.reviewMedia ?? []).filter((x) => x.id !== id), ...(m.b.reviewMediaConsent === "asked" ? { reviewMediaAskedAt: new Date() } : {}) }).where(eq(bookings.id, m.b.id));
+  // The client's own photo/video only comes off the review — the file stays with their booking (2026-12-14).
+  if (gone.source !== "client") await discard(gone.url);
   revalidatePath(`/pro/appointments/${m.b.id}`);
   revalidatePath(`/p/${m.b.proId}`);
 }
 
+
+/**
+ * Pro: swap one of their photos/videos for a new upload, in the same spot (2026-12-14). Works while the client is
+ * still deciding (their answer window restarts) and after. The client's own photos can't be replaced — only removed.
+ */
+export async function replaceReviewMedia(bookingId: string, mediaId: string, url: string): Promise<{ error?: string }> {
+  const m = await mine(bookingId);
+  if (!m) return { error: "You can change photos once you've finished this appointment." };
+  const items = [...(m.b.reviewMedia ?? [])];
+  const at = items.findIndex((x) => x.id === mediaId);
+  if (at < 0) return { error: "That photo is no longer on the review." };
+  const old = items[at];
+  if (old.source === "client") return { error: "This is your client's own photo — you can remove it, not replace it." };
+  if (!ownUrl(url, reviewMediaFolder(m.user.id, m.b.id, old.kind))) return { error: "Upload didn't complete. Try again." };
+  let durationSec: number | undefined;
+  if (old.kind === "video") {
+    const { videoSeconds } = await import("@/lib/video-length");
+    const secs = await videoSeconds(url);
+    if (secs === null || secs > REVIEW_VIDEO_SECONDS + 0.5) { await discard(url); return { error: secs === null ? "We couldn't read this video. Try an MP4 or a video straight from your phone's camera." : `This video is ${Math.round(secs)} seconds. Review videos can be up to ${REVIEW_VIDEO_SECONDS} seconds.` }; }
+    durationSec = Math.round(secs * 10) / 10;
+  }
+  items[at] = { id: rid(), kind: old.kind, url, source: "pro", ...(durationSec ? { durationSec } : {}) };
+  await db.update(bookings).set({ reviewMedia: items, ...(m.b.reviewMediaConsent === "asked" ? { reviewMediaAskedAt: new Date() } : {}) }).where(eq(bookings.id, m.b.id));
+  await discard(old.url);
+  if (m.b.reviewMediaConsent === "approved") await (await import("@/lib/review-share")).fillServicePhoto(m.b.id).catch((e) => console.error(e));
+  revalidatePath(`/pro/appointments/${m.b.id}`);
+  revalidatePath(`/p/${m.b.proId}`);
+  return {};
+}

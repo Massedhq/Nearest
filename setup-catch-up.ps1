@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Booking email links: no more 404 when signed in to another account"
+git commit -m "Review photos: retake fix, true close-ups, more photos + video, pro replace, auto-approve, service photo fill"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""

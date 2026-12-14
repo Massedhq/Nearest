@@ -29,7 +29,7 @@ export async function POST(request: Request) {
         // Pros upload portfolio/profile photos; students upload their appointment result photo.
         const ok = u && (((await proAccess(viewer)) && pathname.startsWith(`pros/${u.id}/`)) || ((u.accountType === "student" || viewer?.admin?.role === "OWNER") && pathname.startsWith(`students/${u.id}/`))
           // Partner clients (customers, 2026-12-06): only their appointment check-in and result photos.
-          || (u.accountType === "customer" && (pathname.startsWith(`students/${u.id}/checkin/`) || pathname.startsWith(`students/${u.id}/results/`))));
+          || (u.accountType === "customer" && (pathname.startsWith(`students/${u.id}/checkin/`) || pathname.startsWith(`students/${u.id}/results/`) || pathname.startsWith(`students/${u.id}/results-video/`))));
         if (!ok) throw new Error("Invalid upload.");
         // A partner's assistant: only photos/videos for the work they manage (portfolio, looks, services, Model Calls).
         if (viewer?.assisting && !/^pros\/[0-9a-f-]{36}\/(portfolio|portfolio-video|look-photo|look-video|service|modelcalls)\//.test(pathname)) throw new Error("Invalid upload.");
@@ -40,6 +40,10 @@ export async function POST(request: Request) {
         if (pathname.startsWith(`pros/${u!.id}/shop-file/`)) {
           // Partner shop digital downloads (workbooks, guides, presets…). Never shown publicly — served by /api/shop/download.
           return { allowedContentTypes: ["application/pdf", "application/zip", "application/x-zip-compressed", "application/epub+zip", "image/jpeg", "image/png", "video/mp4", "audio/mpeg", "audio/mp4"], maximumSizeInBytes: 200 * 1024 * 1024, addRandomSuffix: true };
+        }
+        if (pathname.startsWith(`students/${u!.id}/results-video/`)) {
+          // A client's Finish video (2026-12-14): up to 60 seconds (checked again from the file after upload).
+          return { allowedContentTypes: ["video/mp4", "video/quicktime"], maximumSizeInBytes: 100 * 1024 * 1024, addRandomSuffix: true };
         }
         if (pathname.startsWith(`pros/${u!.id}/review-video/`)) {
           // Videos a pro adds to a client's review: up to 60 seconds (checked again from the file after upload).

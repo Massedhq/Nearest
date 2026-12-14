@@ -67,7 +67,40 @@ export async function finishStep(_: FormState, form: FormData): Promise<FormStat
   if (step === "2") {
     const okUrl = ownPhoto(form.get("photoUrl"), b.studentId, "results");
     if (!okUrl) return { error: "Take your result photo first — it's required to finish." };
-    await savePhoto(b, okUrl, form.get("allow") === "yes");
+    // More photos + one video (2026-12-14): checked to be this client's own uploads; video length read from the file.
+    const { CLIENT_EXTRA_PHOTOS, CLIENT_VIDEOS, REVIEW_VIDEO_SECONDS, clientVideoFolder } = await import("@/lib/review-media");
+    let extra: { kind?: string; url?: string }[] = [];
+    try { extra = JSON.parse(String(form.get("extra") ?? "[]")); } catch { extra = []; }
+    const rid = () => Math.random().toString(36).slice(2, 10);
+    const media: { id: string; kind: "image" | "video"; url: string; durationSec?: number }[] = [];
+    for (const x of Array.isArray(extra) ? extra : []) {
+      if (x?.kind === "image" && media.filter((m) => m.kind === "image").length < CLIENT_EXTRA_PHOTOS) {
+        const u = ownPhoto(x.url, b.studentId, "results");
+        if (u) media.push({ id: rid(), kind: "image", url: u });
+      }
+      if (x?.kind === "video" && media.filter((m) => m.kind === "video").length < CLIENT_VIDEOS) {
+        const u = String(x.url ?? "");
+        if (!new RegExp(`^https://[^/]+\\.public\\.blob\\.vercel-storage\\.com/${clientVideoFolder(b.studentId)}`).test(u)) continue;
+        const { videoSeconds } = await import("@/lib/video-length");
+        const secs = await videoSeconds(u);
+        if (secs === null || secs > REVIEW_VIDEO_SECONDS + 0.5) {
+          try { const { del } = await import("@vercel/blob"); await del(u); } catch (e) { console.error(e); }
+          return { error: secs === null ? "We couldn't read your video. Try one straight from your phone's camera." : `Your video is ${Math.round(secs)} seconds. Videos can be up to ${REVIEW_VIDEO_SECONDS} seconds — trim it or record a shorter one.` };
+        }
+        media.push({ id: rid(), kind: "video", url: u, durationSec: Math.round(secs * 10) / 10 });
+      }
+    }
+    const allow = form.get("allow") === "yes";
+    await savePhoto(b, okUrl, allow);
+    const { withClientMedia, fillServicePhoto } = await import("@/lib/review-share");
+    if (allow) {
+      // They chose to share: their photos/video go with their review (and the service's gallery) right away.
+      const client = [{ id: rid(), kind: "image" as const, url: okUrl }, ...media];
+      await db.update(bookings).set({ resultMedia: media, reviewMedia: withClientMedia(b.reviewMedia ?? [], client), reviewMediaConsent: "approved" }).where(eq(bookings.id, b.id));
+      await fillServicePhoto(b.id).catch((e) => console.error(e));
+    } else {
+      await db.update(bookings).set({ resultMedia: media, reviewMedia: (b.reviewMedia ?? []).filter((m) => m.source !== "client") }).where(eq(bookings.id, b.id));
+    }
     redirect(`/bookings/${b.id}/finish?step=3`);
   }
   if (step === "3") {

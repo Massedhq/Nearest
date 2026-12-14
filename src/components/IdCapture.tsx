@@ -46,15 +46,30 @@ export function Camera({ facing: initialFacing, label, onDone, onCancel, allowFl
     return () => { cancelled = true; stream.current?.getTracks().forEach((t) => t.stop()); };
   }, [facing]);
 
+  // Retake (2026-12-14 fix): the camera stays on behind the preview; when the preview closes, the same live stream is
+  // put back on the video so the screen is never left black.
+  useEffect(() => {
+    if (shot || !ready) return;
+    const v = video.current, st = stream.current;
+    if (v && st && v.srcObject !== st) { v.srcObject = st; v.play().catch(() => {}); }
+  }, [shot, ready]);
+
   function capture() {
     const v = video.current;
     if (!v || !v.videoWidth) return;
-    const scale = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+    // Save exactly what the screen shows (2026-12-14 fix): the preview fills the frame ("cover"), which zooms in on the
+    // middle of the camera picture. Saving the whole camera picture made close-ups look far away after the snap.
+    const vw = v.videoWidth, vh = v.videoHeight;
+    const bw = v.clientWidth || vw, bh = v.clientHeight || vh;
+    const k = Math.max(bw / vw, bh / vh); // how much the preview is zoomed
+    const sw = Math.min(vw, bw / k), sh = Math.min(vh, bh / k);
+    const sx = (vw - sw) / 2, sy = (vh - sh) / 2;
+    const scale = Math.min(1, 1600 / Math.max(sw, sh));
     const c = document.createElement("canvas");
-    c.width = Math.round(v.videoWidth * scale);
-    c.height = Math.round(v.videoHeight * scale);
-    c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height); // saved un-mirrored, as the camera sees it
-    setShot(c.toDataURL("image/jpeg", 0.85));
+    c.width = Math.round(sw * scale);
+    c.height = Math.round(sh * scale);
+    c.getContext("2d")!.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height); // saved un-mirrored, as the camera sees it
+    setShot(c.toDataURL("image/jpeg", 0.88));
   }
 
   return (
@@ -67,15 +82,17 @@ export function Camera({ facing: initialFacing, label, onDone, onCancel, allowFl
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 18, overflow: "hidden", background: "#0A0A0B", position: "relative" }}>
         {err ? (
           <p className="small p" style={{ textAlign: "center", maxWidth: 360 }}>{err}</p>
-        ) : shot ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={shot} alt={`${label} preview`} style={{ maxWidth: "100%", maxHeight: "100%", transform: facing === "user" ? "scaleX(-1)" : undefined }} />
         ) : (
           <>
-            <video ref={video} playsInline muted autoPlay style={{ width: "100%", height: "100%", objectFit: "cover", transform: facing === "user" ? "scaleX(-1)" : undefined }} />
-            {!allowFlip && facing === "user" && ready && <div aria-hidden="true" style={{ position: "absolute", width: "58%", aspectRatio: "3 / 4", border: "2px solid rgba(236,232,225,.7)", borderRadius: "50%" }} />}
-            {!allowFlip && facing === "environment" && ready && <div aria-hidden="true" style={{ position: "absolute", width: "80%", aspectRatio: "1.6 / 1", border: "2px solid rgba(236,232,225,.7)", borderRadius: 14 }} />}
-            {!ready && <span className="small muted" style={{ position: "absolute" }}>Starting camera…</span>}
+            {/* The video stays mounted under the preview so Retake goes straight back to the live camera. */}
+            <video ref={video} playsInline muted autoPlay style={{ width: "100%", height: "100%", objectFit: "cover", transform: facing === "user" ? "scaleX(-1)" : undefined, visibility: shot ? "hidden" : "visible" }} />
+            {shot && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={shot} alt={`${label} preview`} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", background: "#0A0A0B", transform: facing === "user" ? "scaleX(-1)" : undefined }} />
+            )}
+            {!shot && !allowFlip && facing === "user" && ready && <div aria-hidden="true" style={{ position: "absolute", width: "58%", aspectRatio: "3 / 4", border: "2px solid rgba(236,232,225,.7)", borderRadius: "50%" }} />}
+            {!shot && !allowFlip && facing === "environment" && ready && <div aria-hidden="true" style={{ position: "absolute", width: "80%", aspectRatio: "1.6 / 1", border: "2px solid rgba(236,232,225,.7)", borderRadius: 14 }} />}
+            {!shot && !ready && <span className="small muted" style={{ position: "absolute" }}>Starting camera…</span>}
           </>
         )}
       </div>

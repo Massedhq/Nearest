@@ -10,6 +10,8 @@ import { money } from "@/lib/time";
 import { Steps } from "@/components/Steps";
 import { ActionForm } from "@/components/ActionForm";
 import { RequiredPhoto } from "@/components/RequiredPhoto";
+import { ResultMediaExtras } from "@/components/ResultMediaExtras";
+import { CLIENT_EXTRA_PHOTOS, CLIENT_VIDEOS, REVIEW_VIDEO_SECONDS, REVIEW_VIDEO_MB } from "@/lib/review-media";
 import { Icon } from "@/components/Icon";
 import { finishStep } from "@/app/day-actions";
 
@@ -72,9 +74,10 @@ export default async function Finish({ params, searchParams }: { params: Promise
             <ActionForm action={finishStep} submitLabel="Continue">
               <input type="hidden" name="id" value={b.id} /><input type="hidden" name="step" value="2" />
               <RequiredPhoto userId={user.id} folder="results" name="photoUrl" label="Result photo" hint="Your finished service, in good light." />
+              <ResultMediaExtras userId={user.id} photos={CLIENT_EXTRA_PHOTOS} videos={CLIENT_VIDEOS} seconds={REVIEW_VIDEO_SECONDS} mb={REVIEW_VIDEO_MB} />
               <div className="card">
-                <span className="b">Allow {pro} to share this photo?</span>
-                <span className="small muted">If you say yes, {pro} can choose to show it with your review or in their portfolio. Either way, it stays private until they choose to share it.</span>
+                <span className="b">Show your photos and video with your review?</span>
+                <span className="small muted">If you say yes, they show with your review and in {pro}&apos;s gallery for this service, and {pro} may add your main photo to their portfolio. If you say no, they stay private with this booking. You can change this anytime on the booking.</span>
                 <div className="grid2">
                   <label className="check"><input type="radio" name="allow" value="yes" />Yes</label>
                   <label className="check"><input type="radio" name="allow" value="no" defaultChecked />No</label>

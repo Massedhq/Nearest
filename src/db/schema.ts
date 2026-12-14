@@ -581,7 +581,9 @@ export const bookings = pgTable("bookings", {
   photoStatus: text("photo_status"),
   // Photos/videos the pro took that day, to show with the client's review (src/lib/review-media.ts). Shown only once the
   // client approves (or already allowed sharing): review_media_consent null | "asked" | "approved" | "declined".
-  reviewMedia: jsonb("review_media").$type<{ id: string; kind: "image" | "video"; url: string; durationSec?: number }[]>().notNull().default([]),
+  reviewMedia: jsonb("review_media").$type<{ id: string; kind: "image" | "video"; url: string; durationSec?: number; source?: "pro" | "client" }[]>().notNull().default([]),
+  // The client's extra Finish uploads (2026-12-14): more photos + one video, beyond the required photo_url.
+  resultMedia: jsonb("result_media").$type<{ id: string; kind: "image" | "video"; url: string; durationSec?: number }[]>().notNull().default([]),
   reviewMediaConsent: text("review_media_consent"),
   reviewMediaAskedAt: ts("review_media_asked_at"),
   noShowAt: ts("no_show_at"),

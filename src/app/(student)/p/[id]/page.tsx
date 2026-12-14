@@ -150,7 +150,7 @@ export default async function ProProfile({ params, searchParams }: { params: Pro
               <div key={r.id} className="card">
                 <div className="row between"><span className="stars" aria-label={`${r.rating} out of 5`}>{"★".repeat(r.rating)}<span style={{ opacity: 0.3 }}>{"★".repeat(5 - r.rating)}</span></span><span className="xs muted">{r.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" })}</span></div>
                 {r.body && <p className="p small">{r.body}</p>}
-                {r.photo && (
+                {r.photo && !publicReviewMedia(r.media, r.mediaConsent).some((m) => m.url === r.photo) && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={r.photo} alt="The client's finished look" style={{ width: "100%", maxHeight: 320, objectFit: "cover", borderRadius: 12 }} />
                 )}

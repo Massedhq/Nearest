@@ -53,6 +53,7 @@ export default async function Booking({ params, searchParams }: { params: Promis
   const { b, pro } = row;
   const shareLink = proLink((await ensureProSlug(b.proId)) ?? b.proId);
   const s = await getSettings();
+  const autoAt = await (await import("@/lib/review-share")).autoApproveAt(b);
   const total = b.chargedCents + b.creditProCents + b.creditGeneralCents;
   const canPickCard = ["requested", "pending_payment"].includes(b.status) && !b.bundleId;
   // Cards are honored by the professional: only cards this pro takes are offered (a Free Card only on their free service).
@@ -183,22 +184,22 @@ export default async function Booking({ params, searchParams }: { params: Promis
         )}
         {b.status === "no_show" && <div className="card bad small"><span className="b">Marked as a no-show</span><span className="muted">The deposit was forfeited; the rest became credit with {pro}.</span></div>}
 
-        {(b.reviewMedia ?? []).length > 0 && (
+        {((b.reviewMedia ?? []).length > 0 || (b.finishedAt && b.photoUrl)) && (
           <div className="card" style={{ gap: 10 }}>
             <span className="eyebrow">Photos from your appointment</span>
-            <span className="small">{pro} added {(b.reviewMedia ?? []).length === 1 ? "this" : "these"} from your {b.serviceName} and would like to show {(b.reviewMedia ?? []).length === 1 ? "it" : "them"} with your review.</span>
+            <span className="small">{(b.reviewMedia ?? []).some((m) => m.source !== "client") ? `${pro} added photos or a video from your ${b.serviceName} and would like to show them with your review, together with yours.` : `Your photos${(b.resultMedia ?? []).some((m) => m.kind === "video") ? " and video" : ""} from your ${b.serviceName}.`}</span>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              {(b.reviewMedia ?? []).map((m) => m.kind === "video"
+              {((b.reviewMedia ?? []).length ? (b.reviewMedia ?? []) : [...(b.photoUrl ? [{ id: "main", kind: "image" as const, url: b.photoUrl }] : []), ...(b.resultMedia ?? [])]).map((m) => m.kind === "video"
                 ? <video key={m.id} src={m.url} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: 320, borderRadius: 12, background: "#111" }} />
                 // eslint-disable-next-line @next/next/no-img-element
                 : <img key={m.id} src={m.url} alt="" style={{ width: 104, height: 104, objectFit: "cover", borderRadius: 10 }} />)}
             </div>
-            <span className={`tag ${b.reviewMediaConsent === "approved" ? "ok" : b.reviewMediaConsent === "declined" ? "" : "warn"}`} style={{ alignSelf: "flex-start" }}>{b.reviewMediaConsent === "approved" ? "You allowed sharing" : b.reviewMediaConsent === "declined" ? "Not shared" : "Waiting for your answer"}</span>
+            <span className={`tag ${b.reviewMediaConsent === "approved" ? "ok" : b.reviewMediaConsent === "declined" ? "" : "warn"}`} style={{ alignSelf: "flex-start" }}>{b.reviewMediaConsent === "approved" ? "You allowed sharing" : b.reviewMediaConsent === "declined" || !b.reviewMediaConsent ? "Not shared" : "Waiting for your answer"}</span>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               {b.reviewMediaConsent !== "approved" && <ActionForm action={setReviewMediaConsent} submitLabel="Show with my review" buttonClass="btn sm" className="col g4"><input type="hidden" name="id" value={b.id} /><input type="hidden" name="choice" value="approved" /></ActionForm>}
               {b.reviewMediaConsent !== "declined" && <ActionForm action={setReviewMediaConsent} submitLabel={b.reviewMediaConsent === "approved" ? "Stop sharing" : "Don't share"} buttonClass="btn ghost sm" className="col g4"><input type="hidden" name="id" value={b.id} /><input type="hidden" name="choice" value="declined" /></ActionForm>}
             </div>
-            <span className="xs muted">They only show with your review on {pro}&apos;s profile. You can change your mind anytime.</span>
+            <span className="xs muted">They show with your review and in {pro}&apos;s gallery for this service. You can change your mind anytime.{autoAt ? ` If you don't choose by ${fmtDate(autoAt, { weekday: "short", month: "short", day: "numeric" })}, they'll show automatically.` : ""}</span>
           </div>
         )}
 
