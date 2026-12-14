@@ -36,8 +36,9 @@ export async function GET(req: Request) {
   const coverageNotices = await safe("coverageNotices", async () => (await import("@/lib/demand")).notifyNewCoverage()); // first pro for a service in a city → tell the students who picked it
   const spinsExpired = await safe("spinsExpired", async () => (await import("@/lib/reward-wheel")).expireSpins()); // reward holds (wheel + scratch-off) that ran out go back
   const scratchReleased = await safe("scratchReleased", async () => (await import("@/lib/reward-wheel")).releaseUnverifiedScratch()); // scratch-off rewards on accounts that never verified go back
+  const whatsNew = await safe("whatsNew", async () => (await import("@/lib/whats-new")).sendWhatsNew()); // quiet update notices in the bell (2026-12-14)
   const reviewMediaAuto = await safe("reviewMediaAuto", async () => (await import("@/lib/review-share")).autoApproveReviewMedia()); // adult clients who didn't answer about review photos (2026-12-14)
   const liveClasses = await safe("liveClasses", async () => (await import("@/lib/live-classes")).runLiveClasses()); // Model Call Classes: below minimum at sign-up close → cancel + credit; past → done
   const indexNow = await safe("indexNow", async () => (await import("@/lib/indexnow")).pingSitemap()); // Bing & co.: public pages, once a day
-  return Response.json({ result, reviewMediaAuto, liveClasses, workChecks, fieldPlans, workReports, passRelay, spinsExpired, scratchReleased, coverageNotices, enrollmentHolds, lookIndex, indexNow, reminders, steppedUp, seatsReleased, bundlesExpired, verifyReminders, setupReminders, outreach, broadcastSent, requestsExpired, requestReminders, spotsReleased, membershipsEnded, inactiveSpots, campaign });
+  return Response.json({ result, whatsNew, reviewMediaAuto, liveClasses, workChecks, fieldPlans, workReports, passRelay, spinsExpired, scratchReleased, coverageNotices, enrollmentHolds, lookIndex, indexNow, reminders, steppedUp, seatsReleased, bundlesExpired, verifyReminders, setupReminders, outreach, broadcastSent, requestsExpired, requestReminders, spotsReleased, membershipsEnded, inactiveSpots, campaign });
 }

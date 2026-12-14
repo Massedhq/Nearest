@@ -1,0 +1,86 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+
+/**
+ * WHAT'S NEW (2026-12-14, owner: "anytime we make changes there needs to be an update in the app — it needs to fall in
+ * notifications, not on the front of the phone like a big announcement").
+ * Every change that people will notice gets ONE entry here. The cron sweep drops it quietly into the bell of everyone
+ * in its audience — no phone push, no pop-up, no banner — once per person (ref_id "whatsnew:<id>"), linking to the guide.
+ * Only entries from the last SEND_DAYS are sent, so a new account isn't flooded with old news.
+ * Audiences: student (students + partner clients), pro (professionals), admin (owners + staff, admin bell).
+ */
+export type Audience = "student" | "pro" | "admin";
+export type Update = { id: string; date: string; audience: Partial<Record<Audience, { title: string; body: string; href?: string }>> };
+
+const SEND_DAYS = 14;
+
+export const UPDATES: Update[] = [
+  {
+    id: "2026-12-12-custom-links", date: "2026-12-12",
+    audience: {
+      pro: { title: "New: custom booking links", body: "Make a service just for one person and send them a private link to book it. Menu → Custom booking links.", href: "/pro/custom-links" },
+      student: { title: "Booking links from your professional", body: "Your professional can now send you a private link for a service made just for you. Open it, pick a time and pay like any booking.", href: "/guide" },
+      admin: { title: "Professionals can send custom booking links", body: "Pros can now make a one-person service and send a private booking link. See the guide topic Custom booking links.", href: "/admin/guide" },
+    },
+  },
+  {
+    id: "2026-12-12-cash-app", date: "2026-12-12",
+    audience: {
+      student: { title: "Paying with Cash App works smoother", body: "After paying with Cash App you now land on a confirmation screen, even if Cash App opens a different browser. Don't pay twice — your booking is confirmed.", href: "/guide" },
+      admin: { title: "Cash App payments fixed", body: "Clients who pay with Cash App now get a confirmation page and their booking is confirmed automatically.", href: "/admin/guide" },
+    },
+  },
+  {
+    id: "2026-12-13-view-appointment", date: "2026-12-13",
+    audience: {
+      student: { title: "View appointment links fixed", body: "The View appointment button in your emails now opens your booking. If you're signed in to a different account, it tells you which one to use.", href: "/guide" },
+    },
+  },
+  {
+    id: "2026-12-14-review-photos", date: "2026-12-14",
+    audience: {
+      student: { title: "More photos and a video at Finish", body: "When you finish an appointment you can now add up to 3 more photos and one short video. Retake works right away, and close-ups stay close.", href: "/guide" },
+      pro: { title: "Review photos: replace, video and auto-approval", body: "Swap any of your review photos before the client answers. Adult clients who don't answer in a few days are approved automatically. Clients can add their own photos and a video too.", href: "/pro/guide" },
+      admin: { title: "Review photos and videos updated", body: "Clients add more photos + a video at Finish, pros can replace theirs, and adult clients who don't answer are approved automatically (Rules & Settings → Appointment).", href: "/admin/guide" },
+    },
+  },
+  {
+    id: "2026-12-14-recent-album", date: "2026-12-14",
+    audience: {
+      pro: { title: "Recent bookings are now an album", body: "Your partner page shows your recent booking photos as one album card. Clients tap Open album to see them by service.", href: "/pro/guide" },
+    },
+  },
+  {
+    id: "2026-12-14-sales-track", date: "2026-12-14",
+    audience: {
+      admin: { title: "Sales Track updated", body: "Sales Track now shows the professionals who came in through your link and how many were booked this month.", href: "/admin/guide" },
+    },
+  },
+];
+
+/** Cron: put each recent update in its audience's bell once. Quiet — no push. */
+export async function sendWhatsNew() {
+  let sent = 0;
+  for (const u of UPDATES) {
+    if (Date.now() - new Date(`${u.date}T12:00:00-06:00`).getTime() > SEND_DAYS * 86400000) continue;
+    const ref = `whatsnew:${u.id}`;
+    for (const [aud, n] of Object.entries(u.audience) as [Audience, { title: string; body: string; href?: string }][]) {
+      if (aud === "admin") {
+        const r = await db.execute(sql`insert into admin_notifications (user_id, kind, title, body, href)
+          select m.user_id, ${ref}, ${n.title}, ${n.body}, ${n.href ?? null} from admin_members m
+          where not exists (select 1 from admin_notifications a where a.user_id = m.user_id and a.kind = ${ref})`);
+        sent += r.rowCount ?? 0;
+      } else {
+        const types = aud === "student" ? sql`('student','customer')` : sql`('professional')`;
+        const r = await db.execute(sql`insert into notifications (user_id, kind, title, body, href, ref_id)
+          select u.id, 'whats_new', ${n.title}, ${n.body}, ${n.href ?? null}, ${ref} from users u
+          where u.account_type in ${types} and u.status = 'active'
+            and not exists (select 1 from admin_members m where m.user_id = u.id)
+            and not exists (select 1 from notifications x where x.user_id = u.id and x.ref_id = ${ref})`);
+        sent += r.rowCount ?? 0;
+      }
+    }
+  }
+  return { sent };
+}
