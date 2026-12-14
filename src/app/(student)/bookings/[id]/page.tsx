@@ -2,6 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { depositFeeSplit, DepositFeeNote } from "@/components/BookingTerms";
 import { and, eq } from "drizzle-orm";
 import { db, bookings, professionalProfiles } from "@/db";
+import { bookingAccess } from "@/lib/booking-access";
+import { WrongAccount } from "@/components/WrongAccount";
 import { requireBooker } from "@/lib/student";
 import { bookingCode, confirmFromCheckout, expireStaleHolds, syncCheckout } from "@/lib/bookings";
 import { cancelBookingRequest } from "@/app/book-actions";
@@ -26,8 +28,12 @@ import { setReviewMediaConsent } from "@/app/review-media-consent-actions";
 export const metadata = { title: "Appointment" };
 
 export default async function Booking({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ session_id?: string; cancelled?: string; booked?: string }> }) {
-  const { user } = await requireBooker();
   const { id } = await params;
+  // Opened from an email in a browser signed in to another account? Say so instead of a 404 (2026-12-13).
+  const access = await bookingAccess(id, `/bookings/${id}`);
+  if ("other" in access) return <WrongAccount email={access.other} path={`/bookings/${id}`} />;
+  if ("missing" in access) notFound();
+  const { user } = await requireBooker();
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   // Coming back from Stripe: confirm right away (the webhook does the same in the background).

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, bookings, professionalProfiles, reviews } from "@/db";
+import { bookingAccess } from "@/lib/booking-access";
+import { WrongAccount } from "@/components/WrongAccount";
 import { requireBooker } from "@/lib/student";
 import { finishOpen } from "@/lib/appointment";
 import { money } from "@/lib/time";
@@ -14,8 +16,12 @@ import { finishStep } from "@/app/day-actions";
 export const metadata = { title: "Finish your appointment" };
 
 export default async function Finish({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ step?: string }> }) {
-  const { user } = await requireBooker();
   const { id } = await params;
+  // Opened from an email in a browser signed in to another account? Say so instead of a 404 (2026-12-13).
+  const access = await bookingAccess(id, `/bookings/${id}/finish`);
+  if ("other" in access) return <WrongAccount email={access.other} path={`/bookings/${id}/finish`} />;
+  if ("missing" in access) notFound();
+  const { user } = await requireBooker();
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const row = (await db.select({ b: bookings, pro: professionalProfiles.businessName, slug: professionalProfiles.slug }).from(bookings).innerJoin(professionalProfiles, eq(professionalProfiles.userId, bookings.proId)).where(and(eq(bookings.id, id), eq(bookings.studentId, user.id))).limit(1))[0];
   if (!row) notFound();
