@@ -1,29 +1,23 @@
-/* eslint-disable @next/next/no-img-element */
-import Link from "next/link";
+import { RecentBookingsAlbum, type AlbumItem } from "./RecentBookingsAlbum";
 
-/** Grid of photos/videos from real appointments (partner + student pages). Captions: service + date, never the client. */
-export function RecentWorkGrid({ items, bookHref, accent = "#E8C4C0" }: {
-  items: { id: string; kind: "image" | "video"; url: string; serviceName: string; at: Date; serviceId: string | null }[];
+/**
+ * Recent bookings (2026-12-14, owner): no longer a full-page grid. Photos/videos from real appointments collapse into ONE
+ * labeled album card (cover + count); Open album shows them grouped by service and date, filterable, with one Book
+ * button per group and a full-size swipe viewer. Captions: service + date, never the client.
+ * Server wrapper: book links are worked out here, so the client album gets plain data only.
+ */
+export function RecentWorkGrid({ items, bookHref, accent = "#E8C4C0", title = "Recent bookings album" }: {
+  items: { id: string; kind: "image" | "video"; url: string; serviceName: string; at: Date; serviceId: string | null; bookingId?: string }[];
   bookHref?: (serviceId: string) => string | null;
   accent?: string;
+  title?: string;
 }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 8 }}>
-      {items.map((m) => {
-        const href = m.serviceId && bookHref ? bookHref(m.serviceId) : null;
-        return (
-          <figure key={m.id} style={{ margin: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-            {m.kind === "video"
-              ? <video src={m.url} controls playsInline preload="metadata" style={{ width: "100%", aspectRatio: "3 / 4", objectFit: "cover", borderRadius: 12, background: "#111" }} />
-              : <a href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt={`${m.serviceName} from a recent booking`} loading="lazy" style={{ width: "100%", aspectRatio: "3 / 4", objectFit: "cover", borderRadius: 12, display: "block" }} /></a>}
-            <figcaption style={{ fontSize: 12, lineHeight: 1.35 }}>
-              <span style={{ fontWeight: 700 }}>{m.serviceName}</span>
-              <span style={{ opacity: 0.7 }}> · {m.at.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" })}</span>
-              {href && <> · <Link href={href} style={{ color: accent, fontWeight: 700 }}>Book this</Link></>}
-            </figcaption>
-          </figure>
-        );
-      })}
-    </div>
-  );
+  const plain: AlbumItem[] = items.map((m) => ({
+    id: m.id, kind: m.kind, url: m.url,
+    service: m.serviceName.split(" + ")[0].trim(),
+    at: m.at.toISOString(),
+    group: m.bookingId ?? `${m.serviceName}|${m.at.toISOString()}`,
+    bookHref: m.serviceId && bookHref ? bookHref(m.serviceId) : null,
+  }));
+  return <RecentBookingsAlbum items={plain} accent={accent} title={title} />;
 }

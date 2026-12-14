@@ -45,7 +45,7 @@ export default async function PartnerBookProfile({ params }: { params: Promise<{
   ]);
   const bookingOpen = await getFlag("status.bookings");
   // Recent bookings made on this partner page — only photos the client approved (2026-12-06, owner).
-  const work = await recentWork(id, { channel: "partner", limit: 12 });
+  const work = await recentWork(id, { channel: "partner", limit: 60 });
   const galleries = await serviceGalleries(id, services.map((v) => ({ id: v.id, name: v.name })));
   const gal = (sid: string) => (galleries.get(sid) ?? []).map((m) => ({ id: m.id, kind: m.kind, url: m.url, date: m.at.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }) }));
   const avg = revs.length ? Math.round((revs.reduce((a, r) => a + r.rating, 0) / revs.length) * 10) / 10 : null;

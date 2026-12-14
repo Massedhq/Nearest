@@ -33,7 +33,7 @@ export default async function PartnerChooseTime({ params, searchParams }: { para
   const slots = open && day ? await openSlots(svc.userId, length, day) : [];
   const d = (s: string) => new Date(`${s}T12:00:00Z`);
   // Same gallery as the service photo: approved photos from earlier bookings of this service (2026-12-07).
-  const work = ((await serviceGalleries(x.pro.userId, [{ id: svc.id, name: svc.name }], 6)).get(svc.id) ?? []).map((m) => ({ ...m, serviceName: svc.name, serviceId: svc.id }));
+  const work = ((await serviceGalleries(x.pro.userId, [{ id: svc.id, name: svc.name }], 24)).get(svc.id) ?? []).map((m) => ({ ...m, serviceName: svc.name, serviceId: svc.id }));
   return (
     <PartnerBookShell name={x.name} photo={x.pro.photoUrl} back={extras.length ? `${x.base}/bundle` : `${x.base}/book`} step={2}>
       <h2 style={PS.h1}>Pick a day &amp; time</h2>
@@ -46,7 +46,7 @@ export default async function PartnerChooseTime({ params, searchParams }: { para
       {work.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <span style={PS.eyebrow}>{svc.name} from recent bookings</span>
-          <RecentWorkGrid items={work} />
+          <RecentWorkGrid items={work} title={`${svc.name} album`} />
         </div>
       )}
       {(svc.addons ?? []).length > 0 && (
