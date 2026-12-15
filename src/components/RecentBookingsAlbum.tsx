@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
-export type AlbumItem = { id: string; kind: "image" | "video"; url: string; service: string; at: string; group: string; bookHref: string | null };
+export type AlbumItem = { id: string; kind: "image" | "video"; url: string; service: string; at: string; group: string; bookHref: string | null; bookLabel?: string | null };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" });
 
@@ -21,10 +21,10 @@ export function RecentBookingsAlbum({ items, accent, title }: { items: AlbumItem
   }, [items]);
   const shown = filter === "all" ? items : items.filter((i) => i.service === filter);
   const groups = useMemo(() => {
-    const g: { key: string; service: string; at: string; bookHref: string | null; list: { item: AlbumItem; idx: number }[] }[] = [];
+    const g: { key: string; service: string; at: string; bookHref: string | null; bookLabel: string | null; list: { item: AlbumItem; idx: number }[] }[] = [];
     shown.forEach((item, idx) => {
       let cur = g.find((x) => x.key === item.group);
-      if (!cur) { cur = { key: item.group, service: item.service, at: item.at, bookHref: item.bookHref, list: [] }; g.push(cur); }
+      if (!cur) { cur = { key: item.group, service: item.service, at: item.at, bookHref: item.bookHref, bookLabel: item.bookLabel ?? null, list: [] }; g.push(cur); }
       cur.list.push({ item, idx });
     });
     return g;
@@ -49,6 +49,15 @@ export function RecentBookingsAlbum({ items, accent, title }: { items: AlbumItem
   }, [open, shown.length]);
 
   const touch = useRef<number | null>(null);
+  // "See services to book" points at a spot on this same page: close the album first, then scroll there.
+  function jump(e: React.MouseEvent, href: string) {
+    if (!href.startsWith("#")) return;
+    e.preventDefault();
+    const n = pushed.current;
+    pushed.current = 0; setView(null); setOpen(false);
+    if (n) history.go(-n);
+    setTimeout(() => document.querySelector(href)?.scrollIntoView({ behavior: "smooth", block: "start" }), 250);
+  }
   if (!items.length) return null;
   const cover = items.find((i) => i.kind === "image") ?? items[0];
   const side = items.filter((i) => i !== cover).slice(0, 2);
@@ -105,7 +114,7 @@ export function RecentBookingsAlbum({ items, accent, title }: { items: AlbumItem
                     </button>
                   ))}
                 </div>
-                {g.bookHref && <Link href={g.bookHref} style={{ border: `1px solid ${accent}`, color: accent, borderRadius: 10, textAlign: "center", fontWeight: 700, fontSize: 13, padding: "7px 0", textDecoration: "none" }}>Book {g.service}</Link>}
+                {g.bookHref && <Link href={g.bookHref} onClick={(e) => jump(e, g.bookHref!)} style={{ border: `1px solid ${accent}`, color: accent, borderRadius: 10, textAlign: "center", fontWeight: 700, fontSize: 13, padding: "7px 0", textDecoration: "none" }}>{g.bookLabel ?? `Book ${g.service}`}</Link>}
               </div>
             ))}
             <span style={{ fontSize: 11, color: "#8a8a8a" }}>Tap a photo to see it full size and swipe.</span>
@@ -129,7 +138,7 @@ export function RecentBookingsAlbum({ items, accent, title }: { items: AlbumItem
           </div>
           <div style={{ display: "grid", gridTemplateColumns: v.bookHref ? "1fr 2fr 1fr" : "1fr 1fr", gap: 8 }}>
             <button type="button" onClick={() => setView((x) => x === null ? x : (x - 1 + shown.length) % shown.length)} style={{ background: "#1a1a1a", color: "#F5F3ED", border: 0, borderRadius: 10, padding: "9px 0", cursor: "pointer" }}>‹ Prev</button>
-            {v.bookHref && <Link href={v.bookHref} style={{ background: accent, color: "#1b1b1b", borderRadius: 10, textAlign: "center", fontWeight: 700, padding: "9px 0", textDecoration: "none" }}>Book {v.service}</Link>}
+            {v.bookHref && <Link href={v.bookHref} onClick={(e) => jump(e, v.bookHref!)} style={{ background: accent, color: "#1b1b1b", borderRadius: 10, textAlign: "center", fontWeight: 700, padding: "9px 0", textDecoration: "none" }}>{v.bookLabel ?? `Book ${v.service}`}</Link>}
             <button type="button" onClick={() => setView((x) => x === null ? x : (x + 1) % shown.length)} style={{ background: "#1a1a1a", color: "#F5F3ED", border: 0, borderRadius: 10, padding: "9px 0", cursor: "pointer" }}>Next ›</button>
           </div>
         </div>

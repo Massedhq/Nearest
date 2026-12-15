@@ -57,6 +57,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Sales Track updated", body: "Sales Track now shows the professionals who came in through your link and how many were booked this month.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-15-album-book", date: "2026-12-15",
+    audience: {
+      pro: { title: "Every album group can be booked", body: "Each style in your Recent bookings album now has a Book button, even if you renamed or changed that service. If it's no longer on your menu, clients get See services to book.", href: "/pro/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

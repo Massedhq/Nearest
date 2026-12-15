@@ -114,7 +114,12 @@ export default async function PartnerBookProfile({ params }: { params: Promise<{
       {work.length > 0 && (
         <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <span style={PS.eyebrow}>Recent bookings</span>
-          <RecentWorkGrid items={work} accent={P_ACCENT} bookHref={(sid) => (bookingOpen && services.some((v) => v.id === sid) ? svcHref(sid) : null)} />
+          <RecentWorkGrid items={work} accent={P_ACCENT} fallbackHref={bookingOpen && services.length ? "#services" : null} bookHref={(sid, name) => {
+            // Match the booking to a service on the menu by id, else by name (menus are replaced on save, so ids change).
+            if (!bookingOpen) return null;
+            const s = services.find((v) => v.id === sid) ?? services.find((v) => v.name.trim().toLowerCase() === name.toLowerCase());
+            return s ? svcHref(s.id) : null;
+          }} />
         </section>
       )}
 
