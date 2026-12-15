@@ -39,6 +39,18 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Professional Outreach", label: "Learn at Nearest", icon: "school", href: "/admin/learn" },
   { section: "Professional Outreach", label: "Model Call Classes", icon: "school", href: "/admin/classes", mainOnly: true },
   { section: "Professional Outreach", label: "Notifications", icon: "bell", href: "/admin/notifications" },
+  { section: "Campaign Outreach", label: "Campaign Overview", icon: "chart", href: "/admin/co" },
+  { section: "Campaign Outreach", label: "Campaign Management", icon: "flag", href: "/admin/co/campaigns" },
+  { section: "Campaign Outreach", label: "Business Directory", icon: "store", href: "/admin/co/businesses" },
+  { section: "Campaign Outreach", label: "Employee Management", icon: "users", href: "/admin/co/employees" },
+  { section: "Campaign Outreach", label: "Call Assignments", icon: "grid", href: "/admin/co/assignments" },
+  { section: "Campaign Outreach", label: "Call Logs", icon: "log", href: "/admin/co/calls" },
+  { section: "Campaign Outreach", label: "Follow-ups", icon: "cal", href: "/admin/co/follow-ups" },
+  { section: "Campaign Outreach", label: "Confirmed Participants", icon: "check", href: "/admin/co/participants" },
+  { section: "Campaign Outreach", label: "Business Promotion", icon: "sparkle", href: "/admin/co/promotion" },
+  { section: "Campaign Outreach", label: "Material Deliveries", icon: "pin", href: "/admin/co/deliveries" },
+  { section: "Campaign Outreach", label: "Campaign Scripts", icon: "file", href: "/admin/co/scripts" },
+  { section: "Campaign Outreach", label: "Import / Export", icon: "file", href: "/admin/co/data" },
   { section: "Business", label: "Money", icon: "wallet", href: "/admin/money", mainOnly: true },
   { section: "Business", label: "Sales Track", icon: "chart", href: "/admin/sales" },
   { section: "Business", label: "Marketing", icon: "chart", href: "/admin/marketing" },
@@ -60,7 +72,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Help", label: "How it works", icon: "file", href: "/admin/guide" },
 ];
 
-export const SECTIONS = ["GRANTED Cards", "Overview", "People", "Operations", "Professional Outreach", "Business", "Owner", "Help"];
+export const SECTIONS = ["GRANTED Cards", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
 
 /** What Kisses and Lakeesha start with (owner's list, 2026-11-26). Learn at Nearest is view-only for them. */
 export const SIMPLE_MENU = [

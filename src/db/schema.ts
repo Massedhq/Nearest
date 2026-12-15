@@ -2589,3 +2589,249 @@ export const cardHelpers = pgTable("card_helpers", {
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("card_helpers_user_idx").on(t.userId)]);
+
+/* ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ * CAMPAIGN OUTREACH CRM (2026-12-15, owner spec "Nearest — Campaign Outreach CRM"). Its own module: outreach campaigns
+ * (first: Nearest GRANTED — independent donut shops), temporary callers who sign in with an admin-issued numeric access
+ * number (no email/password; only a hash is stored), an imported business directory, assignments, call reports
+ * (every save is its own history row), follow-ups, scripts with versions, promotional permissions, confirmed
+ * participants and material deliveries. No telephone service — calls happen outside Nearest. Never holds card
+ * placement information. Code: src/lib/co/*, admin /admin/co/*, caller workspace /campaign-outreach.
+ * ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+export const coCampaigns = pgTable("co_campaigns", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  subtitle: text("subtitle"), // banner line, e.g. "Independent donut shop outreach"
+  description: text("description"),
+  objectives: text("objectives"),
+  instructions: text("instructions"),
+  requirements: text("requirements"), // participation requirements (shown to callers)
+  talkingPoints: jsonb("talking_points").$type<string[]>().notNull().default([]),
+  startsOn: text("starts_on"), // YYYY-MM-DD (Central)
+  endsOn: text("ends_on"),
+  status: text("status").notNull().default("draft"), // draft | active | paused | completed | archived
+  scriptId: uuid("script_id"),
+  trialMode: boolean("trial_mode").notNull().default(true),
+  trialLimit: integer("trial_limit").notNull().default(50),
+  dailyLimit: integer("daily_limit"), // most new businesses one caller can be given per Central day (null = no limit)
+  assignmentsPaused: boolean("assignments_paused").notNull().default(false),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const coEmployees = pgTable("co_employees", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  employeeNo: text("employee_no").notNull(), // "E01" — shown to the caller and in reports
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  country: text("country"),
+  timeZone: text("time_zone").notNull().default("America/Chicago"),
+  campaignId: uuid("campaign_id"),
+  cities: jsonb("cities").$type<string[]>().notNull().default([]),
+  startsOn: text("starts_on"),
+  endsOn: text("ends_on"),
+  trialStatus: text("trial_status").notNull().default("in_trial"), // in_trial | approved | extended | ended
+  status: text("status").notNull().default("active"), // active | suspended | revoked
+  codeHash: text("code_hash"), // HMAC of the access number — never the number itself
+  codeIssuedAt: timestamp("code_issued_at", { withTimezone: true }),
+  codeExpiresAt: timestamp("code_expires_at", { withTimezone: true }),
+  firstLoginAt: timestamp("first_login_at", { withTimezone: true }),
+  lastActiveAt: timestamp("last_active_at", { withTimezone: true }),
+  reviewNotes: text("review_notes"),
+  noteQuality: text("note_quality"), // good | fair | needs_work
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("co_employees_no_idx").on(t.employeeNo), uniqueIndex("co_employees_code_idx").on(t.codeHash)]);
+
+export const coSessions = pgTable("co_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  employeeId: uuid("employee_id").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  endedReason: text("ended_reason"), // logout | admin | expired | revoked | code_reset
+}, (t) => [uniqueIndex("co_sessions_token_idx").on(t.tokenHash), index("co_sessions_emp_idx").on(t.employeeId, t.createdAt)]);
+
+export const coLoginAttempts = pgTable("co_login_attempts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ip: text("ip").notNull(),
+  employeeId: uuid("employee_id"),
+  ok: boolean("ok").notNull(),
+  reason: text("reason"),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("co_login_attempts_ip_idx").on(t.ip, t.at)]);
+
+export const coImports = pgTable("co_imports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: uuid("campaign_id").notNull(),
+  fileName: text("file_name").notNull(),
+  fileHash: text("file_hash"),
+  status: text("status").notNull().default("preview"), // preview | imported | cancelled
+  headers: jsonb("headers").$type<string[]>().notNull().default([]),
+  rows: jsonb("rows").$type<string[][]>().notNull().default([]), // raw file rows (kept for the preview + history)
+  mapping: jsonb("mapping").$type<Record<string, number>>().notNull().default({}),
+  summary: jsonb("summary").$type<Record<string, number>>(),
+  errors: jsonb("errors").$type<{ row: number; reason: string; name?: string }[]>().notNull().default([]),
+  uploadedBy: uuid("uploaded_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  importedAt: timestamp("imported_at", { withTimezone: true }),
+});
+
+export const coBusinesses = pgTable("co_businesses", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: uuid("campaign_id").notNull(),
+  businessId: text("business_id").notNull(), // the file's business ID, else made by Nearest (DN-0001)
+  importId: uuid("import_id"),
+  name: text("name").notNull(),
+  category: text("category"),
+  street: text("street"), suite: text("suite"), city: text("city"), state: text("state"), zip: text("zip"), county: text("county"),
+  phone: text("phone"), phoneNorm: text("phone_norm"), altPhone: text("alt_phone"),
+  ownerName: text("owner_name"), contactPerson: text("contact_person"), email: text("email"), website: text("website"),
+  instagram: text("instagram"), facebook: text("facebook"), notes: text("notes"), storeHours: text("store_hours"),
+  original: jsonb("original").$type<Record<string, string>>().notNull().default({}), // exactly as imported, never changed
+  dedupeKey: text("dedupe_key").notNull(),
+  participation: text("participation").notNull().default("none"), // none | interested | confirmed | declined
+  lastOutcome: text("last_outcome").notNull().default("not_contacted"),
+  lastCallAt: timestamp("last_call_at", { withTimezone: true }),
+  attempts: integer("attempts").notNull().default(0),
+  doNotContact: boolean("do_not_contact").notNull().default(false),
+  closed: text("closed"), // temporary | permanent
+  verifyStatus: text("verify_status").notNull().default("not_verified"), // not_verified | correct | needs_update | different_location | closed
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  verifiedBy: uuid("verified_by"),
+  assignedTo: uuid("assigned_to"), // ONE caller at a time
+  assignedAt: timestamp("assigned_at", { withTimezone: true }),
+  assignSeq: integer("assign_seq"), // order on the caller's list
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  confirmedBy: uuid("confirmed_by"), // employee
+  confirmedReportId: uuid("confirmed_report_id"),
+  confirmationNotes: text("confirmation_notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("co_businesses_bid_idx").on(t.campaignId, t.businessId), uniqueIndex("co_businesses_dedupe_idx").on(t.campaignId, t.dedupeKey),
+  index("co_businesses_assigned_idx").on(t.assignedTo, t.assignSeq), index("co_businesses_city_idx").on(t.campaignId, t.city)]);
+
+export const coCorrections = pgTable("co_corrections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  businessId: uuid("business_id").notNull(),
+  kind: text("kind").notNull(), // correction | different_location | closed | admin_edit | participation_change | promo_change
+  before: jsonb("before"),
+  after: jsonb("after"),
+  reason: text("reason"),
+  employeeId: uuid("employee_id"),
+  adminUserId: uuid("admin_user_id"),
+  reportId: uuid("report_id"),
+  status: text("status").notNull().default("pending"), // pending | accepted | rejected | applied
+  reviewedBy: uuid("reviewed_by"),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("co_corrections_biz_idx").on(t.businessId, t.createdAt), index("co_corrections_status_idx").on(t.status)]);
+
+export const coScripts = pgTable("co_scripts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: uuid("campaign_id"),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("draft"), // draft | published | archived
+  sections: jsonb("sections").$type<Record<string, string>>().notNull().default({}), // working copy
+  publishedVersionId: uuid("published_version_id"),
+  createdBy: uuid("created_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const coScriptVersions = pgTable("co_script_versions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  scriptId: uuid("script_id").notNull(),
+  version: integer("version").notNull(),
+  sections: jsonb("sections").$type<Record<string, string>>().notNull(),
+  note: text("note"),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("co_script_versions_idx").on(t.scriptId, t.version)]);
+
+export const coCallReports = pgTable("co_call_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  reportNo: text("report_no").notNull(), // CR-20261215-0001
+  clientKey: text("client_key").notNull(), // one per form — stops double submits
+  businessId: uuid("business_id").notNull(),
+  campaignId: uuid("campaign_id").notNull(),
+  employeeId: uuid("employee_id").notNull(),
+  employeeName: text("employee_name").notNull(),
+  calledAt: timestamp("called_at", { withTimezone: true }).notNull(),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  snapshot: jsonb("snapshot").$type<Record<string, string | null>>().notNull(), // business name/phone/address at the time
+  verifyStatus: text("verify_status").notNull(),
+  verifyDetails: jsonb("verify_details").$type<Record<string, string>>(),
+  storeHours: text("store_hours"),
+  contactName: text("contact_name"), contactPosition: text("contact_position"),
+  decisionMaker: text("decision_maker"), altPhone: text("alt_phone"), preferredContact: text("preferred_contact"),
+  contactEmail: text("contact_email"), bestTime: text("best_time"), availability: text("availability"),
+  outcome: text("outcome").notNull(),
+  placement: text("placement").notNull().default("not_discussed"), // approved | pending | declined | not_discussed
+  placementDetails: jsonb("placement_details").$type<Record<string, string>>(),
+  promo: text("promo").notNull().default("not_discussed"), // granted | pending | declined | not_discussed
+  promoDetails: jsonb("promo_details").$type<Record<string, string>>(),
+  notes: text("notes"),
+  followUp: boolean("follow_up").notNull().default(false),
+  callbackAt: timestamp("callback_at", { withTimezone: true }), // Central date + time → UTC
+  followUpReason: text("follow_up_reason"), followUpPriority: text("follow_up_priority"),
+  durationMin: integer("duration_min"), // EMPLOYEE-REPORTED (no phone service)
+  scriptVersionId: uuid("script_version_id"),
+  skipped: boolean("skipped").notNull().default(false),
+}, (t) => [uniqueIndex("co_call_reports_key_idx").on(t.clientKey), uniqueIndex("co_call_reports_no_idx").on(t.reportNo),
+  index("co_call_reports_biz_idx").on(t.businessId, t.submittedAt), index("co_call_reports_emp_idx").on(t.employeeId, t.submittedAt)]);
+
+export const coFollowUps = pgTable("co_follow_ups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  businessId: uuid("business_id").notNull(),
+  campaignId: uuid("campaign_id").notNull(),
+  employeeId: uuid("employee_id"),
+  reportId: uuid("report_id"),
+  dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+  reason: text("reason"), contact: text("contact"), phone: text("phone"),
+  priority: text("priority").notNull().default("normal"), // normal | high
+  status: text("status").notNull().default("scheduled"), // scheduled | completed | rescheduled | cancelled  (due today / overdue are shown from due_at)
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  completedReportId: uuid("completed_report_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("co_follow_ups_emp_idx").on(t.employeeId, t.status, t.dueAt), index("co_follow_ups_biz_idx").on(t.businessId)]);
+
+export const coPromotions = pgTable("co_promotions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  businessId: uuid("business_id").notNull(),
+  campaignId: uuid("campaign_id").notNull(),
+  status: text("status").notNull().default("not_authorized"), // not_authorized | pending | granted | review | approved | published | unpublished | withdrawn
+  repName: text("rep_name"), repPosition: text("rep_position"), permissionDate: text("permission_date"),
+  publicName: text("public_name"), street: text("street"), suite: text("suite"), city: text("city"), state: text("state"), zip: text("zip"),
+  phone: text("phone"), website: text("website"), instagram: text("instagram"), facebook: text("facebook"),
+  description: text("description"), preferences: text("preferences"),
+  logoOk: boolean("logo_ok").notNull().default(false), storefrontOk: boolean("storefront_ok").notNull().default(false),
+  interiorOk: boolean("interior_ok").notNull().default(false), providedPhotosOk: boolean("provided_photos_ok").notNull().default(false),
+  imageUrl: text("image_url"), // admin-added logo/photo, only when the matching permission is on
+  reportId: uuid("report_id"),
+  reviewedBy: uuid("reviewed_by"), reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  supporterId: uuid("supporter_id"), // the community_supporters row it's published as
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("co_promotions_biz_idx").on(t.businessId)]);
+
+export const coDeliveries = pgTable("co_deliveries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  businessId: uuid("business_id").notNull(),
+  campaignId: uuid("campaign_id").notNull(),
+  status: text("status").notNull().default("awaiting"), // awaiting | scheduled | ready | delivered | placement_confirmed | rescheduled | unsuccessful | cancelled
+  removalStatus: text("removal_status").notNull().default("active"), // active | required | scheduled | removed | unsuccessful
+  scheduledDate: text("scheduled_date"), scheduledTime: text("scheduled_time"),
+  assignedTo: text("assigned_to"), // delivery person's name
+  notes: text("notes"), placementConfirmation: text("placement_confirmation"), photoUrl: text("photo_url"),
+  removalInstructions: text("removal_instructions"), removalDate: text("removal_date"),
+  updatedBy: uuid("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("co_deliveries_biz_idx").on(t.businessId)]);

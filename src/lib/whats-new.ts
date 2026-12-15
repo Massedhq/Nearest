@@ -63,6 +63,12 @@ export const UPDATES: Update[] = [
       pro: { title: "Every album group can be booked", body: "Each style in your Recent bookings album now has a Book button, even if you renamed or changed that service. If it's no longer on your menu, clients get See services to book.", href: "/pro/guide" },
     },
   },
+  {
+    id: "2026-12-15-campaign-outreach", date: "2026-12-15",
+    audience: {
+      admin: { title: "New: Campaign Outreach", body: "A calling workspace for business outreach campaigns (first one: Nearest GRANTED donut shops). Import the business list, add callers with an access number, hand out lists and follow every call. See the guide topic Campaign Outreach.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

@@ -1,0 +1,55 @@
+import Link from "next/link";
+import { coPage } from "@/lib/co/page";
+import { CoShell } from "@/components/co/CoShell";
+import { CodeForm } from "@/components/co/CodeForm";
+import { createEmployee } from "@/app/admin/co-actions";
+import { performance } from "@/lib/co/admin";
+import { TRIAL, EMP_STATUS } from "@/lib/co/constants";
+
+export const metadata = { title: "Employee Management" };
+export const dynamic = "force-dynamic";
+
+const TZS = ["America/Chicago", "America/New_York", "America/Denver", "America/Los_Angeles", "America/Phoenix", "Asia/Manila", "Asia/Kolkata", "Africa/Lagos", "Africa/Nairobi", "Europe/London", "America/Mexico_City", "America/Bogota", "America/Jamaica"];
+
+export default async function Employees() {
+  const { campaign, campaigns } = await coPage();
+  const rows = await performance(null);
+  const fmt = (d: Date | null) => (d ? d.toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
+  return (
+    <CoShell active="employees" title="Employee Management" campaign={campaign} campaigns={campaigns} back="/admin/co/employees">
+      <section className="card col g8">
+        <span className="b">Employees</span>
+        <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>ID</th><th>Name</th><th>Campaign / cities</th><th>Trial</th><th>Access</th><th>Assigned</th><th>Completed</th><th>Confirmed</th><th>Follow-ups</th><th>Last activity</th><th /></tr></thead><tbody>
+          {rows.map(({ e, assigned, completed, confirmed, followUpsPending }) => (
+            <tr key={e.id}>
+              <td className="b">{e.employeeNo}</td><td>{e.firstName} {e.lastName}<div className="xs muted">{e.country ?? ""} · {e.timeZone}</div></td>
+              <td className="xs">{campaigns.find((x) => x.id === e.campaignId)?.name ?? "—"}<div className="muted">{e.cities.join(", ")}</div></td>
+              <td><span className="tag">{TRIAL[e.trialStatus]}</span></td>
+              <td><span className={`tag ${e.status === "active" ? "ok" : "bad"}`}>{EMP_STATUS[e.status]}</span>{e.codeExpiresAt && <div className="xs muted">Number expires {e.codeExpiresAt.toLocaleDateString("en-US", { timeZone: "America/Chicago" })}</div>}</td>
+              <td>{assigned}</td><td>{completed}</td><td>{confirmed}</td><td>{followUpsPending}</td><td className="xs">{fmt(e.lastActiveAt)}</td>
+              <td><Link className="link xs" href={`/admin/co/employees/${e.id}`}>Open</Link></td>
+            </tr>
+          ))}
+          {!rows.length && <tr><td colSpan={11} className="muted">No employees yet.</td></tr>}
+        </tbody></table></div>
+      </section>
+      <section className="card col g8">
+        <span className="b">Add an employee</span>
+        <p className="xs muted" style={{ margin: 0 }}>No email, username or password — Nearest makes a 10-digit access number that&apos;s shown once. They sign in at usenearest.com/campaign-outreach.</p>
+        <CodeForm action={createEmployee} submitLabel="Create employee and access number">
+          <div className="grid2">
+            <label className="col g4 xs">First name<input className="field" name="firstName" required /></label>
+            <label className="col g4 xs">Last name<input className="field" name="lastName" required /></label>
+            <label className="col g4 xs">Country<input className="field" name="country" placeholder="United States" /></label>
+            <label className="col g4 xs">Time zone<select className="field" name="timeZone" defaultValue="America/Chicago">{TZS.map((z) => <option key={z}>{z}</option>)}</select></label>
+            <label className="col g4 xs">Campaign<select className="field" name="campaignId" defaultValue={campaign.id}>{campaigns.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+            <label className="col g4 xs">Assigned cities (comma separated, optional)<input className="field" name="cities" placeholder="Frisco, McKinney, Allen" /></label>
+            <label className="col g4 xs">Employment start<input className="field" type="date" name="startsOn" /></label>
+            <label className="col g4 xs">Employment end<input className="field" type="date" name="endsOn" /></label>
+            <label className="col g4 xs">Access number expires (optional)<input className="field" type="date" name="codeExpires" /></label>
+          </div>
+        </CodeForm>
+      </section>
+    </CoShell>
+  );
+}

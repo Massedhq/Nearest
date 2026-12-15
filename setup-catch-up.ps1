@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Album: Book button on every group (match by name, fallback to services)"
+git commit -m "Campaign Outreach CRM: callers, imports, assignments, call reports, follow-ups, participants, promotion, deliveries, scripts, exports"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
