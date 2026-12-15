@@ -1,6 +1,8 @@
 import "server-only";
 import { asc, eq } from "drizzle-orm";
-import { db, coCampaigns, coScripts, coScriptVersions } from "@/db";
+import { db, coCampaigns, coScripts, coScriptVersions, coImports, platformSettings } from "@/db";
+import { guessMapping, commitImport } from "./import";
+import { GRANTED_SHOPS, GRANTED_SHOPS_HEADERS, GRANTED_SHOPS_FILE } from "./granted-shops";
 import { DEFAULT_TALKING_POINTS } from "./constants";
 
 /**
@@ -52,7 +54,22 @@ export const GRANTED_INSTRUCTIONS = `Your goal on each call is to reach the owne
 
 export async function ensureGranted() {
   const existing = await db.select({ id: coCampaigns.id }).from(coCampaigns).orderBy(asc(coCampaigns.createdAt)).limit(1);
-  if (existing.length) return existing[0].id;
+  const id = existing.length ? existing[0].id : await createGranted();
+  await loadGrantedShops();
+  return id;
+}
+
+/** Loads the built-in donut shop directory into Nearest GRANTED once (marker in platform_settings; never re-runs). */
+async function loadGrantedShops() {
+  const c = await db.query.coCampaigns.findFirst({ where: eq(coCampaigns.name, "Nearest GRANTED") });
+  if (!c) return;
+  const claimed = await db.insert(platformSettings).values({ key: "co.granted_shops_loaded", value: { campaignId: c.id, at: new Date().toISOString() } }).onConflictDoNothing().returning({ key: platformSettings.key });
+  if (!claimed.length) return;
+  const [imp] = await db.insert(coImports).values({ campaignId: c.id, fileName: GRANTED_SHOPS_FILE, headers: GRANTED_SHOPS_HEADERS, rows: GRANTED_SHOPS, mapping: guessMapping(GRANTED_SHOPS_HEADERS) }).returning({ id: coImports.id });
+  await commitImport(imp.id, null);
+}
+
+async function createGranted() {
   const [script] = await db.insert(coScripts).values({ title: "Donut Shop Outreach Call Script", status: "published", sections: GRANTED_SCRIPT }).returning({ id: coScripts.id });
   const [v] = await db.insert(coScriptVersions).values({ scriptId: script.id, version: 1, sections: GRANTED_SCRIPT, note: "Approved script (Donut Shop Outreach Call Script & Caller Instructions)", publishedAt: new Date() }).returning({ id: coScriptVersions.id });
   const [c] = await db.insert(coCampaigns).values({

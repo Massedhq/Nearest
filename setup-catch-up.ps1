@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Campaign Outreach CRM: callers, imports, assignments, call reports, follow-ups, participants, promotion, deliveries, scripts, exports"
+git commit -m "Campaign Outreach: DFW donut shop directory built in and loaded into Nearest GRANTED"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""

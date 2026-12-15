@@ -94,7 +94,7 @@ const participationOf = (v: string | undefined) => {
 };
 
 /** Saves the "ok" rows of a previewed import. Existing businesses are never changed. */
-export async function commitImport(importId: string, adminId: string) {
+export async function commitImport(importId: string, adminId: string | null) {
   const imp = await db.query.coImports.findFirst({ where: eq(coImports.id, importId) });
   if (!imp || imp.status !== "preview") return { error: "This import was already finished or cancelled." };
   const { rows, summary } = await analyze(imp.campaignId, imp.rows, imp.mapping);
