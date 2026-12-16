@@ -2570,6 +2570,9 @@ export const goldenCards = pgTable("golden_cards", {
   // (nearest_card_batches purpose "gold", count 1). number/code are no longer used — Golden Cards aren't typed in.
   relayBatchId: uuid("relay_batch_id"),
   failedAttempts: integer("failed_attempts").notNull().default(0),
+  // 2026-12-15 (owner): the Golden Cards are the GOLDEN TICKETS. revealed_at = when the student saw the full-screen
+  // "Congratulations — you have the Golden Ticket" confetti reveal (shown once, on their next visit after the claim).
+  revealedAt: timestamp("revealed_at", { withTimezone: true }),
   updatedBy: uuid("updated_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("golden_cards_seq_idx").on(t.seq), uniqueIndex("golden_cards_number_idx").on(t.number), index("golden_cards_claimed_by_idx").on(t.claimedBy), uniqueIndex("golden_cards_relay_idx").on(t.relayBatchId)]);

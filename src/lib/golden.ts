@@ -125,7 +125,20 @@ export async function grantGolden(userId: string, relayBatchId: string, city: st
   const made = [];
   for (let i = 0; i < (percent ? 1 : g.freeCount); i++) made.push(await makePerkCard(batch.id, userId, g.code));
   await db.update(goldenCards).set({ perkBatchId: batch.id, perkEndsAt: ends }).where(eq(goldenCards.id, g.id));
+  const { inbox } = await import("./inbox");
+  await inbox(userId, { kind: "golden_ticket", title: "You have the Golden Ticket!", body: `Congratulations! Your Golden Ticket reward is on your account: ${goldenValue(g)}. Use it at checkout.`, href: "/cards", refId: `golden:${g.id}` });
   return { id: made[0].id, label: goldenLabel(g.seq), value: goldenValue(g) };
+}
+
+/** The Golden Ticket reveal (2026-12-15, owner): the student's claimed Golden Card they haven't celebrated yet, if any. */
+export async function pendingReveal(userId: string): Promise<{ id: string; label: string; value: string } | null> {
+  const [g] = await db.select().from(goldenCards).where(and(eq(goldenCards.claimedBy, userId), eq(goldenCards.status, "claimed"), sql`${goldenCards.revealedAt} is null`)).limit(1);
+  return g ? { id: g.id, label: goldenLabel(g.seq), value: goldenValue(g) } : null;
+}
+
+/** Marks the reveal as seen so it plays only once. */
+export async function markRevealed(userId: string, id: string) {
+  await db.update(goldenCards).set({ revealedAt: new Date() }).where(and(eq(goldenCards.id, id), eq(goldenCards.claimedBy, userId), sql`${goldenCards.revealedAt} is null`));
 }
 
 /** Percent-off Golden perks: keep exactly one ready card while the time lasts (called before a student's cards are listed). */

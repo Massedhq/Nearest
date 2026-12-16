@@ -35,7 +35,7 @@ export async function discountNumbersLeft() {
 
 export type CardKind = "discount" | "free" | "percent";
 /** Card name students see. GRANTED vouchers (shared campaign number) and Golden Card perks (purpose "golden") get their own names. */
-export const cardLabel = (kind: string, voucher = false, purpose?: string | null) => (purpose === "golden" ? (kind === "percent" ? "GRANTED Golden — % off" : "GRANTED Golden — free service") : voucher ? (kind === "free" ? "GRANTED Voucher — free service" : "GRANTED Voucher — discount") : kind === "free" ? "Nearest Free Card" : "Nearest Card");
+export const cardLabel = (kind: string, voucher = false, purpose?: string | null) => (purpose === "golden" ? (kind === "percent" ? "GRANTED Golden Ticket — % off" : "GRANTED Golden Ticket — free service") : voucher ? (kind === "free" ? "GRANTED Voucher — free service" : "GRANTED Voucher — discount") : kind === "free" ? "Nearest Free Card" : "Nearest Card");
 /** What a card is worth, in words: "free service" / "$10 off" / "20% off" (percent cards keep basis points in amount_cents). */
 export const cardWorth = (kind: string, amountCents: number) => (kind === "free" ? "free service" : kind === "percent" ? `${amountCents / 100}% off` : `$${(amountCents / 100).toFixed(amountCents % 100 ? 2 : 0)} off`);
 export const digits = (s: string) => String(s ?? "").replace(/\D/g, "");

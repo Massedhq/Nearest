@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { getViewer, destinationFor } from "@/lib/viewer";
+import { pendingReveal } from "@/lib/golden";
+import { GoldenTicketReveal } from "@/components/GoldenTicketReveal";
 
 export default async function StudentLayout({ children }: { children: React.ReactNode }) {
   const viewer = await getViewer();
@@ -8,5 +10,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
   // student pages send them back to /bookings through requireStudent → destinationFor).
   if (viewer.user?.accountType !== "student" && viewer.user?.accountType !== "customer" && viewer.admin?.role !== "OWNER") redirect(await destinationFor(viewer));
   if (viewer.user?.status === "deactivated") redirect("/");
-  return <>{children}</>;
+  // Golden Ticket (2026-12-15, owner): a claimed Golden Card the student hasn't celebrated yet → full-screen confetti reveal, once.
+  const ticket = viewer.user?.accountType === "student" ? await pendingReveal(viewer.user.id).catch(() => null) : null;
+  return <>{children}{ticket && <GoldenTicketReveal id={ticket.id} value={ticket.value} />}</>;
 }

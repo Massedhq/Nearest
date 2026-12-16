@@ -69,6 +69,13 @@ export const UPDATES: Update[] = [
       admin: { title: "New: Campaign Outreach", body: "A calling workspace for business outreach campaigns (first one: Nearest GRANTED donut shops). Import the business list, add callers with an access number, hand out lists and follow every call. See the guide topic Campaign Outreach.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-15-golden-ticket", date: "2026-12-15",
+    audience: {
+      student: { title: "Find the Golden Ticket", body: "Every GRANTED Golden Card is a Golden Ticket. If you claim one, you'll get a celebration with gold confetti, and the reward goes straight onto your account.", href: "/guide" },
+      admin: { title: "Golden Cards are now Golden Tickets", body: "When a student claims a Golden Card, they see a one-time \"Congratulations, you have the Golden Ticket\" screen with gold confetti and get a notification. Nothing else about the Golden Cards changed.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */
