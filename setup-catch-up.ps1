@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Golden Cards are Golden Tickets: one-time confetti celebration on claim"
+git commit -m "Golden Ticket reveal: realistic look with the real gold card and foil confetti"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
