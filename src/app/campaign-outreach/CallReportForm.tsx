@@ -202,7 +202,7 @@ export function CallReportForm({ b, employeeName, employeeTz, nowDate, nowTime, 
         )}
       </section>
 
-      <div className="bar" role="group" aria-label="Call report actions">
+      <div className="cobar" role="group" aria-label="Call report actions">
         <button className="btn" type="submit" disabled={pending} onClick={() => { intent.current = "save"; }}>{pending && intent.current === "save" ? "Saving…" : saved ? "Saved ✓" : "Save Call Report"}</button>
         <button className="btn ghost" type="button" onClick={copyReport}>Copy Call Report</button>
         {saved
