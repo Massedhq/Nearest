@@ -2,7 +2,7 @@ import Link from "next/link";
 import { coPage } from "@/lib/co/page";
 import { overview, cityReport, readFilters, filterQuery, employeesFor, placesFor } from "@/lib/co/admin";
 import { CoShell, CoFilters } from "@/components/co/CoShell";
-import { setCampaignStatus } from "@/app/admin/co-actions";
+import { setCampaignStatus, workAsCaller } from "@/app/admin/co-actions";
 import { CAMPAIGN_STATUS } from "@/lib/co/constants";
 
 export const metadata = { title: "Campaign Overview" };
@@ -27,6 +27,7 @@ export default async function CoOverview({ searchParams }: { searchParams: Promi
         <div className="row" style={{ gap: 6 }}>
           {(c.status === "draft" || c.status === "paused") && <form action={setCampaignStatus}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="status" value="active" /><button className="btn sm">Activate campaign</button></form>}
           {c.status === "active" && <form action={setCampaignStatus}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="status" value="paused" /><button className="btn ghost sm">Pause campaign</button></form>}
+          <form action={workAsCaller}><button className="btn sm" type="submit">Work the calling list myself</button></form>
           <Link className="btn ghost sm" href="/campaign-outreach" target="_blank">Employee login page ↗</Link>
         </div>
       </div>

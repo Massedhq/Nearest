@@ -64,6 +64,12 @@ export async function signInWithCode(raw: string): Promise<{ error?: string }> {
   }
   const problem = accessProblem(e);
   if (problem) { await db.insert(coLoginAttempts).values({ ip, ok: false, employeeId: e.id, reason: problem }); return { error: problem }; }
+  await openSession(e, ip, ua);
+  return {};
+}
+
+/** Starts a caller session (cookie + hashed token) for an employee who has already been checked. */
+async function openSession(e: typeof coEmployees.$inferSelect, ip: string, ua: string) {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + SESSION_HOURS * 3600_000);
   await db.batch([
@@ -72,7 +78,34 @@ export async function signInWithCode(raw: string): Promise<{ error?: string }> {
     db.update(coEmployees).set({ firstLoginAt: e.firstLoginAt ?? new Date(), lastActiveAt: new Date() }).where(eq(coEmployees.id, e.id)),
   ]);
   (await cookies()).set(COOKIE, token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", expires: expiresAt });
-  return {};
+}
+
+/**
+ * An owner working the list herself (2026-12-20): her own caller record (adminUserId = her Nearest user), made the
+ * first time, then a normal caller session. The CALLER calls this only after requireAdmin() — never from a public page.
+ * Her reports, follow-ups and assignments work exactly like a hired caller's; no trial and no access number.
+ */
+export async function openOwnerSession(adminUserId: string, first: string, last: string, campaignId: string | null): Promise<{ error?: string; created?: boolean }> {
+  let e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.adminUserId, adminUserId) });
+  let created = false;
+  if (!e) {
+    const [{ n }] = (await db.execute(sql`select coalesce(max(substring(employee_no from 2)::int), 0) n from co_employees where employee_no ~ '^E[0-9]+$'`)).rows as { n: number }[];
+    const ins = await db.insert(coEmployees).values({
+      employeeNo: `E${String(Number(n) + 1).padStart(2, "0")}`, firstName: first || "Owner", lastName: last || "", timeZone: "America/Chicago",
+      campaignId, trialStatus: "approved", status: "active", adminUserId, createdBy: adminUserId,
+    }).onConflictDoNothing().returning();
+    e = ins[0] ?? (await db.query.coEmployees.findFirst({ where: eq(coEmployees.adminUserId, adminUserId) }));
+    created = !!ins[0];
+  }
+  if (!e) return { error: "Couldn't open your calling workspace. Try again." };
+  if (e.status !== "active" || e.trialStatus === "ended") {
+    await db.update(coEmployees).set({ status: "active", trialStatus: "approved" }).where(eq(coEmployees.id, e.id));
+    e = { ...e, status: "active", trialStatus: "approved" };
+  }
+  if (!e.campaignId && campaignId) { await db.update(coEmployees).set({ campaignId }).where(eq(coEmployees.id, e.id)); e = { ...e, campaignId }; }
+  const { ip, ua } = await clientInfo();
+  await openSession(e, ip, ua);
+  return { created };
 }
 
 export type CoViewer = { employee: typeof coEmployees.$inferSelect; sessionId: string; campaign: typeof coCampaigns.$inferSelect | null };

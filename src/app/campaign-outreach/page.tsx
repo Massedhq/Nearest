@@ -32,7 +32,7 @@ export default async function Workspace({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <CoHeader name={name} no={e.employeeNo} />
+      <CoHeader name={name} no={e.employeeNo} owner={!!e.adminUserId} />
       <div className="wrap" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div className="banner">
           <div className="k">ACTIVE CAMPAIGN</div>

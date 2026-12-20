@@ -2,7 +2,7 @@ import Link from "next/link";
 import { coPage } from "@/lib/co/page";
 import { CoShell } from "@/components/co/CoShell";
 import { CodeForm } from "@/components/co/CodeForm";
-import { createEmployee } from "@/app/admin/co-actions";
+import { createEmployee, workAsCaller } from "@/app/admin/co-actions";
 import { performance } from "@/lib/co/admin";
 import { TRIAL, EMP_STATUS } from "@/lib/co/constants";
 
@@ -17,12 +17,19 @@ export default async function Employees() {
   const fmt = (d: Date | null) => (d ? d.toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
   return (
     <CoShell active="employees" title="Employee Management" campaign={campaign} campaigns={campaigns} back="/admin/co/employees">
+      <section className="card row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+        <div className="col g4" style={{ minWidth: 0, flex: 1 }}>
+          <span className="b">Work the calling list yourself</span>
+          <span className="xs muted">Opens the same caller workspace your employees use, signed in as you — no access number. Give yourself businesses in Call Assignments like any caller; your call reports show your name.</span>
+        </div>
+        <form action={workAsCaller}><button className="btn sm" type="submit">Open my calling workspace</button></form>
+      </section>
       <section className="card col g8">
         <span className="b">Employees</span>
         <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>ID</th><th>Name</th><th>Campaign / cities</th><th>Trial</th><th>Access</th><th>Assigned</th><th>Completed</th><th>Confirmed</th><th>Follow-ups</th><th>Last activity</th><th /></tr></thead><tbody>
           {rows.map(({ e, assigned, completed, confirmed, followUpsPending }) => (
             <tr key={e.id}>
-              <td className="b">{e.employeeNo}</td><td>{e.firstName} {e.lastName}<div className="xs muted">{e.country ?? ""} · {e.timeZone}</div></td>
+              <td className="b">{e.employeeNo}</td><td>{e.firstName} {e.lastName}{e.adminUserId && <span className="tag" style={{ marginLeft: 6 }}>Owner</span>}<div className="xs muted">{e.adminUserId ? "Signs in from admin" : `${e.country ?? ""} · ${e.timeZone}`}</div></td>
               <td className="xs">{campaigns.find((x) => x.id === e.campaignId)?.name ?? "—"}<div className="muted">{e.cities.join(", ")}</div></td>
               <td><span className="tag">{TRIAL[e.trialStatus]}</span></td>
               <td><span className={`tag ${e.status === "active" ? "ok" : "bad"}`}>{EMP_STATUS[e.status]}</span>{e.codeExpiresAt && <div className="xs muted">Number expires {e.codeExpiresAt.toLocaleDateString("en-US", { timeZone: "America/Chicago" })}</div>}</td>

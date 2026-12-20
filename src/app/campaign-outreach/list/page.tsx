@@ -12,7 +12,7 @@ export default async function MyList() {
   const list = await myList(e.id);
   return (
     <>
-      <CoHeader name={`${e.firstName} ${e.lastName}`} no={e.employeeNo} />
+      <CoHeader name={`${e.firstName} ${e.lastName}`} no={e.employeeNo} owner={!!e.adminUserId} />
       <div className="wrap" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <h1 style={{ margin: 0 }}>My calling list</h1>
         <p className="muted" style={{ margin: 0 }}>{list.filter((x) => x.done).length} of {list.length} completed.</p>

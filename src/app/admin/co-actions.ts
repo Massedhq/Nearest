@@ -6,7 +6,9 @@ import { db, coCampaigns, coEmployees, coBusinesses, coImports, coCorrections, c
 import { requireAdmin } from "@/lib/admin";
 import { logActivity } from "@/lib/log";
 import type { FormState } from "@/components/ActionForm";
-import { newAccessCode, hashCode, endSessions } from "@/lib/co/auth";
+import { newAccessCode, hashCode, endSessions, openOwnerSession } from "@/lib/co/auth";
+import { cookies } from "next/headers";
+import { currentCampaign } from "@/lib/co/admin";
 import { parseCsv, guessMapping, commitImport } from "@/lib/co/import";
 import { assignTo, divideEvenly, reassignIncomplete, moveBusinesses } from "@/lib/co/assign";
 import { SCRIPT_SECTIONS, CAMPAIGN_STATUS, DELIVERY, REMOVAL, IMPORT_FIELDS, normPhone, prettyPhone } from "@/lib/co/constants";
@@ -497,4 +499,19 @@ export async function scriptAction(form: FormData) {
   } else return;
   await log(u.id, `script_${act}`, "co_script", id);
   done();
+}
+
+/**
+ * Owner works the calling list herself (2026-12-20, owner: "I want to be able to log in and also do some work if I have
+ * not hired anybody"). Opens the caller workspace as her own caller record — her Nearest sign-in is the login, no access
+ * number. The record is made the first time (shows in Employees as "Owner · <name>") and can be given businesses like
+ * any caller.
+ */
+export async function workAsCaller() {
+  const u = await admin();
+  const c = await currentCampaign((await cookies()).get("co_c")?.value);
+  const r = await openOwnerSession(u.id, u.firstName ?? "", u.lastName ?? "", c.id);
+  if (r.error) redirect("/admin/co/employees?err=" + encodeURIComponent(r.error));
+  await log(u.id, r.created ? "owner_caller_created" : "owner_caller_opened", "co_campaign", c.id, {});
+  redirect("/campaign-outreach");
 }

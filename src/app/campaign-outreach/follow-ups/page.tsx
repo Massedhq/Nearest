@@ -19,7 +19,7 @@ export default async function FollowUps() {
   const fmt = (d: Date, tz: string) => d.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return (
     <>
-      <CoHeader name={`${e.firstName} ${e.lastName}`} no={e.employeeNo} />
+      <CoHeader name={`${e.firstName} ${e.lastName}`} no={e.employeeNo} owner={!!e.adminUserId} />
       <div className="wrap" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <h1 style={{ margin: 0 }}>Follow-ups</h1>
         <p className="muted" style={{ margin: 0 }}>Callback times are Texas (Central) time — the business&apos;s local time.{e.timeZone !== "America/Chicago" ? ` Your own time is shown underneath (${e.timeZone}).` : ""}</p>

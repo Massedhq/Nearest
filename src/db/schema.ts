@@ -2644,8 +2644,11 @@ export const coEmployees = pgTable("co_employees", {
   reviewNotes: text("review_notes"),
   noteQuality: text("note_quality"), // good | fair | needs_work
   createdBy: uuid("created_by"),
+  // 2026-12-20 (owner): an owner working the calling list herself — her own caller record, opened from admin with
+  // her Nearest sign-in (no access number). Null for hired callers.
+  adminUserId: uuid("admin_user_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("co_employees_no_idx").on(t.employeeNo), uniqueIndex("co_employees_code_idx").on(t.codeHash)]);
+}, (t) => [uniqueIndex("co_employees_no_idx").on(t.employeeNo), uniqueIndex("co_employees_code_idx").on(t.codeHash), uniqueIndex("co_employees_admin_idx").on(t.adminUserId)]);
 
 export const coSessions = pgTable("co_sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
