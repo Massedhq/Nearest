@@ -82,6 +82,18 @@ export const UPDATES: Update[] = [
       admin: { title: "Work the calling list yourself", body: "Campaign Outreach now has Work the calling list myself. It opens the caller workspace with your own login, so you can make calls before you hire anyone.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-20-card-wording", date: "2026-12-20",
+    audience: {
+      student: { title: "Clearer GRANTED card screens", body: "Golden Card holders now see \"Your Golden Card reward is confirmed.\" When you pass a Black Card, the screen tells the next student to tap the card with their phone.", href: "/guide" },
+    },
+  },
+  {
+    id: "2026-12-20-links-tab", date: "2026-12-20",
+    audience: {
+      admin: { title: "New Links tab", body: "All links lists every Nearest address with Copy and Open. GRANTED cards walkthrough shows the Golden and Black Card start to finish.", href: "/admin/links" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

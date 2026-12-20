@@ -43,7 +43,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
   const isGold = (ctx?.label ?? r.hold?.label ?? "").startsWith("GOLD "); // a Golden Card (2026-12-06) — same steps, its own name
   const name = isGold ? "Golden Card" : CARD_NAME[audience];
   const next = audience === "student" ? "student" : "professional";
-  const reward = audience === "student" ? "Black Card reward" : "guaranteed spot";
+  const reward = audience === "student" ? (isGold ? "Golden Card reward" : "Black Card reward") : "guaranteed spot";
   const h = r.hold;
 
   if (h?.status === "holding") {
@@ -65,7 +65,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
         <span className="eyebrow">{h.passCode ? "Ready to pass" : `${h.label} · you have the card`}</span>
         <b className="disp h3" style={{ margin: 0 }}>{h.passCode ? h.label : "Pass the card"}</b>
         {h.passCode
-          ? <span className="small">Have the next {next} scan the QR on the card or tap it with their phone. They vote, sign up and verify, then you tap Approve.</span>
+          ? <span className="small">Have the next {next} tap the card with their phone. They vote, sign up and verify, then you tap Approve.</span>
           : <span className="small">Your {reward} is {h.reward === "activated" ? "confirmed" : "pending"} — it&apos;s secured once the next {next} finishes signing up.{h.deadline ? <> Pass it by <b>{when(h.deadline)}</b>.</> : null}</span>}
         <ClaimsLeft total={h.total} claimed={h.claimed} />
         {left === 1

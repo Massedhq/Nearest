@@ -7,6 +7,9 @@ export type MenuItem = { section: string; label: string; icon: string; href: str
 export const ALL_MENU_ITEMS: MenuItem[] = [
   // Its own section at the very top so the main owner finds it at once (2026-12-05).
   { section: "GRANTED Cards", label: "Black & Golden Cards", icon: "sparkle", href: "/admin/black-cards", mainOnly: true },
+  // Every Nearest link + the GRANTED cards walkthrough (2026-12-20, owner).
+  { section: "Links", label: "All links", icon: "link", href: "/admin/links" },
+  { section: "Links", label: "GRANTED cards walkthrough", icon: "file", href: "/admin/walkthrough" },
   { section: "Overview", label: "Command Center", icon: "home", href: "/admin" },
   { section: "Overview", label: "First In", icon: "sparkle", href: "/admin/founding" },
   { section: "Overview", label: "Coverage", icon: "map", href: "/admin/coverage" },
@@ -72,12 +75,12 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Help", label: "How it works", icon: "file", href: "/admin/guide" },
 ];
 
-export const SECTIONS = ["GRANTED Cards", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
+export const SECTIONS = ["GRANTED Cards", "Links", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
 
 /** What Kisses and Lakeesha start with (owner's list, 2026-11-26). Learn at Nearest is view-only for them. */
 export const SIMPLE_MENU = [
   "/admin", "/admin/founding", "/admin/coverage", "/admin/service-coverage", "/admin/demand", "/live?back=/admin",
   "/admin/outreach", "/admin/field/orgs", "/admin/field/dropoffs", "/admin/field/supporters", "/admin/field/spots", "/admin/areas", "/admin/learn",
   "/admin/sales", "/admin/examples", "/admin/marketplace", "/admin/my-vouchers", "/admin/insurance",
-  "/admin/guide",
+  "/admin/guide", "/admin/links", "/admin/walkthrough",
 ];
