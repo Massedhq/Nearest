@@ -10,7 +10,7 @@ import { newAccessCode, hashCode, endSessions, openOwnerSession, encryptCode, de
 import { cookies } from "next/headers";
 import { currentCampaign, employeesFor } from "@/lib/co/admin";
 import { parseCsv, guessMapping, commitImport } from "@/lib/co/import";
-import { assignTo, divideEvenly, reassignIncomplete, moveBusinesses, claimArea } from "@/lib/co/assign";
+import { assignTo, divideEvenly, reassignIncomplete, moveBusinesses, claimArea, fillSavedAreas } from "@/lib/co/assign";
 import { areaBoard, REGIONS, regionLabel, regionToken, areaText, areasFromForm, areaClash, placesCond, placesForClaims, type RegionId } from "@/lib/co/areas";
 import { SCRIPT_SECTIONS, CAMPAIGN_STATUS, DELIVERY, REMOVAL, IMPORT_FIELDS, normPhone, prettyPhone } from "@/lib/co/constants";
 import { chicagoToUtc } from "@/lib/time";
@@ -96,8 +96,9 @@ export async function createEmployee(_: FormState, form: FormData): Promise<Form
     trialStatus: "in_trial", status: "active", codeHash: hashCode(code), codeEnc: encryptCode(code), codeIssuedAt: new Date(), codeExpiresAt: exp ? chicagoToUtc(exp, "23:59") : null, createdBy: u.id,
   }).returning({ id: coEmployees.id });
   await log(u.id, "employee_created", "co_employee", e.id, { employeeNo, firstName, lastName });
+  const filled = areas.length ? await fillSavedAreas(e.id) : 0; // saved areas fill themselves (owner, 2026-12-21)
   done();
-  return { ok: `${firstName} ${lastName} (${employeeNo}) was created.`, code };
+  return { ok: `${firstName} ${lastName} (${employeeNo}) was created.${filled ? ` ${filled} businesses from their areas were added to their list.` : ""}`, code };
 }
 
 /** Show an employee's access number again so it can be copied and resent (owner, 2026-12-21). Logged every time. */
@@ -129,8 +130,9 @@ export async function updateEmployee(_: FormState, form: FormData): Promise<Form
   if (clash) return { error: clash };
   await db.update(coEmployees).set(vals).where(eq(coEmployees.id, id));
   await log(u.id, "employee_saved", "co_employee", id, vals);
+  const filled = await fillSavedAreas(id); // saved areas fill themselves (owner, 2026-12-21)
   done();
-  return { ok: "Saved." };
+  return { ok: `Saved.${filled ? ` ${filled} businesses from their areas were added to their list.` : ""}` };
 }
 
 export async function resetEmployeeCode(_: FormState, form: FormData): Promise<FormState & { code?: string }> {
@@ -279,10 +281,11 @@ export async function assignPlacesAction(_: FormState, form: FormData): Promise<
     for (const p of [...want.values()].filter((p) => !wholeRegion.includes(p.region) && !otherOwns(p))) if (!keep.has(p.key.toLowerCase())) { next.push(p.key); keep.add(p.key.toLowerCase()); }
     if (next.length !== e.cities.length) { await db.update(coEmployees).set({ cities: next }).where(eq(coEmployees.id, empId)); saved = true; }
   }
-  await log(u.id, "assign_places", "co_employee", empId, { regions, places, count: raw || "all", share, got, saved });
+  const more = saved ? await fillSavedAreas(empId) : 0;
+  await log(u.id, "assign_places", "co_employee", empId, { regions, places, count: raw || "all", share, got: got + more, saved });
   done();
   const area = [...regions.map(regionLabel), ...picked].join(", ");
-  return { ok: `${got ? `Assigned ${got} businesses to ${e.firstName} (${area}).` : "Nothing new was assigned — everything ready there is already handed out, or today's limit is reached."}${saved ? ` Saved as ${e.firstName}'s area${regions.length + picked.length > 1 ? "s" : ""}.` : ""}` };
+  return { ok: `${got + more ? `Assigned ${got + more} businesses to ${e.firstName} (${area}).` : "Nothing new was assigned — everything ready there is already handed out, or today's limit is reached."}${saved ? ` Saved as ${e.firstName}'s area${regions.length + picked.length > 1 ? "s" : ""}.` : ""}` };
 }
 
 /** Take their not-yet-called businesses in these places back to unassigned. Businesses they already called stay with them. */

@@ -1,4 +1,5 @@
 import "server-only";
+import { fillSavedAreas } from "./assign";
 import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, coBusinesses, coCallReports, coFollowUps, coCorrections, coPromotions, coDeliveries, coScripts, coCampaigns } from "@/db";
@@ -15,6 +16,7 @@ import type { CoViewer } from "./auth";
 const DONE = sql<boolean>`exists (select 1 from co_call_reports r where r.business_id = ${coBusinesses.id} and r.employee_id = ${coBusinesses.assignedTo})`;
 
 export async function myList(employeeId: string) {
+  await fillSavedAreas(employeeId).catch(() => 0); // new businesses in their saved areas show up by themselves
   return db.select({ id: coBusinesses.id, businessId: coBusinesses.businessId, name: coBusinesses.name, city: coBusinesses.city, phone: coBusinesses.phone,
     lastOutcome: coBusinesses.lastOutcome, participation: coBusinesses.participation, done: DONE })
     .from(coBusinesses).where(eq(coBusinesses.assignedTo, employeeId)).orderBy(asc(coBusinesses.assignSeq), asc(coBusinesses.name));

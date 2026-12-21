@@ -15,6 +15,7 @@ export async function GET(req: Request) {
   const outreach = await safe("outreach", async () => (await import("@/lib/outreach-mail")).runOutreach()); // runs early so slow jobs below can never starve it. Professional Outreach emails + follow-ups
   const workChecks = await safe("workChecks", async () => { const w = await import("@/lib/work-check"); await w.ensureMondayCheck(); return w.runWorkChecks(); }); // assistant work checks (2026-12-03) — before plans, so a locked-out assistant gets none
   const fieldPlans = await safe("fieldPlans", async () => (await import("@/lib/field-plan")).runFieldPlans()); // early (2026-11-30): slow jobs below once cut it off part way. Owners' assistants: daily plan, each assistant told once
+  const coAreas = await safe("coAreas", async () => (await import("@/lib/co/assign")).fillAllSavedAreas()); // Campaign Outreach: saved areas fill themselves (2026-12-21)
   const passRelay = await safe("passRelay", async () => (await import("@/lib/relay")).runPassRelay()); // Gold/Platinum relay deadlines (2026-12-03)
   const workReports = await safe("workReports", async () => (await import("@/lib/work-day")).sendWorkReports()); // owner's daily work report (2026-12-02): every morning, for the day before
   const requestsExpired = await safe("requestsExpired", async () => (await import("@/lib/requests")).expireRequests()); // unanswered requests + accepted-but-unpaid
@@ -40,5 +41,5 @@ export async function GET(req: Request) {
   const reviewMediaAuto = await safe("reviewMediaAuto", async () => (await import("@/lib/review-share")).autoApproveReviewMedia()); // adult clients who didn't answer about review photos (2026-12-14)
   const liveClasses = await safe("liveClasses", async () => (await import("@/lib/live-classes")).runLiveClasses()); // Model Call Classes: below minimum at sign-up close → cancel + credit; past → done
   const indexNow = await safe("indexNow", async () => (await import("@/lib/indexnow")).pingSitemap()); // Bing & co.: public pages, once a day
-  return Response.json({ result, whatsNew, reviewMediaAuto, liveClasses, workChecks, fieldPlans, workReports, passRelay, spinsExpired, scratchReleased, coverageNotices, enrollmentHolds, lookIndex, indexNow, reminders, steppedUp, seatsReleased, bundlesExpired, verifyReminders, setupReminders, outreach, broadcastSent, requestsExpired, requestReminders, spotsReleased, membershipsEnded, inactiveSpots, campaign });
+  return Response.json({ result, whatsNew, reviewMediaAuto, liveClasses, workChecks, fieldPlans, workReports, passRelay, coAreas, spinsExpired, scratchReleased, coverageNotices, enrollmentHolds, lookIndex, indexNow, reminders, steppedUp, seatsReleased, bundlesExpired, verifyReminders, setupReminders, outreach, broadcastSent, requestsExpired, requestReminders, spotsReleased, membershipsEnded, inactiveSpots, campaign });
 }

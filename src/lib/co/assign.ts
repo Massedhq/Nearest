@@ -47,8 +47,8 @@ async function roomToday(employeeId: string, campaignId: string) {
 }
 
 /** Give a caller up to `count` more businesses (optionally from one area). Returns how many they actually got. */
-export async function assignTo(campaignId: string, employeeId: string, count: number, area: Area = {}, opts: { share?: boolean } = {}) {
-  const want = Math.min(Math.max(0, Math.floor(count)), await roomToday(employeeId, campaignId));
+export async function assignTo(campaignId: string, employeeId: string, count: number, area: Area = {}, opts: { share?: boolean; noLimit?: boolean } = {}) {
+  const want = Math.min(Math.max(0, Math.floor(count)), opts.noLimit ? Infinity : await roomToday(employeeId, campaignId));
   if (!want) return 0;
   // Never hand out a place that's another active employee's saved area (owner, 2026-12-21) unless the admin chose to share it.
   const a: Area = opts.share ? area : { ...area, exclude: [...(area.exclude ?? []), ...await othersAreas(campaignId, employeeId)] };
@@ -66,6 +66,30 @@ export async function assignTo(campaignId: string, employeeId: string, count: nu
 export async function claimArea(campaignId: string, saved: string[]): Promise<Area | undefined> {
   const places = await placesForClaims(campaignId, saved);
   return saved.length ? { places } : undefined;
+}
+
+/**
+ * Saved areas fill themselves (owner, 2026-12-21: "it should automatically update when assigned"). Every ready
+ * business in an employee's saved areas (regions + cities) is handed to them — no trial or daily limit, because the
+ * owner chose that area for them. Runs when areas are saved, whenever their list/sheet opens, and in the cron sweep,
+ * so new businesses imported later show up too. Never takes another employee's businesses or another employee's area.
+ */
+export async function fillSavedAreas(employeeId: string): Promise<number> {
+  const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, employeeId) });
+  if (!e || e.status !== "active" || !e.campaignId || !e.cities?.length) return 0;
+  const c = await db.query.coCampaigns.findFirst({ where: eq(coCampaigns.id, e.campaignId), columns: { status: true } });
+  if (!c || c.status === "completed" || c.status === "archived") return 0;
+  const area = await claimArea(e.campaignId, e.cities);
+  if (!area?.places?.length) return 0;
+  return assignTo(e.campaignId, e.id, 100000, area, { noLimit: true });
+}
+
+/** Cron: top up every active employee with saved areas. */
+export async function fillAllSavedAreas(): Promise<number> {
+  const emps = await db.select({ id: coEmployees.id }).from(coEmployees).where(eq(coEmployees.status, "active"));
+  let n = 0;
+  for (const e of emps) n += await fillSavedAreas(e.id);
+  return n;
 }
 
 /**

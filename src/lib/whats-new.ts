@@ -137,6 +137,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Call sheet links update themselves", body: "Campaign Outreach → an employee → Call sheet: send their private link once. It always downloads their current list, and they upload the finished sheet there.", href: "/admin/co/employees" },
     },
   },
+  {
+    id: "2026-12-21-co-areas-fill", date: "2026-12-21",
+    audience: {
+      admin: { title: "Saved areas now fill themselves", body: "Campaign Outreach: when you save a region or city as an employee's area, every ready business there goes on their list and call sheet automatically.", href: "/admin/co/assignments" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

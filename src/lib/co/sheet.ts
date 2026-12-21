@@ -4,6 +4,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import { db, coBusinesses, coEmployees, coCampaigns, coFollowUps } from "@/db";
 import { OUTCOMES, POSITIONS, PLACEMENT, PROMO_ANSWER, PLACE_SPOTS, SCRIPT_SECTIONS, NA, fullAddress } from "./constants";
 import { publishedScript, saveCallReport } from "./work";
+import { fillSavedAreas } from "./assign";
 import { parseCsv } from "./import";
 import type { CoViewer } from "./auth";
 
@@ -68,6 +69,7 @@ const tx = (d: Date | null) => (d ? d.toLocaleString("en-US", { timeZone: "Ameri
 
 /** The Excel call sheet for one employee — every business assigned to them in Nearest, in their list order. */
 export async function buildCallSheet(employeeId: string) {
+  await fillSavedAreas(employeeId).catch(() => 0); // the sheet always includes everything in their saved areas
   const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, employeeId) });
   if (!e) return null;
   const camp = e.campaignId ? await db.query.coCampaigns.findFirst({ where: eq(coCampaigns.id, e.campaignId) }) : null;
