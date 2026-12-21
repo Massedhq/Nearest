@@ -6,7 +6,7 @@ import { db, coCampaigns, coEmployees, coBusinesses, coImports, coCorrections, c
 import { requireAdmin } from "@/lib/admin";
 import { logActivity } from "@/lib/log";
 import type { FormState } from "@/components/ActionForm";
-import { newAccessCode, hashCode, endSessions, openOwnerSession } from "@/lib/co/auth";
+import { newAccessCode, hashCode, endSessions, openOwnerSession, encryptCode, decryptCode } from "@/lib/co/auth";
 import { cookies } from "next/headers";
 import { currentCampaign, employeesFor } from "@/lib/co/admin";
 import { parseCsv, guessMapping, commitImport } from "@/lib/co/import";
@@ -93,11 +93,23 @@ export async function createEmployee(_: FormState, form: FormData): Promise<Form
   const [e] = await db.insert(coEmployees).values({
     employeeNo, firstName, lastName, country: t(form, "country", 60) || null, timeZone: tz, campaignId: uuid(campaignId) ? campaignId : null,
     cities: areas, startsOn: day(t(form, "startsOn", 10)), endsOn: day(t(form, "endsOn", 10)),
-    trialStatus: "in_trial", status: "active", codeHash: hashCode(code), codeIssuedAt: new Date(), codeExpiresAt: exp ? chicagoToUtc(exp, "23:59") : null, createdBy: u.id,
+    trialStatus: "in_trial", status: "active", codeHash: hashCode(code), codeEnc: encryptCode(code), codeIssuedAt: new Date(), codeExpiresAt: exp ? chicagoToUtc(exp, "23:59") : null, createdBy: u.id,
   }).returning({ id: coEmployees.id });
   await log(u.id, "employee_created", "co_employee", e.id, { employeeNo, firstName, lastName });
   done();
   return { ok: `${firstName} ${lastName} (${employeeNo}) was created.`, code };
+}
+
+/** Show an employee's access number again so it can be copied and resent (owner, 2026-12-21). Logged every time. */
+export async function revealAccessCode(id: string): Promise<{ code?: string; no?: string; error?: string }> {
+  const u = await admin();
+  if (!uuid(id)) return { error: "Employee not found." };
+  const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, id), columns: { codeEnc: true, codeHash: true, employeeNo: true } });
+  if (!e) return { error: "Employee not found." };
+  const code = decryptCode(e.codeEnc);
+  if (!code || hashCode(code) !== e.codeHash) return { error: "This number was made before numbers could be shown again. Tap Reset access number to make a new one — it will show here from then on." };
+  await log(u.id, "access_code_viewed", "co_employee", id, { employeeNo: e.employeeNo });
+  return { code, no: e.employeeNo };
 }
 
 export async function updateEmployee(_: FormState, form: FormData): Promise<FormState> {
@@ -127,7 +139,7 @@ export async function resetEmployeeCode(_: FormState, form: FormData): Promise<F
   const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, id) });
   if (!e) return { error: "Employee not found." };
   const code = await newAccessCode();
-  await db.update(coEmployees).set({ codeHash: hashCode(code), codeIssuedAt: new Date() }).where(eq(coEmployees.id, id));
+  await db.update(coEmployees).set({ codeHash: hashCode(code), codeEnc: encryptCode(code), codeIssuedAt: new Date() }).where(eq(coEmployees.id, id));
   const ended = await endSessions(id, "code_reset");
   await log(u.id, "employee_code_reset", "co_employee", id, { sessionsEnded: ended });
   done();

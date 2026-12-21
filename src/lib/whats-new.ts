@@ -113,6 +113,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Call Assignments: see and clear areas", body: "Who has which area now shows every city each employee has. Take areas off someone, clear one person or start over. Taken cities aren't offered when you assign, nothing is pre-selected, and Who got what opens inside Nearest.", href: "/admin/co/assignments#areas" },
     },
   },
+  {
+    id: "2026-12-21-co-access-number", date: "2026-12-21",
+    audience: {
+      admin: { title: "See and resend access numbers", body: "Campaign Outreach → Employees: Show access number, then copy it or send a ready message with the sign-in link. Older numbers need one Reset first.", href: "/admin/co/employees" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

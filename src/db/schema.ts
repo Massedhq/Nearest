@@ -2636,7 +2636,8 @@ export const coEmployees = pgTable("co_employees", {
   endsOn: text("ends_on"),
   trialStatus: text("trial_status").notNull().default("in_trial"), // in_trial | approved | extended | ended
   status: text("status").notNull().default("active"), // active | suspended | revoked
-  codeHash: text("code_hash"), // HMAC of the access number — never the number itself
+  codeHash: text("code_hash"), // HMAC of the access number — used for sign-in
+  codeEnc: text("code_enc"), // the access number, encrypted (AES-GCM) so an admin can see and resend it (owner, 2026-12-21)
   codeIssuedAt: timestamp("code_issued_at", { withTimezone: true }),
   codeExpiresAt: timestamp("code_expires_at", { withTimezone: true }),
   firstLoginAt: timestamp("first_login_at", { withTimezone: true }),

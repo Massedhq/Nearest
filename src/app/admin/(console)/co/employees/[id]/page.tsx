@@ -10,7 +10,8 @@ import { CoShell } from "@/components/co/CoShell";
 import { ActionForm } from "@/components/ActionForm";
 import { CodeForm } from "@/components/co/CodeForm";
 import { ReportCard } from "@/components/co/ReportCard";
-import { updateEmployee, resetEmployeeCode, setEmployeeStatus, endEmployeeSessions, saveTrialReview, trialAction } from "@/app/admin/co-actions";
+import { updateEmployee, resetEmployeeCode, setEmployeeStatus, endEmployeeSessions, saveTrialReview, trialAction, revealAccessCode } from "@/app/admin/co-actions";
+import { AccessNumber } from "@/components/co/AccessNumber";
 import { TRIAL, EMP_STATUS, OUTCOMES, fullAddress } from "@/lib/co/constants";
 
 export const metadata = { title: "Employee" };
@@ -81,8 +82,12 @@ export default async function Employee({ params }: { params: Promise<{ id: strin
             {(["active", "suspended", "revoked"] as const).filter((s) => s !== e.status).map((s) => <form key={s} action={setEmployeeStatus}><input type="hidden" name="id" value={e.id} /><input type="hidden" name="status" value={s} /><button className="btn ghost sm">{s === "active" ? "Reactivate" : s === "suspended" ? "Suspend" : "Revoke access"}</button></form>)}
             {live.length > 0 && <form action={endEmployeeSessions}><input type="hidden" name="id" value={e.id} /><button className="btn ghost sm">Sign out everywhere</button></form>}
           </div>
+          <div className="col" style={{ gap: 4 }}>
+            <span className="xs muted">Employee ID <b>{e.employeeNo}</b> · access number</span>
+            <AccessNumber id={e.id} first={e.firstName} reveal={revealAccessCode} />
+          </div>
           <CodeForm action={resetEmployeeCode} submitLabel="Reset access number" className="col g8"><input type="hidden" name="id" value={e.id} />
-            <span className="xs muted">Makes a new number and signs them out. The old number stops working at once. Numbers can&apos;t be looked up later — only reset.</span></CodeForm>
+            <span className="xs muted">Makes a new number and signs them out. The old number stops working at once. You can see, copy and resend the number here any time.</span></CodeForm>
           <span className="b small" style={{ marginTop: 8 }}>Sign-ins</span>
           {sessions.length ? sessions.map((s) => <span key={s.id} className="xs">{tx(s.createdAt)} → {s.endedAt ? `${tx(s.endedAt)} (${REASON[s.endedReason ?? ""] ?? s.endedReason})` : s.expiresAt > new Date() ? "still signed in" : "expired"} · {s.ip ?? ""}</span>) : <span className="xs muted">Never signed in.</span>}
           {attempts.some((a) => !a.ok) && <><span className="b small">Refused tries</span>{attempts.filter((a) => !a.ok).map((a) => <span key={a.id} className="xs">{tx(a.at)} · {REASON[a.reason ?? ""] ?? a.reason} · {a.ip}</span>)}</>}

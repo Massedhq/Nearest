@@ -2,7 +2,8 @@ import Link from "next/link";
 import { coPage } from "@/lib/co/page";
 import { CoShell } from "@/components/co/CoShell";
 import { CodeForm } from "@/components/co/CodeForm";
-import { createEmployee, workAsCaller } from "@/app/admin/co-actions";
+import { createEmployee, workAsCaller, revealAccessCode } from "@/app/admin/co-actions";
+import { AccessNumber } from "@/components/co/AccessNumber";
 import { performance, employeesFor } from "@/lib/co/admin";
 import { areaBoard, areaText } from "@/lib/co/areas";
 import { AreaPicker } from "@/components/co/AreaPicker";
@@ -35,7 +36,7 @@ export default async function Employees() {
               <td className="b">{e.employeeNo}</td><td>{e.firstName} {e.lastName}{e.adminUserId && <span className="tag" style={{ marginLeft: 6 }}>Owner</span>}<div className="xs muted">{e.adminUserId ? "Signs in from admin" : `${e.country ?? ""} · ${e.timeZone}`}</div></td>
               <td className="xs">{campaigns.find((x) => x.id === e.campaignId)?.name ?? "—"}<div className="muted">{areaText(e.cities)}</div></td>
               <td><span className="tag">{TRIAL[e.trialStatus]}</span></td>
-              <td><span className={`tag ${e.status === "active" ? "ok" : "bad"}`}>{EMP_STATUS[e.status]}</span>{e.codeExpiresAt && <div className="xs muted">Number expires {e.codeExpiresAt.toLocaleDateString("en-US", { timeZone: "America/Chicago" })}</div>}</td>
+              <td><span className={`tag ${e.status === "active" ? "ok" : "bad"}`}>{EMP_STATUS[e.status]}</span>{e.codeExpiresAt && <div className="xs muted">Number expires {e.codeExpiresAt.toLocaleDateString("en-US", { timeZone: "America/Chicago" })}</div>}{e.codeHash && <div style={{ marginTop: 4 }}><AccessNumber id={e.id} first={e.firstName} reveal={revealAccessCode} /></div>}</td>
               <td>{assigned}</td><td>{completed}</td><td>{confirmed}</td><td>{followUpsPending}</td><td className="xs">{fmt(e.lastActiveAt)}</td>
               <td><Link className="link xs" href={`/admin/co/employees/${e.id}`}>Open</Link></td>
             </tr>
@@ -45,7 +46,7 @@ export default async function Employees() {
       </section>
       <section className="card col g8">
         <span className="b">Add an employee</span>
-        <p className="xs muted" style={{ margin: 0 }}>No email, username or password — Nearest makes a 10-digit access number that&apos;s shown once. They sign in at usenearest.com/campaign-outreach.</p>
+        <p className="xs muted" style={{ margin: 0 }}>No email, username or password — Nearest makes a 10-digit access number. You can see it again, copy it and send it from the Employees list or their page. They sign in at usenearest.com/campaign-outreach.</p>
         <CodeForm action={createEmployee} submitLabel="Create employee and access number">
           <div className="grid2">
             <label className="col g4 xs">First name<input className="field" name="firstName" required /></label>

@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac, randomBytes, randomInt, createHash } from "node:crypto";
+import { createHmac, randomBytes, randomInt, createHash, createCipheriv, createDecipheriv } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -21,6 +21,21 @@ const LOCK_MINUTES = 15;
 
 const secret = () => process.env.CO_CODE_SECRET || process.env.CLERK_SECRET_KEY || "nearest-campaign-outreach";
 export const hashCode = (code: string) => createHmac("sha256", secret()).update(`co:${code}`).digest("hex");
+/** The access number encrypted for admins to see again and resend (owner, 2026-12-21). Sign-in still uses the hash. */
+const encKey = () => createHash("sha256").update(`co-enc:${secret()}`).digest();
+export function encryptCode(code: string) {
+  const iv = randomBytes(12); const c = createCipheriv("aes-256-gcm", encKey(), iv);
+  const body = Buffer.concat([c.update(code, "utf8"), c.final()]);
+  return `${iv.toString("base64")}.${c.getAuthTag().toString("base64")}.${body.toString("base64")}`;
+}
+export function decryptCode(enc: string | null | undefined) {
+  if (!enc) return null;
+  try {
+    const [iv, tag, body] = enc.split(".").map((x) => Buffer.from(x, "base64"));
+    const d = createDecipheriv("aes-256-gcm", encKey(), iv); d.setAuthTag(tag);
+    return Buffer.concat([d.update(body), d.final()]).toString("utf8");
+  } catch { return null; }
+}
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
 /** A fresh access number that no other caller has. */
