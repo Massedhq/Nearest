@@ -11,7 +11,7 @@ import { cookies } from "next/headers";
 import { currentCampaign, employeesFor } from "@/lib/co/admin";
 import { parseCsv, guessMapping, commitImport } from "@/lib/co/import";
 import { assignTo, divideEvenly, reassignIncomplete, moveBusinesses, claimArea } from "@/lib/co/assign";
-import { areaBoard, REGIONS, regionLabel, regionToken, areaText, areasFromForm, areaClash, type RegionId } from "@/lib/co/areas";
+import { areaBoard, REGIONS, regionLabel, regionToken, areaText, areasFromForm, areaClash, placesCond, placesForClaims, type RegionId } from "@/lib/co/areas";
 import { SCRIPT_SECTIONS, CAMPAIGN_STATUS, DELIVERY, REMOVAL, IMPORT_FIELDS, normPhone, prettyPhone } from "@/lib/co/constants";
 import { chicagoToUtc } from "@/lib/time";
 
@@ -201,7 +201,10 @@ export async function divideAction(_: FormState, form: FormData): Promise<FormSt
   const ids = form.getAll("employees").map(String).filter(uuid);
   if (!ids.length) return { error: "Tick at least one employee." };
   const mode = t(form, "mode", 10);
-  const per = mode === "all" ? null : Math.max(1, parseInt(t(form, "per", 5), 10) || c.trialLimit);
+  if (mode !== "per" && mode !== "all") return { error: "Choose how many: a set number each, or everything that's ready." };
+  const perN = parseInt(t(form, "per", 5), 10);
+  if (mode === "per" && !(perN > 0)) return { error: "Type how many each employee gets." };
+  const per = mode === "all" ? null : Math.min(2000, perN);
   const res = await divideEvenly(campaignId, ids, per, form.get("useCities") === "1");
   await log(u.id, "assign_divide", "co_campaign", campaignId, { per, res });
   done();
@@ -241,13 +244,13 @@ export async function assignPlacesAction(_: FormState, form: FormData): Promise<
   const want = new Map<string, (typeof board.places)[number]>();
   for (const p of board.places) if (regions.includes(p.region) || picked.some((x) => x.toLowerCase() === p.key.toLowerCase())) want.set(p.key.toLowerCase(), p);
   if (!want.size) return { error: "There are no businesses in what you ticked." };
-  const share = form.get("share") === "1";
+  const share = false; // no sharing: a place someone else has is never offered (owner, 2026-12-21)
   const clashes = [...want.values()].map((p) => {
     if (p.claimedBy && p.claimedBy.id !== empId) return `${p.key} is ${p.claimedBy.name}'s area`;
     const other = p.held.find((h) => h.id !== empId);
     return other ? `${other.name} already has ${other.n} in ${p.key}` : null;
   }).filter((x): x is string => !!x);
-  if (clashes.length && !share) return { error: `Nothing was assigned so work isn't doubled up: ${clashes.slice(0, 6).join("; ")}${clashes.length > 6 ? ` and ${clashes.length - 6} more` : ""}. Untick those, or tick "Share these places anyway".` };
+  if (clashes.length && !share) return { error: `Nothing was assigned so work isn't doubled up: ${clashes.slice(0, 6).join("; ")}${clashes.length > 6 ? ` and ${clashes.length - 6} more` : ""}. Take it off them first under Who has which area.` };
   const raw = t(form, "count", 5);
   const count = raw ? Math.max(1, Math.min(5000, parseInt(raw, 10) || 0)) : 100000;
   const places = [...want.values()].map((p) => p.key);
@@ -270,17 +273,56 @@ export async function assignPlacesAction(_: FormState, form: FormData): Promise<
   return { ok: `${got ? `Assigned ${got} businesses to ${e.firstName} (${area}).` : "Nothing new was assigned — everything ready there is already handed out, or today's limit is reached."}${saved ? ` Saved as ${e.firstName}'s area${regions.length + picked.length > 1 ? "s" : ""}.` : ""}` };
 }
 
-/** Remove one saved area (a region or a place) from an employee. Businesses already on their list stay. */
+/** Take their not-yet-called businesses in these places back to unassigned. Businesses they already called stay with them. */
+async function unassignUncalled(employeeId: string, places: string[] | null) {
+  const rows = (await db.execute(sql`select b.id from co_businesses b where b.assigned_to = ${employeeId}
+    ${places ? sql`and ${placesCond(places)}` : sql``}
+    and not exists (select 1 from co_call_reports r where r.business_id = b.id and r.employee_id = ${employeeId})`)).rows as { id: string }[];
+  return moveBusinesses(rows.map((r) => r.id), null);
+}
+
+/**
+ * Take an area off an employee (2026-12-21, owner): a saved area ("region:north", a city) or a city they only hold
+ * businesses in. Removes it from their saved areas AND puts their not-yet-called businesses there back to unassigned.
+ */
 export async function removeEmployeeArea(_: FormState, form: FormData): Promise<FormState> {
   const u = await admin();
   const id = t(form, "id", 40); const area = t(form, "area", 100);
   const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, id) });
-  if (!e) return { error: "Employee not found." };
+  if (!e || !area) return { error: "Employee not found." };
   const next = e.cities.filter((x) => x.toLowerCase() !== area.toLowerCase());
   await db.update(coEmployees).set({ cities: next }).where(eq(coEmployees.id, id));
-  await log(u.id, "employee_area_removed", "co_employee", id, { area });
+  const places = e.campaignId ? await placesForClaims(e.campaignId, [area]) : [];
+  const moved = places.length ? await unassignUncalled(id, places) : 0;
+  await log(u.id, "employee_area_removed", "co_employee", id, { area, moved });
   done();
-  return { ok: `Removed ${areaText([area])} from ${e.firstName}'s areas. Businesses already on their list stay with them.` };
+  return { ok: `Took ${areaText([area])} off ${e.firstName}${moved ? ` — ${moved} not-yet-called businesses are unassigned again` : ""}.` };
+}
+
+/** Clear one employee: no saved areas, and every business they haven't called goes back to unassigned. */
+export async function clearEmployeeAreas(_: FormState, form: FormData): Promise<FormState> {
+  const u = await admin();
+  const id = t(form, "id", 40);
+  const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, id) });
+  if (!e) return { error: "Employee not found." };
+  await db.update(coEmployees).set({ cities: [] }).where(eq(coEmployees.id, id));
+  const moved = await unassignUncalled(id, null);
+  await log(u.id, "employee_cleared", "co_employee", id, { areas: e.cities, moved });
+  done();
+  return { ok: `${e.firstName} is cleared: no areas${moved ? `, ${moved} businesses unassigned` : ""}. Businesses they already called stay on their list.` };
+}
+
+/** Start over: every employee in this campaign loses their areas and their not-yet-called businesses. */
+export async function clearAllAreas(_: FormState, form: FormData): Promise<FormState> {
+  const u = await admin();
+  const campaignId = t(form, "campaignId", 40);
+  if (!uuid(campaignId)) return { error: "Choose a campaign." };
+  const emps = await employeesFor(campaignId);
+  let moved = 0;
+  for (const e of emps) { await db.update(coEmployees).set({ cities: [] }).where(eq(coEmployees.id, e.id)); moved += await unassignUncalled(e.id, null); }
+  await log(u.id, "areas_cleared_all", "co_campaign", campaignId, { employees: emps.length, moved });
+  done();
+  return { ok: `Started over: nobody has an area now and ${moved} businesses are unassigned. Businesses already called stay with whoever called them.` };
 }
 
 export async function reassignAction(_: FormState, form: FormData): Promise<FormState> {

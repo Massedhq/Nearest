@@ -107,6 +107,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Campaign Outreach areas", body: "Call Assignments now shows who has which area and lets you assign North, East, South or West DFW and several cities at once — without doubling up anyone's work.", href: "/admin/co/assignments#areas" },
     },
   },
+  {
+    id: "2026-12-21-co-areas-2", date: "2026-12-21",
+    audience: {
+      admin: { title: "Call Assignments: see and clear areas", body: "Who has which area now shows every city each employee has. Take areas off someone, clear one person or start over. Taken cities aren't offered when you assign, nothing is pre-selected, and Who got what opens inside Nearest.", href: "/admin/co/assignments#areas" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */
