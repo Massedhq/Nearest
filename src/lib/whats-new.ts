@@ -131,6 +131,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Deny access or delete an employee", body: "Campaign Outreach → Employees: Deny access (can be given back) or Delete to close the account for good. Their call reports are kept.", href: "/admin/co/employees" },
     },
   },
+  {
+    id: "2026-12-21-co-sheet-link", date: "2026-12-21",
+    audience: {
+      admin: { title: "Call sheet links update themselves", body: "Campaign Outreach → an employee → Call sheet: send their private link once. It always downloads their current list, and they upload the finished sheet there.", href: "/admin/co/employees" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

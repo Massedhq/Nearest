@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db, coBusinesses, coEmployees, coCampaigns, coFollowUps } from "@/db";
 import { OUTCOMES, POSITIONS, PLACEMENT, PROMO_ANSWER, PLACE_SPOTS, SCRIPT_SECTIONS, NA, fullAddress } from "./constants";
 import { publishedScript, saveCallReport } from "./work";
@@ -71,7 +71,7 @@ export async function buildCallSheet(employeeId: string) {
   const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, employeeId) });
   if (!e) return null;
   const camp = e.campaignId ? await db.query.coCampaigns.findFirst({ where: eq(coCampaigns.id, e.campaignId) }) : null;
-  const list = await db.select().from(coBusinesses).where(and(eq(coBusinesses.assignedTo, e.id), isNotNull(coBusinesses.assignSeq))).orderBy(asc(coBusinesses.assignSeq), asc(coBusinesses.name));
+  const list = await db.select().from(coBusinesses).where(eq(coBusinesses.assignedTo, e.id)).orderBy(sql`${coBusinesses.assignSeq} asc nulls last`, asc(coBusinesses.name)); // every business assigned to them — same count as Employees → Assigned
   const fus = list.length ? await db.select({ businessId: coFollowUps.businessId, dueAt: coFollowUps.dueAt }).from(coFollowUps).where(eq(coFollowUps.status, "scheduled")) : [];
   const due = new Map<string, Date>();
   for (const f of fus) { const cur = due.get(f.businessId); if (!cur || f.dueAt < cur) due.set(f.businessId, f.dueAt); }

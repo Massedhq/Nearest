@@ -676,3 +676,17 @@ export async function deleteEmployee(_p: FormState, form: FormData): Promise<For
   done();
   redirect(`/admin/co/employees?deleted=${encodeURIComponent(`${e.firstName} ${e.lastName} (${e.employeeNo})`)}`);
 }
+
+// ── Spreadsheet callers' private, auto-updating call sheet link (owner, 2026-12-21) ──
+export async function callSheetLink(id: string, fresh = false): Promise<{ link?: string; error?: string }> {
+  const u = await admin();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Employee not found." };
+  const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, id) });
+  if (!e) return { error: "Employee not found." };
+  if (e.status !== "active") return { error: `${e.firstName}'s access is off, so the link won't open. Give access back first.` };
+  const { sheetLinkFor, newSheetLink, SHEET_PATH } = await import("@/lib/co/sheet-link");
+  const token = fresh ? await newSheetLink(id) : await sheetLinkFor(id);
+  await log(u.id, fresh ? "call_sheet_link_new" : "call_sheet_link_viewed", "co_employee", id, {});
+  const { SITE_URL } = await import("@/lib/public/site");
+  return { link: `${SITE_URL}${SHEET_PATH}${token}` };
+}

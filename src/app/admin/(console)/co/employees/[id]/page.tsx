@@ -10,7 +10,7 @@ import { CoShell } from "@/components/co/CoShell";
 import { ActionForm } from "@/components/ActionForm";
 import { CodeForm } from "@/components/co/CodeForm";
 import { ReportCard } from "@/components/co/ReportCard";
-import { updateEmployee, resetEmployeeCode, setEmployeeStatus, endEmployeeSessions, saveTrialReview, trialAction, revealAccessCode, uploadCallSheet, deleteEmployee } from "@/app/admin/co-actions";
+import { updateEmployee, resetEmployeeCode, setEmployeeStatus, endEmployeeSessions, saveTrialReview, trialAction, revealAccessCode, uploadCallSheet, deleteEmployee, callSheetLink } from "@/app/admin/co-actions";
 import { CoConfirmAction } from "@/components/co/AreaAssignForm";
 import { CallSheet } from "@/components/co/CallSheet";
 import { AccessNumber } from "@/components/co/AccessNumber";
@@ -112,7 +112,7 @@ export default async function Employee({ params }: { params: Promise<{ id: strin
           </ActionForm>
         </section>
       </div>
-      <CallSheet id={e.id} first={e.firstName} count={list.length} upload={uploadCallSheet} />
+      <CallSheet id={e.id} first={e.firstName} count={list.length} upload={uploadCallSheet} linkAction={callSheetLink} />
       <section className="card col g8">
         <div className="row" style={{ justifyContent: "space-between" }}><span className="b">Calling list ({list.length})</span><a className="link xs" href={`/api/admin/co/export?type=employee&employee=${e.id}`}>Download (CSV)</a></div>
         <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>#</th><th>Business</th><th>Address</th><th>Last result</th></tr></thead><tbody>

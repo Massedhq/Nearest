@@ -2648,8 +2648,12 @@ export const coEmployees = pgTable("co_employees", {
   // 2026-12-20 (owner): an owner working the calling list herself — her own caller record, opened from admin with
   // her Nearest sign-in (no access number). Null for hired callers.
   adminUserId: uuid("admin_user_id"),
+  // 2026-12-21 (owner): spreadsheet callers' private call sheet link — /campaign-outreach/sheet/<token> always builds
+  // the sheet from their CURRENT assignments. Only the sha256 is stored; sheet_link_enc keeps the link for admins to copy.
+  sheetTokenHash: text("sheet_token_hash"),
+  sheetLinkEnc: text("sheet_link_enc"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("co_employees_no_idx").on(t.employeeNo), uniqueIndex("co_employees_code_idx").on(t.codeHash), uniqueIndex("co_employees_admin_idx").on(t.adminUserId)]);
+}, (t) => [uniqueIndex("co_employees_no_idx").on(t.employeeNo), uniqueIndex("co_employees_code_idx").on(t.codeHash), uniqueIndex("co_employees_admin_idx").on(t.adminUserId), uniqueIndex("co_employees_sheet_idx").on(t.sheetTokenHash)]);
 
 export const coSessions = pgTable("co_sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
