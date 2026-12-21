@@ -10,7 +10,9 @@ import { CoShell } from "@/components/co/CoShell";
 import { ActionForm } from "@/components/ActionForm";
 import { CodeForm } from "@/components/co/CodeForm";
 import { ReportCard } from "@/components/co/ReportCard";
-import { updateEmployee, resetEmployeeCode, setEmployeeStatus, endEmployeeSessions, saveTrialReview, trialAction, revealAccessCode } from "@/app/admin/co-actions";
+import { updateEmployee, resetEmployeeCode, setEmployeeStatus, endEmployeeSessions, saveTrialReview, trialAction, revealAccessCode, uploadCallSheet, deleteEmployee } from "@/app/admin/co-actions";
+import { CoConfirmAction } from "@/components/co/AreaAssignForm";
+import { CallSheet } from "@/components/co/CallSheet";
 import { AccessNumber } from "@/components/co/AccessNumber";
 import { TRIAL, EMP_STATUS, OUTCOMES, fullAddress } from "@/lib/co/constants";
 
@@ -79,7 +81,7 @@ export default async function Employee({ params }: { params: Promise<{ id: strin
         <section className="card col g8">
           <span className="b">Access</span>
           <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-            {(["active", "suspended", "revoked"] as const).filter((s) => s !== e.status).map((s) => <form key={s} action={setEmployeeStatus}><input type="hidden" name="id" value={e.id} /><input type="hidden" name="status" value={s} /><button className="btn ghost sm">{s === "active" ? "Reactivate" : s === "suspended" ? "Suspend" : "Revoke access"}</button></form>)}
+            {(["active", "suspended", "revoked"] as const).filter((s) => s !== e.status).map((s) => <form key={s} action={setEmployeeStatus}><input type="hidden" name="id" value={e.id} /><input type="hidden" name="status" value={s} /><button className="btn ghost sm">{s === "active" ? "Give CRM access back" : s === "suspended" ? "Pause (suspend)" : "Deny CRM access"}</button></form>)}
             {live.length > 0 && <form action={endEmployeeSessions}><input type="hidden" name="id" value={e.id} /><button className="btn ghost sm">Sign out everywhere</button></form>}
           </div>
           <div className="col" style={{ gap: 4 }}>
@@ -110,12 +112,18 @@ export default async function Employee({ params }: { params: Promise<{ id: strin
           </ActionForm>
         </section>
       </div>
+      <CallSheet id={e.id} first={e.firstName} count={list.length} upload={uploadCallSheet} />
       <section className="card col g8">
         <div className="row" style={{ justifyContent: "space-between" }}><span className="b">Calling list ({list.length})</span><a className="link xs" href={`/api/admin/co/export?type=employee&employee=${e.id}`}>Download (CSV)</a></div>
         <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>#</th><th>Business</th><th>Address</th><th>Last result</th></tr></thead><tbody>
           {list.map((b, i) => <tr key={b.id}><td>{i + 1}</td><td><Link className="link" href={`/admin/co/businesses/${b.id}`}>{b.name}</Link></td><td className="xs">{fullAddress(b)}</td><td className="xs">{OUTCOMES[b.lastOutcome]}</td></tr>)}
           {!list.length && <tr><td colSpan={4} className="muted">Nothing assigned.</td></tr>}
         </tbody></table></div>
+      </section>
+      <section className="card col g8" id="close-account">
+        <span className="b">Close this employee&apos;s account</span>
+        <span className="xs muted"><b>Deny CRM access</b> (in Access above) stops them signing in right away and keeps everything, so you can give access back later. <b>Delete from the system</b> closes the account for good: they&apos;re signed out, their access number stops working, the {list.length} business{list.length === 1 ? "" : "es"} on their list go back to unassigned, their open follow-ups become unassigned (reassign them in Follow-ups) and they&apos;re removed from Employees. Their call reports stay as history with their name. This can&apos;t be undone.</span>
+        <CoConfirmAction action={deleteEmployee} fields={{ id: e.id }} label={`Delete ${e.firstName} from the system`} className="btn ghost sm" ask={`Delete ${e.firstName} ${e.lastName} for good? This can't be undone.`} />
       </section>
       <section className="card col g8"><span className="b">Latest call reports</span>{recent.length ? recent.map((r) => <ReportCard key={r.id} r={r} />) : <span className="xs muted">None yet.</span>}</section>
     </CoShell>

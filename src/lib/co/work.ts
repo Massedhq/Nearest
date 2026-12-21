@@ -71,7 +71,9 @@ const bag = (form: FormData, prefix: string, keys: string[]) => {
 export type SaveResult = { error?: string; ok?: string; reportNo?: string; nextId?: string | null; listDone?: boolean };
 
 /** Save one call report and everything it changes. Each save is its own history row; double submits are ignored. */
-export async function saveCallReport(v: CoViewer, form: FormData): Promise<SaveResult> {
+/** opts.sheet = a row from a spreadsheet caller's call sheet, entered after the fact — a call back day that has already
+ *  passed is kept (the follow-up simply shows as overdue). */
+export async function saveCallReport(v: CoViewer, form: FormData, opts: { sheet?: boolean } = {}): Promise<SaveResult> {
   const e = v.employee;
   if (!v.campaign || v.campaign.status !== "active") return { error: "This campaign isn't active right now, so reports can't be saved." };
   const businessId = f(form, "businessId", 40);
@@ -113,7 +115,7 @@ export async function saveCallReport(v: CoViewer, form: FormData): Promise<SaveR
   if (followUp && (!/^\d{4}-\d{2}-\d{2}$/.test(cbDate) || !/^\d{2}:\d{2}$/.test(cbTime))) return { error: "Pick a callback date and time (Texas Central Time)." };
   if (outcome === "follow_up" && !followUp) return { error: "Follow-up required — set a callback date and time." };
   const callbackAt = followUp ? chicagoToUtc(cbDate, cbTime) : null;
-  if (callbackAt && callbackAt.getTime() < Date.now() - 5 * 60_000) return { error: "The callback time is in the past. Pick a later time." };
+  if (callbackAt && !opts.sheet && callbackAt.getTime() < Date.now() - 5 * 60_000) return { error: "The callback time is in the past. Pick a later time." };
   const dur = f(form, "duration", 4); const durationMin = dur ? Math.max(0, Math.min(240, parseInt(dur, 10) || 0)) : null;
   const notes = f(form, "notes", 8000);
   const calledDate = f(form, "calledDate", 10); const calledTime = f(form, "calledTime", 5);
@@ -135,7 +137,7 @@ export async function saveCallReport(v: CoViewer, form: FormData): Promise<SaveR
   }).onConflictDoNothing().returning({ id: coCallReports.id });
   if (!inserted.length) {
     const prev = await db.query.coCallReports.findFirst({ where: eq(coCallReports.clientKey, clientKey), columns: { reportNo: true } });
-    return { ok: "Already saved.", reportNo: prev?.reportNo, nextId: await nextFor(e.id, b.id) };
+    return { ok: "Already saved.", reportNo: prev?.reportNo, nextId: opts.sheet ? null : await nextFor(e.id, b.id) };
   }
   const reportId = inserted[0].id;
 
@@ -210,7 +212,7 @@ export async function saveCallReport(v: CoViewer, form: FormData): Promise<SaveR
 
   const { logActivity } = await import("@/lib/log");
   await logActivity({ actorUserId: null, action: "co.call_report", targetType: "co_business", targetId: b.id, after: { reportNo, employee: e.employeeNo, outcome, placement, promo, followUp } }).catch(() => undefined);
-  const nextId = await nextFor(e.id, b.id);
+  const nextId = opts.sheet ? null : await nextFor(e.id, b.id);
   return { ok: `Call report ${reportNo} saved.`, reportNo, nextId, listDone: !nextId };
 }
 

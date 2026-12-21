@@ -23,6 +23,7 @@
     "@neondatabase/serverless": "^1.1.0",
     "@vercel/blob": "^2.8.0",
     "drizzle-orm": "^0.45.3",
+    "exceljs": "^4.4.0",
     "html-to-image": "^1.11.13",
     "mammoth": "^1.8.0",
     "maplibre-gl": "^5.24.1",

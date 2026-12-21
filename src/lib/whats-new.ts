@@ -119,6 +119,18 @@ export const UPDATES: Update[] = [
       admin: { title: "See and resend access numbers", body: "Campaign Outreach → Employees: Show access number, then copy it or send a ready message with the sign-in link. Older numbers need one Reset first.", href: "/admin/co/employees" },
     },
   },
+  {
+    id: "2026-12-21-co-call-sheet", date: "2026-12-21",
+    audience: {
+      admin: { title: "Call sheets for spreadsheet callers", body: "Campaign Outreach → an employee's page: download an Excel call sheet of their assigned businesses, then upload it back filled in — every row becomes a call report.", href: "/admin/co/employees" },
+    },
+  },
+  {
+    id: "2026-12-21-co-delete-employee", date: "2026-12-21",
+    audience: {
+      admin: { title: "Deny access or delete an employee", body: "Campaign Outreach → Employees: Deny access (can be given back) or Delete to close the account for good. Their call reports are kept.", href: "/admin/co/employees" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

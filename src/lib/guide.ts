@@ -363,6 +363,19 @@ function admin(r: R): GuideSection[] {
           "Follow-ups, Confirmed Participants, Business Promotion (separate permission — you approve, then publish to Community Supporters), Material Deliveries and Call Logs each have their own page and a CSV download that keeps your filters.",
           "There's no phone service connected: callers dial on their own phone, so call times and lengths are what the employee reported, and there are no recordings. Golden Card or store-card placement is never in this workspace.",
         ] },
+        { q: "Campaign Outreach: denying access or deleting an employee", a: [
+          "Deny CRM access: Employees list → Deny access next to their name, or their page → Access → Deny CRM access. They're signed out at once and their access number stops working. Everything they did is kept, and Give access back turns it on again.",
+          "Pause (suspend) on their page does the same for a short break.",
+          "Delete from the system: Employees list → Delete (Yes to confirm), or their page → Close this employee's account → Delete from the system. It signs them out, the businesses on their list go back to unassigned, their open follow-ups become unassigned (reassign them in Follow-ups) and they're removed from Employees. Their call reports stay as history with their name. It can't be undone, and it's in the activity log.",
+        ] },
+        { q: "Campaign Outreach: callers who work from a spreadsheet", a: [
+          "Some outside callers only work from a spreadsheet and never sign in. Add them as an employee and assign their businesses like anyone else (Call Assignments). They don't need an access number.",
+          "Open their page (Employees → their name) → Call sheet → Download call sheet (Excel). The file has every business assigned to them in Nearest, in list order, plus a Start here tab (how to fill it in and the talking points) and the Call script tab. On the Employees list you can also tap Call sheet (Excel) next to them.",
+          "They fill in the yellow columns: date and time called (Texas time), call result, who they spoke with and their position, address & phone check (with the correct details if something's wrong), whether the business will host the materials and where, whether it's OK to promote the business, a call back date and time, minutes and notes. Every answer has a drop-down. A second call to the same business = copy the row underneath and fill it in again.",
+          "When they send it back, open their page → Upload finished call sheet. Every filled-in row becomes a call report under their name — exactly like a report saved in the caller workspace: follow-ups are made, confirmed businesses go to Material Deliveries, promotion permissions go to Business Promotion and address fixes wait in Changes from callers. Rows with no call result are skipped as not called yet.",
+          "If a row has a problem (no name for someone they spoke with, a result that isn't on the list, a confirmed business without the owner's OK), it isn't saved and you see the row number and what to fix. Fix the sheet and upload it again — rows already saved are never saved twice.",
+          "The campaign must be Active to save reports. Each download and upload is in the activity log.",
+        ] },
         { q: "Campaign Outreach: corrections and confirmed businesses", a: [
           "When a caller fixes an address or reports a business closed or at a different location, the change shows on the record right away and waits in Business Directory → Changes from callers to review. Accept keeps it; Reject puts the earlier details back. The originally imported record is always kept.",
           "Callers can't change a confirmed participant. If they report a change, it waits for you; only you can change participation, closed or do-not-contact on the business page.",

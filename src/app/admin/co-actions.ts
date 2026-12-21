@@ -637,3 +637,42 @@ export async function workAsCaller() {
   await log(u.id, r.created ? "owner_caller_created" : "owner_caller_opened", "co_campaign", c.id, {});
   redirect("/campaign-outreach");
 }
+
+// ── Spreadsheet callers (owner, 2026-12-21): upload a filled-in call sheet → call reports ──
+export type SheetState = { error?: string; result?: import("@/lib/co/sheet").SheetResult };
+export async function uploadCallSheet(_p: SheetState, form: FormData): Promise<SheetState> {
+  const u = await admin();
+  const id = String(form.get("id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Employee not found." };
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return { error: "Choose the filled-in call sheet." };
+  if (file.size > 8 * 1024 * 1024) return { error: "That file is too big (8 MB max)." };
+  const { importCallSheet } = await import("@/lib/co/sheet");
+  const res = await importCallSheet(id, file.name, Buffer.from(await file.arrayBuffer()));
+  if ("error" in res) return { error: res.error };
+  await log(u.id, "call_sheet_uploaded", "co_employee", id, { file: file.name.slice(0, 200), saved: res.saved, already: res.already, problems: res.problems.length, notCalled: res.notCalled });
+  revalidatePath(`/admin/co/employees/${id}`);
+  return { result: res };
+}
+
+// ── Close and delete an employee (owner, 2026-12-21) ──
+/** Removes the employee from the system: signs them out, their access number stops working, every business on their
+ *  list goes back to unassigned, their open follow-ups become unassigned (reassign them in Follow-ups) and the
+ *  employee record is deleted. Their call reports stay as history (the report keeps their name). Can't be undone. */
+export async function deleteEmployee(_p: FormState, form: FormData): Promise<FormState> {
+  const u = await admin();
+  const id = t(form, "id", 40);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Employee not found." };
+  const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, id) });
+  if (!e) return { error: "Employee not found." };
+  await endSessions(id, "revoked");
+  const freed = await db.update(coBusinesses).set({ assignedTo: null, assignedAt: null, assignSeq: null, updatedAt: new Date() })
+    .where(eq(coBusinesses.assignedTo, id)).returning({ id: coBusinesses.id });
+  const fus = await db.update(coFollowUps).set({ employeeId: null }).where(and(eq(coFollowUps.employeeId, id), eq(coFollowUps.status, "scheduled"))).returning({ id: coFollowUps.id });
+  await db.execute(sql`delete from co_sessions where employee_id = ${id}`);
+  await db.delete(coEmployees).where(eq(coEmployees.id, id));
+  const { codeHash: _h, codeEnc: _c, ...snap } = e;
+  await log(u.id, "employee_deleted", "co_employee", id, { businessesUnassigned: freed.length, followUpsUnassigned: fus.length }, snap);
+  done();
+  redirect(`/admin/co/employees?deleted=${encodeURIComponent(`${e.firstName} ${e.lastName} (${e.employeeNo})`)}`);
+}
