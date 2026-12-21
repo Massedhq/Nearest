@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { areaText } from "@/lib/co/areas";
 import { currentEmployee } from "@/lib/co/auth";
 import { myList, myBusiness, myStats, myHistory, publishedScript } from "@/lib/co/work";
 import { OUTCOMES, OUTCOME_TONE, PARTICIPATION, SCRIPT_SECTIONS, VERIFY, PLACEMENT, PROMO_ANSWER, POSITIONS, fullAddress, NA } from "@/lib/co/constants";
@@ -28,7 +29,7 @@ export default async function Workspace({ searchParams }: { searchParams: Promis
   const nowDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(now);
   const nowTime = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
   const blocked = !c ? "You aren't assigned to a campaign yet." : c.status !== "active" ? `The ${c.name} campaign is ${c.status} right now, so reports can't be saved.` : c.assignmentsPaused ? "Calling is paused for this campaign right now. Check back soon." : undefined;
-  const cities = e.cities.length ? e.cities.join(", ") : [...new Set(list.map((x) => x.city).filter(Boolean))].slice(0, 8).join(", ");
+  const cities = e.cities.length ? areaText(e.cities) : [...new Set(list.map((x) => x.city).filter(Boolean))].slice(0, 8).join(", ");
 
   return (
     <>

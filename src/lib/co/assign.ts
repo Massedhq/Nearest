@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db, coBusinesses, coEmployees, coFollowUps, coCampaigns } from "@/db";
+import { placesCond, placesForClaims } from "@/lib/co/areas";
 
 /**
  * Assignments: a business belongs to at most ONE caller (co_businesses.assigned_to); every hand-out is a single
@@ -10,19 +11,30 @@ import { db, coBusinesses, coEmployees, coFollowUps, coCampaigns } from "@/db";
  */
 const ELIGIBLE = sql`b.assigned_to is null and b.phone is not null and b.participation <> 'confirmed' and not b.do_not_contact and b.closed is distinct from 'permanent'`;
 
-export type Area = { city?: string; zip?: string; county?: string; cities?: string[] };
+export type Area = { city?: string; zip?: string; county?: string; cities?: string[]; places?: string[]; exclude?: string[] };
 function areaCond(a: Area): SQL {
   const p: SQL[] = [sql``];
   if (a.city) p.push(sql`and lower(b.city) = lower(${a.city})`);
   if (a.zip) p.push(sql`and b.zip = ${a.zip}`);
   if (a.county) p.push(sql`and lower(b.county) = lower(${a.county})`);
   if (a.cities?.length) p.push(sql`and lower(b.city) in (${sql.join(a.cities.map((c) => sql`${c.toLowerCase()}`), sql`, `)})`);
+  if (a.places) p.push(sql`and ${placesCond(a.places)}`);
+  if (a.exclude?.length) p.push(sql`and not ${placesCond(a.exclude)}`);
   return sql.join(p, sql` `);
 }
 
 export async function eligibleCount(campaignId: string, a: Area = {}) {
   const r = (await db.execute(sql`select count(*)::int n from co_businesses b where b.campaign_id = ${campaignId} and ${ELIGIBLE} ${areaCond(a)}`)).rows[0] as { n: number };
   return Number(r.n);
+}
+
+/** Places that are other active employees' saved areas in this campaign. */
+export async function othersAreas(campaignId: string, employeeId: string) {
+  const others = await db.select({ cities: coEmployees.cities }).from(coEmployees)
+    .where(and(eq(coEmployees.status, "active"), eq(coEmployees.campaignId, campaignId), sql`${coEmployees.id} <> ${employeeId}`));
+  const out = new Set<string>();
+  for (const o of others) for (const p of await placesForClaims(campaignId, o.cities)) out.add(p);
+  return [...out];
 }
 
 /** How many more this caller can get today under the campaign's daily limit (Infinity = no limit). */
@@ -35,9 +47,11 @@ async function roomToday(employeeId: string, campaignId: string) {
 }
 
 /** Give a caller up to `count` more businesses (optionally from one area). Returns how many they actually got. */
-export async function assignTo(campaignId: string, employeeId: string, count: number, a: Area = {}) {
+export async function assignTo(campaignId: string, employeeId: string, count: number, area: Area = {}, opts: { share?: boolean } = {}) {
   const want = Math.min(Math.max(0, Math.floor(count)), await roomToday(employeeId, campaignId));
   if (!want) return 0;
+  // Never hand out a place that's another active employee's saved area (owner, 2026-12-21) unless the admin chose to share it.
+  const a: Area = opts.share ? area : { ...area, exclude: [...(area.exclude ?? []), ...await othersAreas(campaignId, employeeId)] };
   const r = await db.execute(sql`with pick as (
       select b.id from co_businesses b where b.campaign_id = ${campaignId} and ${ELIGIBLE} ${areaCond(a)}
       order by b.county nulls last, b.city nulls last, b.zip nulls last, b.name limit ${want} for update skip locked),
@@ -46,6 +60,12 @@ export async function assignTo(campaignId: string, employeeId: string, count: nu
     update co_businesses c set assigned_to = ${employeeId}, assigned_at = now(), assign_seq = mx.m + numbered.rn, updated_at = now()
     from numbered, mx where c.id = numbered.id and c.assigned_to is null returning c.id`);
   return r.rows.length;
+}
+
+/** The area an employee's saved areas (places + whole regions) cover, or undefined when they have none. */
+export async function claimArea(campaignId: string, saved: string[]): Promise<Area | undefined> {
+  const places = await placesForClaims(campaignId, saved);
+  return saved.length ? { places } : undefined;
 }
 
 /**
@@ -57,7 +77,10 @@ export async function divideEvenly(campaignId: string, employeeIds: string[], pe
   const emps = await db.select().from(coEmployees).where(inArray(coEmployees.id, employeeIds));
   const result: Record<string, number> = {};
   if (useCities) {
-    for (const e of emps) if (e.cities.length) result[e.id] = await assignTo(campaignId, e.id, perEach ?? 100000, { cities: e.cities });
+    for (const e of emps) {
+      const places = await placesForClaims(campaignId, e.cities);
+      if (places.length) result[e.id] = await assignTo(campaignId, e.id, perEach ?? 100000, { places });
+    }
   }
   const left = await eligibleCount(campaignId);
   const need = emps.map((e) => ({ e, n: perEach === null ? Math.ceil(left / emps.length) : Math.max(0, perEach - (result[e.id] ?? 0)) }));

@@ -8,9 +8,10 @@ import { logActivity } from "@/lib/log";
 import type { FormState } from "@/components/ActionForm";
 import { newAccessCode, hashCode, endSessions, openOwnerSession } from "@/lib/co/auth";
 import { cookies } from "next/headers";
-import { currentCampaign } from "@/lib/co/admin";
+import { currentCampaign, employeesFor } from "@/lib/co/admin";
 import { parseCsv, guessMapping, commitImport } from "@/lib/co/import";
-import { assignTo, divideEvenly, reassignIncomplete, moveBusinesses } from "@/lib/co/assign";
+import { assignTo, divideEvenly, reassignIncomplete, moveBusinesses, claimArea } from "@/lib/co/assign";
+import { areaBoard, REGIONS, regionLabel, regionToken, areaText, areasFromForm, areaClash, type RegionId } from "@/lib/co/areas";
 import { SCRIPT_SECTIONS, CAMPAIGN_STATUS, DELIVERY, REMOVAL, IMPORT_FIELDS, normPhone, prettyPhone } from "@/lib/co/constants";
 import { chicagoToUtc } from "@/lib/time";
 
@@ -85,10 +86,13 @@ export async function createEmployee(_: FormState, form: FormData): Promise<Form
   const exp = day(t(form, "codeExpires", 10));
   const [{ n }] = (await db.execute(sql`select coalesce(max(substring(employee_no from 2)::int), 0) n from co_employees where employee_no ~ '^E[0-9]+$'`)).rows as { n: number }[];
   const employeeNo = `E${String(Number(n) + 1).padStart(2, "0")}`;
+  const areas = areasFromForm(form);
+  const clash = uuid(campaignId) ? await areaClash(campaignId, null, areas, await employeesFor(campaignId)) : null;
+  if (clash) return { error: clash };
   const code = await newAccessCode();
   const [e] = await db.insert(coEmployees).values({
     employeeNo, firstName, lastName, country: t(form, "country", 60) || null, timeZone: tz, campaignId: uuid(campaignId) ? campaignId : null,
-    cities: t(form, "cities", 2000).split(/[,\n]/).map((s) => s.trim()).filter(Boolean), startsOn: day(t(form, "startsOn", 10)), endsOn: day(t(form, "endsOn", 10)),
+    cities: areas, startsOn: day(t(form, "startsOn", 10)), endsOn: day(t(form, "endsOn", 10)),
     trialStatus: "in_trial", status: "active", codeHash: hashCode(code), codeIssuedAt: new Date(), codeExpiresAt: exp ? chicagoToUtc(exp, "23:59") : null, createdBy: u.id,
   }).returning({ id: coEmployees.id });
   await log(u.id, "employee_created", "co_employee", e.id, { employeeNo, firstName, lastName });
@@ -105,10 +109,12 @@ export async function updateEmployee(_: FormState, form: FormData): Promise<Form
   const vals = {
     firstName: t(form, "firstName", 60), lastName: t(form, "lastName", 60), country: t(form, "country", 60) || null, timeZone: tz,
     campaignId: uuid(t(form, "campaignId", 40)) ? t(form, "campaignId", 40) : null,
-    cities: t(form, "cities", 2000).split(/[,\n]/).map((s) => s.trim()).filter(Boolean),
+    cities: areasFromForm(form),
     startsOn: day(t(form, "startsOn", 10)), endsOn: day(t(form, "endsOn", 10)), codeExpiresAt: day(exp) ? chicagoToUtc(exp, "23:59") : null,
   };
   if (!vals.firstName || !vals.lastName) return { error: "Add a first and last name." };
+  const clash = vals.campaignId ? await areaClash(vals.campaignId, id, vals.cities, await employeesFor(vals.campaignId)) : null;
+  if (clash) return { error: clash };
   await db.update(coEmployees).set(vals).where(eq(coEmployees.id, id));
   await log(u.id, "employee_saved", "co_employee", id, vals);
   done();
@@ -170,13 +176,13 @@ export async function trialAction(_: FormState, form: FormData): Promise<FormSta
   if (act === "approve") { await db.update(coEmployees).set({ trialStatus: "approved" }).where(eq(coEmployees.id, id)); msg = "Trial approved. No new businesses were released — use Release additional assignments when you're ready."; }
   else if (act === "extend") {
     await db.update(coEmployees).set({ trialStatus: "extended" }).where(eq(coEmployees.id, id));
-    const got = count && e.campaignId ? await assignTo(e.campaignId, id, count, { cities: e.cities.length ? e.cities : undefined }) : 0;
+    const got = count && e.campaignId ? await assignTo(e.campaignId, id, count, await claimArea(e.campaignId, e.cities)) : 0;
     msg = `Trial extended${got ? ` and ${got} more businesses released` : ""}.`;
   } else if (act === "release") {
     if (!e.campaignId) return { error: "This employee has no campaign." };
     if (!count) return { error: "How many businesses should be released?" };
-    let got = await assignTo(e.campaignId, id, count, { cities: e.cities.length ? e.cities : undefined });
-    if (got < count && e.cities.length) got += await assignTo(e.campaignId, id, count - got);
+    // Only from their own areas when they have some — never from another employee's area (owner, 2026-12-21).
+    const got = await assignTo(e.campaignId, id, count, await claimArea(e.campaignId, e.cities));
     msg = got ? `${got} more businesses released to ${e.firstName}.` : "No businesses were released (none available, or today's limit is reached).";
   } else if (act === "pause") { await db.update(coEmployees).set({ status: "suspended" }).where(eq(coEmployees.id, id)); await endSessions(id, "admin"); msg = "Employee paused and signed out."; }
   else if (act === "end") { await db.update(coEmployees).set({ status: "revoked", trialStatus: "ended" }).where(eq(coEmployees.id, id)); await endSessions(id, "revoked"); msg = "Access ended. Their pending follow-ups stay — reassign them in Follow-ups."; }
@@ -213,6 +219,68 @@ export async function assignAreaAction(_: FormState, form: FormData): Promise<Fo
   await log(u.id, "assign_area", "co_employee", emp, { count, area, got });
   done();
   return { ok: got ? `Assigned ${got} businesses.` : "Nothing was assigned — no eligible businesses in that area, or today's limit is reached." };
+}
+
+/**
+ * Assign by area (2026-12-21, owner): one employee, any mix of whole regions (North / East / South / West DFW) and
+ * places (cities; Dallas by North / East / South). Refuses places that are another employee's area or where another
+ * employee already has businesses — unless "share" is ticked. Optionally saves them as this employee's areas.
+ */
+export async function assignPlacesAction(_: FormState, form: FormData): Promise<FormState> {
+  const u = await admin();
+  const campaignId = t(form, "campaignId", 40); const empId = t(form, "employee", 40);
+  if (!uuid(campaignId)) return { error: "Choose a campaign." };
+  if (!uuid(empId)) return { error: "Choose an employee." };
+  const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, empId) });
+  if (!e || e.status !== "active") return { error: "That employee isn't active." };
+  const regions = form.getAll("regions").map(String).filter((r) => REGIONS.some((x) => x.id === r)) as RegionId[];
+  const picked = form.getAll("places").map((x) => String(x).trim().slice(0, 80)).filter(Boolean);
+  if (!regions.length && !picked.length) return { error: "Tick at least one region or city." };
+  const emps = await employeesFor(campaignId);
+  const board = await areaBoard(campaignId, emps);
+  const want = new Map<string, (typeof board.places)[number]>();
+  for (const p of board.places) if (regions.includes(p.region) || picked.some((x) => x.toLowerCase() === p.key.toLowerCase())) want.set(p.key.toLowerCase(), p);
+  if (!want.size) return { error: "There are no businesses in what you ticked." };
+  const share = form.get("share") === "1";
+  const clashes = [...want.values()].map((p) => {
+    if (p.claimedBy && p.claimedBy.id !== empId) return `${p.key} is ${p.claimedBy.name}'s area`;
+    const other = p.held.find((h) => h.id !== empId);
+    return other ? `${other.name} already has ${other.n} in ${p.key}` : null;
+  }).filter((x): x is string => !!x);
+  if (clashes.length && !share) return { error: `Nothing was assigned so work isn't doubled up: ${clashes.slice(0, 6).join("; ")}${clashes.length > 6 ? ` and ${clashes.length - 6} more` : ""}. Untick those, or tick "Share these places anyway".` };
+  const raw = t(form, "count", 5);
+  const count = raw ? Math.max(1, Math.min(5000, parseInt(raw, 10) || 0)) : 100000;
+  const places = [...want.values()].map((p) => p.key);
+  // Shared places are allowed only when the admin ticked Share; everything else stays out of other employees' areas.
+  const got = await assignTo(campaignId, empId, count, { places }, { share });
+  let saved = false;
+  if (form.get("save") === "1") {
+    const keep = new Set(e.cities.map((x) => x.toLowerCase()));
+    const next = [...e.cities];
+    // Never save something that's another employee's area (sharing work is fine; sharing the area isn't).
+    const otherOwns = (p: { claimedBy: { id: string } | null }) => !!p.claimedBy && p.claimedBy.id !== empId;
+    const wholeRegion = regions.filter((r) => !board.places.some((p) => p.region === r && otherOwns(p)));
+    for (const r of wholeRegion) if (!keep.has(regionToken(r))) { next.push(regionToken(r)); keep.add(regionToken(r)); }
+    for (const p of [...want.values()].filter((p) => !wholeRegion.includes(p.region) && !otherOwns(p))) if (!keep.has(p.key.toLowerCase())) { next.push(p.key); keep.add(p.key.toLowerCase()); }
+    if (next.length !== e.cities.length) { await db.update(coEmployees).set({ cities: next }).where(eq(coEmployees.id, empId)); saved = true; }
+  }
+  await log(u.id, "assign_places", "co_employee", empId, { regions, places, count: raw || "all", share, got, saved });
+  done();
+  const area = [...regions.map(regionLabel), ...picked].join(", ");
+  return { ok: `${got ? `Assigned ${got} businesses to ${e.firstName} (${area}).` : "Nothing new was assigned — everything ready there is already handed out, or today's limit is reached."}${saved ? ` Saved as ${e.firstName}'s area${regions.length + picked.length > 1 ? "s" : ""}.` : ""}` };
+}
+
+/** Remove one saved area (a region or a place) from an employee. Businesses already on their list stay. */
+export async function removeEmployeeArea(_: FormState, form: FormData): Promise<FormState> {
+  const u = await admin();
+  const id = t(form, "id", 40); const area = t(form, "area", 100);
+  const e = await db.query.coEmployees.findFirst({ where: eq(coEmployees.id, id) });
+  if (!e) return { error: "Employee not found." };
+  const next = e.cities.filter((x) => x.toLowerCase() !== area.toLowerCase());
+  await db.update(coEmployees).set({ cities: next }).where(eq(coEmployees.id, id));
+  await log(u.id, "employee_area_removed", "co_employee", id, { area });
+  done();
+  return { ok: `Removed ${areaText([area])} from ${e.firstName}'s areas. Businesses already on their list stay with them.` };
 }
 
 export async function reassignAction(_: FormState, form: FormData): Promise<FormState> {

@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { relayLabel } from "@/lib/relay";
 import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -39,9 +38,9 @@ export default async function StoreQr({ params }: { params: Promise<{ code: stri
             {cards.map((c) => (
               <div key={c.pass_code} className="card" style={{ gap: 10, border: "1.5px solid #3A3A3A" }}>
                 <span className="eyebrow">For students</span>
-                <b className="disp h3" style={{ margin: 0 }}>{relayLabel(c.pass_label)}</b>
-                <span className="small">{c.count === 1 ? "A one-of-a-kind GRANTED card" : `${Math.max(0, c.count - c.claimed)} of ${c.count} claims left`}</span>
-                <Link className="btn" href={`/gc/${c.pass_code}`}>Claim {relayLabel(c.pass_label)}</Link>
+                {/* Every card reads the same here — a Golden Card is never named before it's on the account (owner, 2026-12-20). */}
+                <b className="disp h3" style={{ margin: 0 }}>GRANTED Black Card</b>
+                <Link className="btn" href={`/gc/${c.pass_code}`}>Claim this card</Link>
               </div>
             ))}
             {!cards.length && <Link className="btn ghost" href="/live">Open Nearest LIVE</Link>}

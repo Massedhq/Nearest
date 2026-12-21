@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
 import { db, coEmployees, coSessions, coLoginAttempts, coBusinesses, coCallReports } from "@/db";
 import { coPage } from "@/lib/co/page";
-import { performance } from "@/lib/co/admin";
+import { performance, employeesFor } from "@/lib/co/admin";
+import { areaBoard, areasForForm, areaText } from "@/lib/co/areas";
+import { AreaPicker } from "@/components/co/AreaPicker";
 import { CoShell } from "@/components/co/CoShell";
 import { ActionForm } from "@/components/ActionForm";
 import { CodeForm } from "@/components/co/CodeForm";
@@ -31,6 +33,8 @@ export default async function Employee({ params }: { params: Promise<{ id: strin
     db.select().from(coCallReports).where(eq(coCallReports.employeeId, id)).orderBy(desc(coCallReports.submittedAt)).limit(10),
   ]);
   const p = perf;
+  const board = await areaBoard(e.campaignId ?? campaign.id, await employeesFor(e.campaignId ?? campaign.id));
+  const myAreas = areasForForm(e.cities);
   const live = sessions.filter((s) => !s.endedAt && s.expiresAt > new Date());
   const stat = (l: string, v: string | number, hint?: string) => <div key={l} className="card" style={{ gap: 4 }}><span className="xs muted">{l}</span><span className="stat">{v}</span>{hint && <span className="xs muted">{hint}</span>}</div>;
   return (
@@ -93,10 +97,10 @@ export default async function Employee({ params }: { params: Promise<{ id: strin
               <label className="col g4 xs">Country<input className="field" name="country" defaultValue={e.country ?? ""} /></label>
               <label className="col g4 xs">Time zone<select className="field" name="timeZone" defaultValue={e.timeZone}>{[...new Set([e.timeZone, ...TZS])].map((z) => <option key={z}>{z}</option>)}</select></label>
               <label className="col g4 xs">Campaign<select className="field" name="campaignId" defaultValue={e.campaignId ?? ""}>{campaigns.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-              <label className="col g4 xs">Cities<input className="field" name="cities" defaultValue={e.cities.join(", ")} /></label>
               <label className="col g4 xs">Start<input className="field" type="date" name="startsOn" defaultValue={e.startsOn ?? ""} /></label>
               <label className="col g4 xs">End<input className="field" type="date" name="endsOn" defaultValue={e.endsOn ?? ""} /></label>
               <label className="col g4 xs">Access number expires<input className="field" type="date" name="codeExpires" defaultValue={e.codeExpiresAt ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(e.codeExpiresAt) : ""} /></label>
+              <AreaPicker regions={board.regions} checked={myAreas.regions} places={myAreas.places} employeeId={e.id} />
             </div>
           </ActionForm>
         </section>

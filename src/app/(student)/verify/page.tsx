@@ -11,8 +11,8 @@ import { saveSchool, requestSchool } from "@/app/verify-actions";
 
 export const metadata = { title: "Your school" };
 
-export default async function VerifySchool({ searchParams }: { searchParams: Promise<{ renew?: string }> }) {
-  const { renew } = await searchParams;
+export default async function VerifySchool({ searchParams }: { searchParams: Promise<{ renew?: string; change?: string }> }) {
+  const { renew, change } = await searchParams;
   const { profile } = await requireStudent();
   if (profile.verificationStatus === "verified") redirect("/home");
   // Only the student's current school is loaded here; the picker loads places step by step.
@@ -26,6 +26,27 @@ export default async function VerifySchool({ searchParams }: { searchParams: Pro
         .where(eq(schools.id, profile.schoolId))
         .limit(1))[0] ?? null
     : null;
+  // School already chosen when they voted (claimVote copies it): don't ask again — just the graduation year,
+  // with a link to change the school (owner, 2026-12-20).
+  if (initial && !renew && change !== "1") return (
+    <div className="scr">
+      <TopBar />
+      <div className="body">
+        <Steps at={2} />
+        <h1 className="disp h1">When do you graduate?</h1>
+        <div className="card small" style={{ gap: 2 }}>
+          <span className="xs muted">Your school</span>
+          <span className="b">{initial.name}</span>
+          <span className="muted">{initial.city}{initial.state ? `, ${initial.state}` : ""}</span>
+        </div>
+        <ActionForm action={saveSchool} submitLabel="Continue">
+          <input type="hidden" name="schoolId" value={initial.id} />
+          <GradYears value={profile.graduationYear} />
+        </ActionForm>
+        <a className="link small" href="/verify?change=1">Not your school? Change it</a>
+      </div>
+    </div>
+  );
   return (
     <div className="scr">
       <TopBar />

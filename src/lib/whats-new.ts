@@ -94,6 +94,19 @@ export const UPDATES: Update[] = [
       admin: { title: "New Links tab", body: "All links lists every Nearest address with Copy and Open. GRANTED cards walkthrough shows the Golden and Black Card start to finish.", href: "/admin/links" },
     },
   },
+  {
+    id: "2026-12-20-golden-hidden", date: "2026-12-20",
+    audience: {
+      student: { title: "Fewer steps after you vote", body: "If you picked your school when you voted, verifying now only asks your graduation year.", href: "/guide" },
+      admin: { title: "Golden Tickets stay hidden", body: "A Golden Card now reads as a Black Card everywhere until it's on the student's account. The verify step no longer asks for the school again after a vote.", href: "/admin/guide" },
+    },
+  },
+  {
+    id: "2026-12-21-co-areas", date: "2026-12-21",
+    audience: {
+      admin: { title: "Campaign Outreach areas", body: "Call Assignments now shows who has which area and lets you assign North, East, South or West DFW and several cities at once — without doubling up anyone's work.", href: "/admin/co/assignments#areas" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

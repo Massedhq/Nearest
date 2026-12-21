@@ -104,8 +104,8 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
   if (step === "start") return (
     <div className="body" style={{ gap: 16, maxWidth: 480, margin: "0 auto", width: "100%" }}>
       <Head />
-      <span className="eyebrow" style={{ textAlign: "center" }}>{poster ? "Vote to bring student prices to your city" : gift ? "Nearest GRANTED — Parent Gift" : gold ? `Nearest GRANTED ${goldName ?? "Black Card"}` : "Nearest GRANTED Certificate Voucher"}</span>
-      {gold && !goldMessage && <span className="xs muted" style={{ textAlign: "center" }}>{goldName === "Golden Card" ? "Vote, then create your free account (or sign in) and verify. Then the store releases the Golden Card to you and its value goes on your account." : "Vote, then create your free account (or sign in) to receive your Black Card reward. Then pass the card to another student."}</span>}
+      <span className="eyebrow" style={{ textAlign: "center" }}>{poster ? "Vote to bring student prices to your city" : gift ? "Nearest GRANTED — Parent Gift" : gold ? "Nearest GRANTED Black Card" : "Nearest GRANTED Certificate Voucher"}</span>
+      {gold && !goldMessage && <span className="xs muted" style={{ textAlign: "center" }}>Vote, then create your free account (or sign in) to receive your Black Card reward. Then pass the card to another student.</span>}
       {goldMessage && <div className="lightbox" role="status" style={{ gap: 4, textAlign: "center" }}><b>{goldMessage.title}</b>{goldMessage.body && <span className="xs">{goldMessage.body}</span>}</div>}
       {gift && <span className="xs muted" style={{ textAlign: "center" }}>A free-service gift for you — vote, then create your free account to receive it.</span>}
       {giftEnded && <span className="xs muted" style={{ textAlign: "center" }}>This gift card&apos;s campaign has ended. You can still vote and create your free Nearest account.</span>}

@@ -3,7 +3,9 @@ import { coPage } from "@/lib/co/page";
 import { CoShell } from "@/components/co/CoShell";
 import { CodeForm } from "@/components/co/CodeForm";
 import { createEmployee, workAsCaller } from "@/app/admin/co-actions";
-import { performance } from "@/lib/co/admin";
+import { performance, employeesFor } from "@/lib/co/admin";
+import { areaBoard, areaText } from "@/lib/co/areas";
+import { AreaPicker } from "@/components/co/AreaPicker";
 import { TRIAL, EMP_STATUS } from "@/lib/co/constants";
 
 export const metadata = { title: "Employee Management" };
@@ -14,6 +16,7 @@ const TZS = ["America/Chicago", "America/New_York", "America/Denver", "America/L
 export default async function Employees() {
   const { campaign, campaigns } = await coPage();
   const rows = await performance(null);
+  const board = await areaBoard(campaign.id, await employeesFor(campaign.id));
   const fmt = (d: Date | null) => (d ? d.toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
   return (
     <CoShell active="employees" title="Employee Management" campaign={campaign} campaigns={campaigns} back="/admin/co/employees">
@@ -30,7 +33,7 @@ export default async function Employees() {
           {rows.map(({ e, assigned, completed, confirmed, followUpsPending }) => (
             <tr key={e.id}>
               <td className="b">{e.employeeNo}</td><td>{e.firstName} {e.lastName}{e.adminUserId && <span className="tag" style={{ marginLeft: 6 }}>Owner</span>}<div className="xs muted">{e.adminUserId ? "Signs in from admin" : `${e.country ?? ""} · ${e.timeZone}`}</div></td>
-              <td className="xs">{campaigns.find((x) => x.id === e.campaignId)?.name ?? "—"}<div className="muted">{e.cities.join(", ")}</div></td>
+              <td className="xs">{campaigns.find((x) => x.id === e.campaignId)?.name ?? "—"}<div className="muted">{areaText(e.cities)}</div></td>
               <td><span className="tag">{TRIAL[e.trialStatus]}</span></td>
               <td><span className={`tag ${e.status === "active" ? "ok" : "bad"}`}>{EMP_STATUS[e.status]}</span>{e.codeExpiresAt && <div className="xs muted">Number expires {e.codeExpiresAt.toLocaleDateString("en-US", { timeZone: "America/Chicago" })}</div>}</td>
               <td>{assigned}</td><td>{completed}</td><td>{confirmed}</td><td>{followUpsPending}</td><td className="xs">{fmt(e.lastActiveAt)}</td>
@@ -50,10 +53,10 @@ export default async function Employees() {
             <label className="col g4 xs">Country<input className="field" name="country" placeholder="United States" /></label>
             <label className="col g4 xs">Time zone<select className="field" name="timeZone" defaultValue="America/Chicago">{TZS.map((z) => <option key={z}>{z}</option>)}</select></label>
             <label className="col g4 xs">Campaign<select className="field" name="campaignId" defaultValue={campaign.id}>{campaigns.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-            <label className="col g4 xs">Assigned cities (comma separated, optional)<input className="field" name="cities" placeholder="Frisco, McKinney, Allen" /></label>
             <label className="col g4 xs">Employment start<input className="field" type="date" name="startsOn" /></label>
             <label className="col g4 xs">Employment end<input className="field" type="date" name="endsOn" /></label>
             <label className="col g4 xs">Access number expires (optional)<input className="field" type="date" name="codeExpires" /></label>
+            <AreaPicker regions={board.regions} />
           </div>
         </CodeForm>
       </section>

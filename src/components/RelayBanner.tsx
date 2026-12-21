@@ -40,10 +40,14 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
   const r = await myRelay(userId, audience);
   const ctx = r.hold ? null : await relayContext(userId, audience);
   if (!live && !r.hold && !ctx) return null;
-  const isGold = (ctx?.label ?? r.hold?.label ?? "").startsWith("GOLD "); // a Golden Card (2026-12-06) — same steps, its own name
-  const name = isGold ? "Golden Card" : CARD_NAME[audience];
+  // A Golden Card looks and reads exactly like a Black Card until it's on the student's account (owner, 2026-12-20):
+  // the name, label and claims only show as Golden once the claim is done (status confirmed/last).
+  const isGold = (ctx?.label ?? r.hold?.label ?? "").startsWith("GOLD ");
+  const revealed = isGold && !!r.hold && (r.hold.status === "confirmed" || r.hold.status === "last");
+  const hidden = isGold && !revealed;
+  const name = revealed ? "Golden Card" : CARD_NAME[audience];
   const next = audience === "student" ? "student" : "professional";
-  const reward = audience === "student" ? (isGold ? "Golden Card reward" : "Black Card reward") : "guaranteed spot";
+  const reward = audience === "student" ? (revealed ? "Golden Card reward" : "Black Card reward") : "guaranteed spot";
   const h = r.hold;
 
   if (h?.status === "holding") {
@@ -99,13 +103,13 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
   if (h?.status === "linked") {
     return (
       <section className="card" style={GOLD}>
-        <span className="eyebrow">{h.label}</span>
+        <span className="eyebrow">{hidden ? "GRANTED Black Card" : h.label}</span>
         {h.waitingApproval
           ? <><b>Waiting for the card holder to approve</b><span className="small">They got a message on their phone. Ask them to open Nearest and tap &ldquo;Yes, approve&rdquo;.</span></>
           : <><b>Finish registering to claim your {name}</b>
               <span className="small">Complete your registration and verification{h.verifyBy ? <> by <b>{when(h.verifyBy)}</b></> : null}. {audience === "pro" ? "Your guaranteed spot is held for you while you finish." : ""}</span>
               {!r.ready.ready && r.ready.href && <Link className="btn sm" style={{ width: "auto", alignSelf: "flex-start" }} href={r.ready.href}>{r.ready.missing}</Link>}</>}
-        <ClaimsLeft total={h.total} claimed={h.claimed} />
+        {!hidden && <ClaimsLeft total={h.total} claimed={h.claimed} />}
       </section>
     );
   }
@@ -131,7 +135,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
         {/* The release screen never names the card (Black or Golden) — the store just sees "Ready for Card" (owner, 2026-12-06). */}
         <b className="disp h3" style={{ margin: 0 }}>Your card is waiting</b>
         <span className="small">Waiting at <b>{ctx.pickup}</b>{ctx.city ? ` · ${ctx.city}` : ""}</span>
-        <ClaimsLeft total={ctx.total} claimed={ctx.claimed} />
+        {/* No claims count here: a Golden Card (1 claim) would stand out from a Black Card (owner, 2026-12-20). */}
         {r.ready.ready || audience === "pro" ? (
           <ActionForm action={releaseRelayCard} submitLabel="Verified — release the card">
             <input type="hidden" name="pickup" value={ctx.pickupId} />
@@ -161,7 +165,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
   return (
     <section className="card" style={{ gap: 10 }}>
       <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
-        <span className="eyebrow">GRANTED {audience === "student" ? (isGold ? "Golden Card" : "Black Card") : "Platinum"}</span>
+        <span className="eyebrow">GRANTED {audience === "student" ? "Black Card" : "Platinum"}</span>
         {r.ready.ready ? <span className="tag ok">Ready for Card</span> : <span className="tag warn">Not ready yet</span>}
       </div>
       <span className="small">Find a {name} waiting at a store near you on <Link className="link" href="/live">Nearest LIVE</Link>, then scan the store&apos;s Nearest QR when you get there.{!r.ready.ready && r.ready.href ? <> First, <Link className="link" href={r.ready.href}>{(r.ready.missing ?? "").replace(/\.$/, "").toLowerCase()}</Link>.</> : null}</span>
