@@ -81,6 +81,8 @@ export async function buildCallSheet(employeeId: string) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Nearest"; wb.created = new Date();
 
+  // The business list is the FIRST tab, so it's what opens (phones show only the first tab until you switch).
+  const ws = wb.addWorksheet("Call List", { views: [{ state: "frozen", xSplit: 4, ySplit: 1 }], properties: { tabColor: { argb: "FFE8C24A" } } });
   // ── How to fill it in ──
   const how = wb.addWorksheet("Start here", { properties: { tabColor: { argb: "FF10271D" } } });
   how.getColumn(1).width = 110;
@@ -131,7 +133,6 @@ export async function buildCallSheet(employeeId: string) {
   });
 
   // ── Call List ──
-  const ws = wb.addWorksheet("Call List", { views: [{ state: "frozen", xSplit: 4, ySplit: 1 }], properties: { tabColor: { argb: "FFE8C24A" } } });
   ws.columns = COLS.map((c) => ({ header: c.header, key: c.key, width: c.width }));
   const head = ws.getRow(1);
   head.height = 34;
