@@ -407,3 +407,6 @@ html:has(.co) .powered a{color:#6B665E}
 .co .codein{font-size:28px!important;letter-spacing:.3em;text-align:center}
 .co table.t{width:100%;border-collapse:collapse;font-size:14px}
 .co table.t th,.co table.t td{text-align:left;padding:8px;border-bottom:1px solid #EFEDE7;vertical-align:top}
+.co .cotabs{display:flex;gap:6px;flex-wrap:wrap}
+.co .cotab{font:700 13px var(--font-body),sans-serif;border-radius:999px;padding:8px 14px;border:1px solid #9FB5A6;background:#fff;color:#10271D;cursor:pointer;text-align:left}
+.co .cotab.on{background:#10271D;color:#fff;border-color:#10271D}

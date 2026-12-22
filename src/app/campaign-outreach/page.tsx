@@ -7,6 +7,8 @@ import { CopyText } from "@/components/CopyText";
 import { LoginForm } from "./LoginForm";
 import { CoHeader } from "./Header";
 import { CallReportForm } from "./CallReportForm";
+import { ScriptTabs } from "@/components/co/ScriptTabs";
+import { RELEASE_STOP_SCRIPT, RELEASE_STOP_TITLE } from "@/lib/co/alt-script";
 
 export const dynamic = "force-dynamic";
 
@@ -78,10 +80,13 @@ export default async function Workspace({ searchParams }: { searchParams: Promis
                   <div className="row"><span>{fullAddress(current) || <span className="na">Address not available</span>}</span>{fullAddress(current) && <CopyText text={fullAddress(current)} label="Copy Address" />}</div>
                 </section>
                 <section className="card" aria-labelledby="h-script">
-                  <h3 id="h-script">Approved campaign phone script{script ? ` · v${script.version}` : ""}</h3>
-                  {!script ? <p className="muted" style={{ margin: 0 }}>No published script yet.</p> : SCRIPT_SECTIONS.filter((s) => script.sections[s.key]).map((s, i) => (
-                    <details key={s.key} className="sec" open={i < 2}><summary>{s.label}</summary><div className="script">{script.sections[s.key].replaceAll("[Your Name]", e.firstName).replaceAll("[Caller’s Name]", e.firstName).replaceAll("[Employee Name]", e.firstName)}</div></details>
-                  ))}
+                  <h3 id="h-script">Phone scripts</h3>
+                  <ScriptTabs tabs={[
+                    { label: `Approved campaign phone script${script ? ` · v${script.version}` : ""}`, body: !script ? <p className="muted" style={{ margin: 0 }}>No published script yet.</p> : SCRIPT_SECTIONS.filter((s) => script.sections[s.key]).map((s, i) => (
+                      <details key={s.key} className="sec" open={i < 2}><summary>{s.label}</summary><div className="script">{script.sections[s.key].replaceAll("[Your Name]", e.firstName).replaceAll("[Caller’s Name]", e.firstName).replaceAll("[Employee Name]", e.firstName)}</div></details>
+                    )) },
+                    { label: RELEASE_STOP_TITLE, body: <><div className="script">{RELEASE_STOP_SCRIPT.replaceAll("[Name]", e.firstName)}</div><div><CopyText text={RELEASE_STOP_SCRIPT.replaceAll("[Name]", e.firstName)} label="Copy script" /></div></> },
+                  ]} />
                 </section>
                 <section className="card" aria-labelledby="h-details">
                   <h3 id="h-details">Business details</h3>

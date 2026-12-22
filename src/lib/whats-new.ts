@@ -172,6 +172,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Campaign Outreach: script up top, buttons readable", body: "In the calling workspace the phone script now sits right under the business name and phone number, and the Save, Copy and Next buttons show their words clearly.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-22-co-release-stop-script", date: "2026-12-22",
+    audience: {
+      admin: { title: "Campaign Outreach: second phone script", body: "Callers now see two script tabs: the approved campaign script and the Black Card Release Stop script. They can open whichever they're comfortable using.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */
