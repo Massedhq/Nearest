@@ -41,9 +41,9 @@ export default async function Welcome() {
           <Image src="/brand/nearest-wordmark.png" alt="Nearest" width={380} height={253} priority style={{ width: "100%", maxWidth: 380, height: "auto" }} />
           <span className="sr-only"> — Student Beauty, Wellness &amp; Self-Care Booking Platform</span>
         </h1>
-        <p className="disp" style={{ fontSize: 24, textAlign: "center", margin: "-8px 0 0", fontStyle: "italic" }}>Find who&apos;s available near you.</p>
+        <p className="disp" style={{ fontSize: 24, textAlign: "center", margin: "-8px 0 0", fontStyle: "italic" }}>The destination for student-priced services.</p>
         <p className="muted small" style={{ textAlign: "center", margin: "14px 0 0", maxWidth: 290 }}>
-          Book, pay and finish your appointment in one place.
+          Beauty, grooming and wellness. Book local professionals at student-friendly prices.
         </p>
       </div>
       <div className="body" style={{ flex: "none", gap: 12 }}>

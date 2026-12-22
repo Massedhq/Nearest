@@ -47,7 +47,8 @@ export function CallSheet({ id, first, count, upload, linkAction }: { id: string
     <section className="card col g8" id="call-sheet">
       <span className="b">Call sheet (for callers who work from a spreadsheet)</span>
       <span className="xs muted">Send {first} their private call sheet link once. Every time they open it, the Excel sheet is made from the {count} business{count === 1 ? "" : "es"} assigned to them right now — anything you assign later is added automatically, so you never send a new file. They upload the filled-in sheet on the same page and every row is saved as a call report. Uploading the same rows twice saves them once.</span>
-      {!link ? <button className="btn sm" type="button" disabled={busy} onClick={() => get(false)}>{busy ? "Getting the link…" : "Show their call sheet link"}</button> : (
+      <a className="btn sm" href={`/api/admin/co/call-sheet/${id}`}>Download call sheet (Excel)</a>
+      {!link ? <button className="btn ghost sm" type="button" disabled={busy} onClick={() => get(false)}>{busy ? "Getting the link…" : "Show their call sheet link"}</button> : (
         <div className="col g8">
           <code className="xs" style={{ overflowWrap: "anywhere" }}>{link}</code>
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -60,9 +61,8 @@ export function CallSheet({ id, first, count, upload, linkAction }: { id: string
       )}
       {msg && <span className="xs" role="status">{msg}</span>}
       <details className="col g8">
-        <summary className="xs b">Download or upload it yourself</summary>
+        <summary className="xs b">Upload a finished sheet yourself</summary>
         <div className="col g8" style={{ marginTop: 8 }}>
-          <a className="btn ghost sm" href={`/api/admin/co/call-sheet/${id}`}>Download call sheet (Excel)</a>
           <SheetUpload fields={{ id }} upload={upload} />
         </div>
       </details>
