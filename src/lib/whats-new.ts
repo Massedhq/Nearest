@@ -166,6 +166,12 @@ export const UPDATES: Update[] = [
       admin: { title: "New: Target List", body: "A new Target List section in the admin menu lists school districts, colleges, cities, counties, state and federal agencies, workforce boards and community organizations with their purchasing office and person in charge. Track status, notes and follow-up days, or download it as a spreadsheet.", href: "/admin/targets" },
     },
   },
+  {
+    id: "2026-12-22-co-script-buttons", date: "2026-12-22",
+    audience: {
+      admin: { title: "Campaign Outreach: script up top, buttons readable", body: "In the calling workspace the phone script now sits right under the business name and phone number, and the Save, Copy and Next buttons show their words clearly.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

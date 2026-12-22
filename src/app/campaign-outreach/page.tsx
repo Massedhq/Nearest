@@ -76,6 +76,15 @@ export default async function Workspace({ searchParams }: { searchParams: Promis
                     {current.phone && <CopyText text={current.phone} label="Copy Phone Number" />}
                   </div>
                   <div className="row"><span>{fullAddress(current) || <span className="na">Address not available</span>}</span>{fullAddress(current) && <CopyText text={fullAddress(current)} label="Copy Address" />}</div>
+                </section>
+                <section className="card" aria-labelledby="h-script">
+                  <h3 id="h-script">Approved campaign phone script{script ? ` · v${script.version}` : ""}</h3>
+                  {!script ? <p className="muted" style={{ margin: 0 }}>No published script yet.</p> : SCRIPT_SECTIONS.filter((s) => script.sections[s.key]).map((s, i) => (
+                    <details key={s.key} className="sec" open={i < 2}><summary>{s.label}</summary><div className="script">{script.sections[s.key].replaceAll("[Your Name]", e.firstName).replaceAll("[Caller’s Name]", e.firstName).replaceAll("[Employee Name]", e.firstName)}</div></details>
+                  ))}
+                </section>
+                <section className="card" aria-labelledby="h-details">
+                  <h3 id="h-details">Business details</h3>
                   <dl className="kv">
                     <dt>Business ID</dt><dd>{current.businessId}</dd><dt>Campaign</dt><dd>{c?.name}</dd>
                     <dt>Street address</dt><dd>{val(current.street)}</dd><dt>Suite or unit</dt><dd>{val(current.suite, "None listed")}</dd>
@@ -87,12 +96,6 @@ export default async function Workspace({ searchParams }: { searchParams: Promis
                     <dt>Location check</dt><dd>{VERIFY[current.verifyStatus]}</dd>
                     {current.notes && <><dt>Notes</dt><dd>{current.notes}</dd></>}
                   </dl>
-                </section>
-                <section className="card" aria-labelledby="h-script">
-                  <h3 id="h-script">Approved campaign phone script{script ? ` · v${script.version}` : ""}</h3>
-                  {!script ? <p className="muted" style={{ margin: 0 }}>No published script yet.</p> : SCRIPT_SECTIONS.filter((s) => script.sections[s.key]).map((s, i) => (
-                    <details key={s.key} className="sec" open={i < 2}><summary>{s.label}</summary><div className="script">{script.sections[s.key].replaceAll("[Your Name]", e.firstName).replaceAll("[Caller’s Name]", e.firstName).replaceAll("[Employee Name]", e.firstName)}</div></details>
-                  ))}
                 </section>
                 <section className="card" aria-labelledby="h-points">
                   <h3 id="h-points">What participating businesses need to know</h3>

@@ -381,9 +381,10 @@ html:has(.co) .powered a{color:#6B665E}
 .co .kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 12px;font-size:14px}
 .co .kv dt{color:#6B665E}.co .kv dd{margin:0;overflow-wrap:anywhere}
 .co .na{color:#9A948A;font-style:italic}
-.co .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;padding:11px 16px;font:700 14px var(--font-body),sans-serif;background:#10271D;color:#fff;cursor:pointer;text-decoration:none}
+.co .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;padding:11px 16px;min-height:0;width:auto;font:700 14px var(--font-body),sans-serif;letter-spacing:normal;text-transform:none;background:#10271D;color:#fff!important;cursor:pointer;text-decoration:none}
 .co .btn:disabled{opacity:.5;cursor:default}
-.co .btn.ghost{background:#fff;color:#10271D;border:1px solid #C9D6CD}
+.co .btn.ghost{background:#fff;color:#10271D!important;border:1px solid #9FB5A6}
+.co .btn.sm{padding:8px 12px;font-size:13px;min-height:0}
 .co .btn.big{padding:14px 18px;font-size:16px}
 .co label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:#3D3A35}
 .co input[type=text],.co input[type=tel],.co input[type=email],.co input[type=date],.co input[type=time],.co input[type=number],.co input[type=password],.co select,.co textarea{width:100%;font:15px var(--font-body),sans-serif;color:#141414;background:#fff;border:1px solid #D6D1C7;border-radius:10px;padding:10px 12px}
