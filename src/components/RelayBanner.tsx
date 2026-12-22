@@ -6,10 +6,9 @@ import { CopyText } from "@/components/CopyText";
 import { RelayHere } from "@/components/RelayHere";
 import { CARD_NAME, myRelay, passSuggestions, relayContext, type Audience } from "@/lib/relay";
 import { PRO_PASS_TIPS, STUDENT_PASS_TIPS } from "@/lib/relay-copy";
-import { answerRelay, passRelayCard, releaseRelayCard } from "@/app/relay-actions";
+import { answerRelay, passRelayCard } from "@/app/relay-actions";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const F = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="field"><label>{label}</label>{children}</div>;
 const GOLD = { gap: 10, border: "1.5px solid #E3C58A" } as const;
 
 /** Claims used / left on this card, with a bar (STEP 14 — the card's own limit, never a fixed 10). */
@@ -32,8 +31,8 @@ const Done = ({ text }: { text: string }) => <div className="card small" style={
  * Black Card relay box (2026-12-03, owner; was "Gold") — top of the student's Account + Cards. Platinum (pros) was removed
  * from the campaign 2026-12-05, so the pro Home no longer shows it.
  * In order of what the person needs: the holder's Approve request → holding the card (Pass the card, claims left,
- * backup code) → a scan waiting for approval / finishing registration → done. With no card yet, the card they scanned
- * (cookie) decides: waiting at a store → the employee releases it here; being passed → share location.
+ * backup code) → a scan waiting for approval / finishing registration → done. With no card yet, the card they tapped or
+ * typed in (cookie) decides: nobody has it → "Activate my card" (2026-12-22, no store PIN); being passed → share location.
  */
 export async function RelayBanner({ userId, audience }: { userId: string; audience: Audience }) {
   const live = (await db.execute(sql`select 1 from pass_campaigns where kind = ${audience === "student" ? "gold" : "platinum"} and status = 'active' limit 1`)).rows.length > 0;
@@ -124,26 +123,20 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
     );
   }
 
-  // The card they scanned is waiting at a store: the employee releases it right here.
+  // The card they tapped or typed in, nobody holding it yet: "Activate my card" (2026-12-22 — no store employee or secret number).
   if (ctx?.mode === "release") {
     return (
       <section className="card" style={GOLD}>
         <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
           <span className="eyebrow">Nearest GRANTED</span>
-          {r.ready.ready || audience === "pro" ? <span className="tag ok">Ready for Card</span> : <span className="tag warn">Not ready yet</span>}
+          {r.ready.ready || audience === "pro" ? <span className="tag ok">Ready to activate</span> : <span className="tag warn">Not ready yet</span>}
         </div>
-        {/* The release screen never names the card (Black or Golden) — the store just sees "Ready for Card" (owner, 2026-12-06). */}
-        <b className="disp h3" style={{ margin: 0 }}>Your card is waiting</b>
-        <span className="small">Waiting at <b>{ctx.pickup}</b>{ctx.city ? ` · ${ctx.city}` : ""}</span>
-        {/* No claims count here: a Golden Card (1 claim) would stand out from a Black Card (owner, 2026-12-20). */}
-        {r.ready.ready || audience === "pro" ? (
-          <ActionForm action={releaseRelayCard} submitLabel="Verified — release the card">
-            <input type="hidden" name="pickup" value={ctx.pickupId} />
-            <b className="small">Store employee: release the card</b>
-            <F label="Secret number"><input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} required /></F>
-            <span className="xs muted">Employees: check that this screen says &ldquo;Ready for Card&rdquo;, type your store&apos;s secret number, then hand over the card.</span>
-          </ActionForm>
-        ) : <Link className="btn" href={r.ready.href ?? "/verify"}>{r.ready.missing ?? "Verify you're a student"}</Link>}
+        {/* Never names the card (Black or Golden) and shows no claims count — a Golden Card stays hidden until it's activated. */}
+        <b className="disp h3" style={{ margin: 0 }}>Your card is saved</b>
+        {ctx.pickup && <span className="small">From <b>{ctx.pickup}</b>{ctx.city ? ` · ${ctx.city}` : ""}</span>}
+        {r.ready.ready || audience === "pro"
+          ? <><span className="small">Activate it to see your reward.</span><RelayHere mode="activate" label="this card" needSpot={!ctx.pickupId} /></>
+          : <><span className="small">Verify you&apos;re a student, then come back here and tap Activate.</span><Link className="btn" href={r.ready.href ?? "/verify"}>{r.ready.missing ?? "Finish verifying to activate"}</Link></>}
       </section>
     );
   }
@@ -168,7 +161,7 @@ export async function RelayBanner({ userId, audience }: { userId: string; audien
         <span className="eyebrow">GRANTED {audience === "student" ? "Black Card" : "Platinum"}</span>
         {r.ready.ready ? <span className="tag ok">Ready for Card</span> : <span className="tag warn">Not ready yet</span>}
       </div>
-      <span className="small">Find a {name} waiting at a store near you on <Link className="link" href="/live">Nearest LIVE</Link>, then scan the store&apos;s Nearest QR when you get there.{!r.ready.ready && r.ready.href ? <> First, <Link className="link" href={r.ready.href}>{(r.ready.missing ?? "").replace(/\.$/, "").toLowerCase()}</Link>.</> : null}</span>
+      <span className="small">Got a GRANTED card? Tap it to your phone, or type its number and code on your <Link className="link" href="/cards">Cards</Link> page. Find one waiting near you on <Link className="link" href="/live">Nearest LIVE</Link>.{!r.ready.ready && r.ready.href ? <> First, <Link className="link" href={r.ready.href}>{(r.ready.missing ?? "").replace(/\.$/, "").toLowerCase()}</Link>.</> : null}</span>
       <details><summary className="link small">Someone handed you the card? Enter their code</summary>
         <RelayHere mode="code" label={`the ${name}`} />
       </details>

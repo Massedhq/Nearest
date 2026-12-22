@@ -11,6 +11,16 @@ type FormState = { error?: string; ok?: string };
 /** Save a Nearest Card on the signed-in student's account (Cards & activations, checkout, or a booking waiting for payment). Never applies it. */
 export async function addNearestCard(_: FormState, form: FormData): Promise<FormState> {
   const { user } = await requireBrowsingStudent();
+  // GRANTED Black / Golden Card (2026-12-22): tapped (signed key) or typed — saved on this phone, then "Activate my card" above.
+  const { relayCardFromEntry, rememberCard } = await import("@/lib/card-tap");
+  const tap = String(form.get("tap") ?? "");
+  const relay = await relayCardFromEntry({ number: String(form.get("number") ?? "").replace(/\D/g, ""), code: String(form.get("code") ?? "").replace(/\D/g, ""), token: tap });
+  if (relay) {
+    await rememberCard(relay);
+    revalidatePath("/cards");
+    return { ok: "Your GRANTED card is saved. Tap \"Activate my card\" at the top of this page to see your reward." };
+  }
+  if (tap) return { error: "That card read has run out. Tap your card again, or type the number and code printed on it." };
   const r = await addCardToAccount(user.id, String(form.get("number") ?? ""), String(form.get("code") ?? ""));
   if (!r.ok) return { error: r.error };
   const back = String(form.get("back") ?? "");

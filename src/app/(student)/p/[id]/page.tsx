@@ -22,6 +22,8 @@ import { TopBar } from "@/components/TopBar";
 import { Icon } from "@/components/Icon";
 import { publicReviewMedia } from "@/lib/review-media";
 import { ModelCallCard } from "@/components/ModelCallCard";
+import { ContributorBadge } from "@/components/ContributorBadge";
+import { contributorSince, earnedLabel } from "@/lib/contributor";
 
 export const metadata = { title: "Professional" };
 
@@ -49,6 +51,7 @@ export default async function ProProfile({ params, searchParams }: { params: Pro
   ]);
   const bookingOpen = (await getFlag("status.bookings")) && !finishStep; // booking needs verification
   const isFav = Boolean(await db.query.favorites.findFirst({ where: and(eq(favorites.studentId, user.id), eq(favorites.proId, id)) }));
+  const contributor = await contributorSince(id);
   const [{ n: favCount }] = await db.select({ n: sql<number>`count(*)::int` }).from(favorites).where(eq(favorites.proId, id));
   const here = await nearPoint();
   const away = here ? miles(here, p) : null;
@@ -85,6 +88,7 @@ export default async function ProProfile({ params, searchParams }: { params: Pro
           <div className="col g4 grow">
             <h1 className="disp h2 row" style={{ gap: 6 }}>{who}<span className="badge" role="img" aria-label="Approved by Nearest" title="Approved by Nearest"><Icon name="shield" /></span></h1>
             {offers.length > 0 && <span className="small" style={{ color: "#D8D2C6" }}>{offers.join(" • ")}</span>}
+            {contributor && <ContributorBadge name={who} earned={earnedLabel(contributor)} />}
             {p.businessName && p.businessName !== who && <span className="row small" style={{ gap: 8 }}>{p.logoUrl && <Image src={p.logoUrl} alt={`${p.businessName} logo`} width={24} height={24} style={{ borderRadius: 5, objectFit: "cover" }} />}<span className="b">{p.businessName}</span></span>}
           </div>
           <FavButton proId={id} on={isFav} size={44} count={favCount} />

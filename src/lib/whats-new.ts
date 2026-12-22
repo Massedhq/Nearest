@@ -143,6 +143,23 @@ export const UPDATES: Update[] = [
       admin: { title: "Saved areas now fill themselves", body: "Campaign Outreach: when you save a region or city as an employee's area, every ready business there goes on their list and call sheet automatically.", href: "/admin/co/assignments" },
     },
   },
+  {
+    id: "2026-12-22-contributor-badge",
+    date: "2026-12-22",
+    audience: {
+      student: { title: "Community Contributor badge", body: "Some professionals now show a Community Contributor badge — it means they gave a free service to a Nearest student. Tap it to learn more.", href: "/guide" },
+      pro: { title: "Earn the Community Contributor badge", body: "Once your one free service is finished, the Community Contributor badge shows under your name on your profile and partner page.", href: "/pro/guide" },
+      admin: { title: "Community Contributor badge", body: "Professionals now earn a Community Contributor badge automatically once their free service is completed.", href: "/admin/guide" },
+    },
+  },
+  {
+    id: "2026-12-22-tap-my-card",
+    date: "2026-12-22",
+    audience: {
+      student: { title: "Tap your GRANTED card to your phone", body: "Your card's number and code now fill in when you tap the card to your phone. Once you're verified, tap Activate my card on Cards — no store employee needed.", href: "/guide" },
+      admin: { title: "Tap my card + Activate (no store PIN)", body: "Students now tap a GRANTED card to fill in its number and code, then tap Activate my card once verified. Stores no longer need a secret number. Golden Cards have a 4-digit code, Black Cards 3.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

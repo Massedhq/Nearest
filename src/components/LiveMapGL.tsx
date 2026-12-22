@@ -778,8 +778,8 @@ export function LiveMapGL({ initial }: { initial: LiveMapData }) {
               <li><b>Cast your student vote</b><span>Pick your city and every service you want close by — hair, nails, lashes, barbering, brows, makeup and more. It takes about a minute.</span></li>
               <li><b>Find the Gold</b><span>{data.totals.goldenTotal} one-of-a-kind GRANTED Golden Cards wait at participating stores. You never know where gold might turn up.</span></li>
               <li><b>Follow the Black</b><span>GRANTED Black Cards travel from student to student. Search your city or ZIP on the map to see stores where a Black Card is waiting for pickup.</span></li>
-              <li><b>Tap the card with your phone</b><span>Vote, then create your free Nearest account and verify you&apos;re a student — with a code sent to your school email, or your school ID and a live selfie.</span></li>
-              <li><b>Claim it at the store</b><span>Your phone shows &ldquo;Ready for Card.&rdquo; The store employee enters the store&apos;s secret number on your phone and hands you the card. Its reward goes straight onto your Nearest account.</span></li>
+              <li><b>Tap the card with your phone</b><span>Its number and code fill in for you (or type them). Vote, then create your free Nearest account and verify you&apos;re a student — with a code sent to your school email, or your school ID and a live selfie.</span></li>
+              <li><b>Activate your card</b><span>Once you&apos;re verified, open Cards in your account and tap Activate my card. Its reward goes straight onto your Nearest account — no store employee or code to wait for.</span></li>
               <li><b>Pass the Black Card on</b><span>Tap Pass the card in your account. The next student taps their phone to the card and you approve it. Your reward is confirmed once they finish. A Golden Card is yours to keep — it&apos;s never passed.</span></li>
               <li><b>Use your reward when you book</b><span>Choose it at checkout on a participating professional&apos;s service. The Deposit/Booking Fee is always paid.</span></li>
             </ol>

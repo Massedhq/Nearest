@@ -255,6 +255,36 @@ export async function releaseCard(userId: string, a: Audience, pickupId: string,
   return { ok: done.done ? `Released. You have ${card.passLabel ?? `the ${CARD_NAME[a]}`}.` : `Released. Finish your registration and verification to complete your claim.` };
 }
 
+/**
+ * "Activate my card" (2026-12-22, owner — replaces the store employee's secret number): the card this phone tapped or
+ * typed in, nobody holding it yet, and the student verified → their claim starts (same as a release; Golden → the
+ * Golden Ticket reveal, Black → pass it on). The journey's first city = the store it waited at, else the phone's location.
+ */
+export async function activateCard(userId: string, a: Audience, spot: Spot | null): Promise<{ ok: string } | { error: string }> {
+  const { currentPass } = await import("./pass-cards");
+  const g = await currentPass();
+  if (!g || AUDIENCE_OF[String(g.card.purpose)] !== a) return { error: "Tap your card or type its number and code first." };
+  const card = g.card;
+  if (a === "student") { const r = await studentReady(userId); if (!r.ready) return { error: `Not ready yet: ${r.missing}` }; }
+  const own = await alreadyHas(userId, a, card.id);
+  if (own) return { error: own };
+  if ((await openHolds(card.id)).length) return { error: "Someone already has this card. Ask them to pass it to you." };
+  if (!g.camp || passState(card, g.camp) !== "active") return { error: "That card isn't active right now." };
+  if (a === "pro") { const full = await platinumFullFor(userId); if (full) return { error: full }; }
+  const p = card.passPickupId ? await db.query.passPickups.findFirst({ where: eq(passPickups.id, card.passPickupId) }) : null;
+  const at = p && p.active ? p : null;
+  if (!at && !spotOk(spot)) return { error: "Tap \"Use my location and activate\" — it adds your city to the card's journey." };
+  const place = at ? { pickupId: at.id, cityName: at.cityName, lat: at.lat, lng: at.lng, locationSource: "pickup" as const } : await placeOf(spot as Spot);
+  const [h] = await db.insert(passHolds).values({ cardId: card.id, campaignId: g.camp.id, seq: await nextSeq(card.id), userId, audience: a, via: "release", ...place, status: "linked" }).onConflictDoNothing().returning();
+  if (!h) return { error: "This card was just claimed." };
+  if (card.passPickupId) await db.update(nearestCardBatches).set({ passPickupId: null }).where(eq(nearestCardBatches.id, card.id));
+  const { logActivity } = await import("./log");
+  await logActivity({ actorUserId: userId, action: "relay.activated", targetType: "pass_card", targetId: card.id, after: { store: at?.name ?? null, city: h.cityName, audience: a } });
+  const done = await completeIfReady(h);
+  if (done.error) return { error: done.error };
+  return { ok: done.done ? "Your card is activated." : "Activated. Finish your registration and verification to complete your claim." };
+}
+
 /** Platinum can't go past 10 in the pro's chosen city + main service (the guaranteed spot never overrides it). */
 export async function platinumFullFor(userId: string) {
   const p = await db.query.professionalProfiles.findFirst({ where: eq(professionalProfiles.userId, userId) });
@@ -398,7 +428,7 @@ export async function relayNext(userId: string): Promise<string | null> {
  * incoming = someone is passing it (they share their location, then the holder approves).
  */
 export async function relayContext(userId: string, a: Audience): Promise<null
-  | { mode: "release"; cardId: string; label: string; pickupId: string; pickup: string; city: string | null; total: number; claimed: number }
+  | { mode: "release"; cardId: string; label: string; pickupId: string | null; pickup: string | null; city: string | null; total: number; claimed: number }
   | { mode: "incoming"; cardId: string; label: string; prevHoldId: string; holder: string; total: number; claimed: number; waiting: boolean }> {
   const { currentPass } = await import("./pass-cards");
   const g = await currentPass();
@@ -406,10 +436,11 @@ export async function relayContext(userId: string, a: Audience): Promise<null
   const card = g.card;
   const label = card.passLabel ? relayLabel(card.passLabel) : CARD_NAME[a];
   const holds = await openHolds(card.id);
-  if (!holds.length && card.passPickupId) {
-    const p = await db.query.passPickups.findFirst({ where: eq(passPickups.id, card.passPickupId) });
-    if (!p || !p.active) return null;
-    return { mode: "release", cardId: card.id, label, pickupId: p.id, pickup: p.name, city: p.cityName, total: card.count, claimed: card.claimed };
+  if (!holds.length) {
+    // Nobody has it yet (2026-12-22): the student taps "Activate my card" — no store employee. A store it waits at is optional.
+    const p = card.passPickupId ? await db.query.passPickups.findFirst({ where: eq(passPickups.id, card.passPickupId) }) : null;
+    const at = p && p.active ? p : null;
+    return { mode: "release", cardId: card.id, label, pickupId: at?.id ?? null, pickup: at?.name ?? null, city: at?.cityName ?? null, total: card.count, claimed: card.claimed };
   }
   const prev = holds.find((x) => x.status === "holding" && x.userId !== userId);
   if (!prev) return null;

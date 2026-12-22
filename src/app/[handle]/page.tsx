@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ContributorBadge } from "@/components/ContributorBadge";
+import { contributorSince, earnedLabel } from "@/lib/contributor";
 import { ServiceVideoButton } from "@/components/ServiceVideoButton";
 import Image from "next/image";
 import { notFound, redirect } from "next/navigation";
@@ -91,6 +93,7 @@ export default async function ProLink({ params }: { params: Promise<{ handle: st
   const cityHref = r.city && r.state ? `/locations/${stateSlug(r.state)}/${citySlug(r.city)}` : null;
   // Photo descriptions for Google Images: "Gel X Full Set by Nailed by Avy, Nail Tech in Frisco, TX".
   const biz = r.p.businessName ?? r.p.displayName ?? "Professional";
+  const contributor = await contributorSince(r.p.userId);
   const roleLine = `${seo?.singular ?? "Beauty Professional"}${r.city ? ` in ${r.city}${r.state ? `, ${r.state}` : ""}` : ""}`;
   const photoAlt = (service: string | null) => `${service ?? `${seo?.singular ?? "Beauty"} work`} by ${biz}, ${roleLine}`;
   const pageUrl = abs(`/pro-${r.p.slug ?? id}`);
@@ -106,6 +109,7 @@ export default async function ProLink({ params }: { params: Promise<{ handle: st
               <h1 className="disp h2 row" style={{ margin: 0, gap: 6 }}>{r.p.businessName}<span className="badge" role="img" aria-label="Approved by Nearest" title="Approved by Nearest"><Icon name="shield" /></span></h1>
               {seo && <span className="small b" style={{ color: "#E3C58A" }}>{seo.singular}{r.city ? ` in ${r.city}${r.state ? `, ${r.state}` : ""}` : ""}</span>}
               {offers.length > 0 && <span className="small" style={{ color: "#D8D2C6" }}>{offers.join(" • ")}</span>}
+              {contributor && <ContributorBadge name={biz} earned={earnedLabel(contributor)} />}
               <span className="small muted row" style={{ gap: 6 }}><Icon name="pin" size="s" /> {r.city ?? "Texas"}{rating.n ? ` • ★ ${Number(rating.avg).toFixed(1)} (${rating.n})` : ""}</span>
             </div>
           </div>

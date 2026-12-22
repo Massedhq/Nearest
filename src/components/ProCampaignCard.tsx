@@ -28,11 +28,22 @@ export async function ProCampaignCard({ profile }: { profile: ProProfile }) {
   const { freeServiceGiven } = await import("@/lib/promo");
   const given = await freeServiceGiven(profile.userId);
   const current = offer ? services.find((s) => s.id === offer.serviceId) : null;
+  // Community Contributor badge (2026-12-22, owner): earned when the free service is finished (status completed).
+  const { contributorSince, earnedLabel } = await import("@/lib/contributor");
+  const since = given ? await contributorSince(profile.userId) : null;
+  if (since) {
+    return (
+      <div className="card" style={{ gap: 8 }}>
+        <span className="eyebrow">You&apos;re a Community Contributor</span>
+        <span className="small">You gave your one free service — thank you. Students now see the Community Contributor badge on your profile. Earned {earnedLabel(since)}.</span>
+      </div>
+    );
+  }
   return (
     <div className="card" style={{ gap: 8 }}>
       <span className="eyebrow">Your free service</span>
       {given
-        ? <span className="small">You&apos;ve given your one free service. Thank you — that&apos;s done.</span>
+        ? <span className="small">Your free service is booked. When the appointment is finished, students will see the Community Contributor badge on your profile.</span>
         : offer && current
           ? <span className="small">Your free service: <span className="b">{current.name}</span> • waiting for a student with a Nearest Free Card</span>
           : <span className="small b">Choose your free service so students with a Nearest Free Card can book it.</span>}

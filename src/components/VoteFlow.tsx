@@ -8,6 +8,7 @@ import type { ShareLink } from "@/lib/friend-share";
 import { RewardWheel } from "@/components/RewardWheel";
 import { ScratchOff } from "@/components/ScratchOff";
 import { track } from "@/components/AdTags";
+import { TapCardButton, type CardFill } from "@/components/TapCardButton";
 
 type City = { id: number; name: string };
 type School = { id: number; name: string; type: string | null };
@@ -21,7 +22,7 @@ const money = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
  * distributor's places + "<Name> gave it to me directly") → scratch-off / finish creating the account.
  * No account, county, graduation year, ID or parent approval is needed to vote.
  */
-export function VoteFlow({ states, signedIn, online = false, tap, friend = false, friendEnded = false, poster, gift = false, giftEnded = false, gold = false, goldMessage, goldName }: { states: string[]; signedIn: boolean; online?: boolean; tap?: { name: string }; friend?: boolean; friendEnded?: boolean; poster?: { name: string }; gift?: boolean; giftEnded?: boolean; gold?: boolean; goldMessage?: { title: string; body?: string }; goldName?: string }) {
+export function VoteFlow({ states, signedIn, online = false, tap, friend = false, friendEnded = false, poster, gift = false, giftEnded = false, gold = false, goldMessage, goldName, cardFill }: { states: string[]; signedIn: boolean; online?: boolean; tap?: { name: string }; friend?: boolean; friendEnded?: boolean; poster?: { name: string }; gift?: boolean; giftEnded?: boolean; gold?: boolean; goldMessage?: { title: string; body?: string }; goldName?: string; cardFill?: { number: string; dots: number } }) {
   const [step, setStep] = useState<"start" | "where" | "services" | "thanks">("start");
   const [state, setState] = useState("TX");
   const [cities, setCities] = useState<City[]>([]);
@@ -35,6 +36,9 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
   const [busy, start] = useTransition();
   const [num, setNum] = useState("");
   const [code, setCode] = useState("");
+  // NFC tap (2026-12-22): the number + a short-lived key from the server — the code itself never reaches the phone.
+  const [tapKey, setTapKey] = useState<{ token: string; dots: number } | null>(null);
+  const fill = (f: CardFill) => { setErr(""); setNum(f.number.replace(/(\d{4})(?=\d)/g, "$1 ")); setCode(""); setTapKey({ token: f.token, dots: f.dots }); };
   const [saved, setSaved] = useState<{ ok: string; signedIn: boolean; scratch?: boolean } | null>(null);
   // Share with a friend: set when a friend's link was on a voucher certificate (shown like a typed-in voucher, no scratch).
   const [friendVoucher, setFriendVoucher] = useState(false);
@@ -77,7 +81,7 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
   const addVoucher = () => {
     setErr("");
     start(async () => {
-      const r = await enterVoucher(num, code);
+      const r = await enterVoucher(num, code, tapKey?.token);
       if ("error" in r) return setErr(r.error);
       if ("source" in r) { setAsk(r.source); setSrc(""); setSrcText(""); setSrcQ(""); return; }
       setSaved(r);
@@ -184,6 +188,13 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
         <div className="lightbox" style={{ gap: 12 }}>
           {err && <p className="err" role="alert">{err}</p>}
           {note && <span className="small">{note}</span>}
+          {gold && cardFill && (
+            <>
+              <div className="field"><label htmlFor="g-num">Card number (16 digits)</label><input id="g-num" readOnly value={cardFill.number.replace(/(\d{4})(?=\d)/g, "$1 ")} /></div>
+              <div className="field"><label htmlFor="g-code">Security code</label><input id="g-code" readOnly value={"•".repeat(cardFill.dots)} style={{ maxWidth: 160, letterSpacing: ".3em" }} aria-label="Security code (filled in from your card)" /></div>
+              <span className="small" role="status" style={{ color: "#9FD8B8", fontWeight: 700 }}>✓ Card read — number and code filled in</span>
+            </>
+          )}
           {signedIn ? <Link className="btn" href="/cards">Go to my account</Link> : <><Link className="btn" href="/sign-up">Create my free account</Link><Link className="btn ghost" href="/sign-in?redirect_url=/cards">I already have an account</Link></>}
         </div>
       ) : online ? <RewardWheel signedIn={signedIn} /> : tap || (friend && !friendVoucher) || saved?.scratch ? <ScratchOff signedIn={signedIn} friend={friend} /> : <div className="lightbox" style={{ gap: 12 }}>
@@ -221,11 +232,14 @@ export function VoteFlow({ states, signedIn, online = false, tap, friend = false
           </div>
         ) : (
           <>
+            <TapCardButton onFill={fill} />
             <div className="field"><label htmlFor="v-num">Voucher number (16 digits)</label>
-              <input id="v-num" inputMode="numeric" autoComplete="off" placeholder="8877 0000 0000 0000" value={num} onChange={(e) => setNum(e.target.value.replace(/\D/g, "").slice(0, 16).replace(/(\d{4})(?=\d)/g, "$1 "))} />
+              <input id="v-num" inputMode="numeric" autoComplete="off" placeholder="8877 0000 0000 0000" value={num} onChange={(e) => { setTapKey(null); setNum(e.target.value.replace(/\D/g, "").slice(0, 16).replace(/(\d{4})(?=\d)/g, "$1 ")); }} />
             </div>
             <div className="field"><label htmlFor="v-code">Security code (3 or 4 digits)</label>
-              <input id="v-code" inputMode="numeric" autoComplete="off" placeholder="888" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))} style={{ maxWidth: 160 }} />
+              {tapKey
+                ? <input id="v-code" readOnly value={"•".repeat(tapKey.dots)} aria-label="Security code (filled in from your card)" style={{ maxWidth: 160, letterSpacing: ".3em" }} />
+                : <input id="v-code" inputMode="numeric" autoComplete="off" placeholder="888" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))} style={{ maxWidth: 160 }} />}
             </div>
             {err && <p className="err" role="alert">{err}</p>}
             <button className="btn" type="button" onClick={addVoucher} disabled={busy}>{busy ? "Checking…" : signedIn ? "Activate my voucher" : "Add my voucher & create my account"}</button>

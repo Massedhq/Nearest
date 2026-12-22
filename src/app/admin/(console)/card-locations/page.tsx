@@ -80,7 +80,7 @@ export default async function CardLocations() {
 
       <section id="stores" className="card" style={{ gap: 12 }}>
         <h2 className="disp h3" style={{ margin: 0 }}>2. Stores &amp; poster QR</h2>
-        <p className="small muted" style={{ margin: 0 }}>Each store gets a poster QR. A student scans it at the store → votes → signs up and verifies → the employee types the store&apos;s secret number on the student&apos;s phone and hands over the card.</p>
+        <p className="small muted" style={{ margin: 0 }}>Each store gets a poster QR. A student scans it at the store (or taps the card) → votes → signs up and verifies → taps Activate my card. No employee step.</p>
         <details className="card" open={!stores.length}><summary className="link small">+ Add a store</summary>
           <div style={{ marginTop: 10 }}><ActionForm action={savePickup} submitLabel="Add store"><PickupFields /></ActionForm></div>
         </details>
@@ -106,7 +106,7 @@ export default async function CardLocations() {
                   </div>
                 </div>
               )}
-              <details><summary className="link xs">Edit this store or change its secret number</summary>
+              <details><summary className="link xs">Edit this store</summary>
                 <div style={{ marginTop: 8 }}><ActionForm action={savePickup} submitLabel="Save"><input type="hidden" name="id" value={p.id} /><PickupFields p={p} /></ActionForm></div>
               </details>
             </div>

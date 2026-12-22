@@ -131,7 +131,7 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
  * Thank-you screen: the student types the 16-digit number + code. Signed-in students get it activated right away;
  * everyone else has it held on their vote and activated the moment their account is created (claimVote).
  */
-export async function enterVoucher(rawNumber: string, rawCode: string): Promise<VoucherResult | SourceAsk> {
+export async function enterVoucher(rawNumber: string, rawCode: string, tapToken?: string | null): Promise<VoucherResult | SourceAsk> {
   const number = digits(rawNumber), code = digits(rawCode);
   const sid = await voteSession(true);
   const v = sid ? await db.query.studentVotes.findFirst({ where: eq(studentVotes.sessionId, sid) }) : null;
@@ -143,6 +143,17 @@ export async function enterVoucher(rawNumber: string, rawCode: string): Promise<
     await db.update(studentVotes).set({ voucherTries: tries + 1, voucherTriedAt: new Date() }).where(eq(studentVotes.id, v.id));
     return { error };
   };
+  // GRANTED Black / Golden Card (2026-12-22): tapped (signed key) or typed (number + code). This phone remembers the card;
+  // after the account and verification, the student taps "Activate my card" on Cards — no store employee step.
+  const { relayCardFromEntry, rememberCard } = await import("@/lib/card-tap");
+  const relay = await relayCardFromEntry({ number, code, token: tapToken });
+  if (relay) {
+    await rememberCard(relay);
+    await db.update(studentVotes).set({ passCardId: relay.id }).where(eq(studentVotes.id, v.id));
+    const signedIn = (await getViewer())?.user?.accountType === "student";
+    return { ok: signedIn ? "Your GRANTED card is saved. Open your Cards and tap \"Activate my card\" to see your reward." : "Your GRANTED card is saved. Create your free account and verify you're a student — then tap \"Activate my card\" on your Cards page to see your reward.", signedIn };
+  }
+  if (tapToken) return fail("That card read has run out. Tap your card again, or type the number and code printed on it.");
   if (number.length !== 16) return fail("Enter all 16 digits of the number on your voucher.");
   if (code.length !== 3 && code.length !== 4) return fail("Enter the security code on your voucher — 3 digits (discount) or 4 digits (free service).");
   const camp = await checkCampaign(number, code);

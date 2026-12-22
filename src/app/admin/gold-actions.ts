@@ -159,7 +159,7 @@ function relayRules(form: FormData): { passHours: number; verifyDays: number; pe
   return { passHours, verifyDays, pending: form.get("pending") === "on" };
 }
 
-/** Pickups: a business that hands out a waiting card (secret number for its employees) or an owner. */
+/** Pickups: where a card waits (a business or an owner). A secret number is optional since 2026-12-22 — students activate cards themselves. */
 export async function savePickup(_: FormState, form: FormData): Promise<FormState> {
   const a = await requireMainOwner();
   const id = s(form, "id", 40);
@@ -179,9 +179,8 @@ export async function savePickup(_: FormState, form: FormData): Promise<FormStat
     refresh();
     return { ok: "Saved." };
   }
-  if (!pin) return { error: "Set the secret number employees will type to release the card." };
   const [p] = await db.insert(passPickups).values({ ownerId: a.user.id, ...values, ...(values.public ? { materialsAt: new Date() } : {}), pinHash: "x" }).returning(); // this older form's "Show on the map" = address showing
-  await db.update(passPickups).set({ pinHash: pinHash(p.id, pin) }).where(eq(passPickups.id, p.id));
+  await db.update(passPickups).set({ pinHash: pin ? pinHash(p.id, pin) : (await import("crypto")).randomBytes(16).toString("hex") }).where(eq(passPickups.id, p.id));
   await logActivity({ actorUserId: a.user.id, action: "relay.pickup_added", targetType: "pass_pickup", targetId: p.id, after: { name, kind, city, public: values.public } });
   refresh();
   return { ok: `${name} added${pt?.exact ? "" : " (address not found — shown at the city center)"}.` };

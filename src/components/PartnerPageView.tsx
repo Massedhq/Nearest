@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ContributorBadge } from "@/components/ContributorBadge";
+import { contributorSince, earnedLabel } from "@/lib/contributor";
 import { PARTNER_SIDE_SQL } from "@/lib/model-calls";
 import Image from "next/image";
 import { and, asc, desc, eq, gt, inArray, sql, ne } from "drizzle-orm";
@@ -26,6 +28,7 @@ export async function PartnerPageView({ r, preview = false }: { r: NonNullable<A
   const id = r.p.userId;
   const name = partnerName(r); // their alias when they chose one for the partner page
   const top = r.page.topServiceIds.slice(0, 4);
+  const contributor = await contributorSince(id);
   const [[live], topServices, fallback, calls, [rating]] = await Promise.all([
     db.select({ id: professionalProfiles.userId }).from(professionalProfiles).where(and(eq(professionalProfiles.userId, id), ...liveProWhere(null, "all", { partnerPage: true }))).limit(1),
     top.length ? db.select().from(proServices).where(and(eq(proServices.userId, id), eq(proServices.active, true), inArray(proServices.id, top), ne(proServices.showOn, "student"))) : Promise.resolve([]),
@@ -70,6 +73,7 @@ export async function PartnerPageView({ r, preview = false }: { r: NonNullable<A
             : <div style={{ width: 184, height: 184, borderRadius: 20, border: `2px solid ${ACCENT}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 48, fontFamily: "var(--font-display), Georgia, serif" }}>{name.slice(0, 2).toUpperCase()}</div>}
           <h1 style={{ margin: 0, fontFamily: "var(--font-display), Georgia, serif", fontWeight: 500, fontSize: 32, lineHeight: 1.1 }}>{name}</h1>
           {(r.page.headline || r.p.businessName) && <span style={{ fontSize: 14, color: "#D9D4CA" }}>{r.page.headline || r.p.businessName}</span>}
+          {contributor && <ContributorBadge name={name} earned={earnedLabel(contributor)} align="center" />}
           {rating.n > 0
             ? <ReviewsPopup avg={Number(rating.avg)} count={rating.n} reviews={popupReviews} name={name} />
             : <span style={{ color: "#B8B2A7", fontSize: 13 }}>New on Nearest</span>}

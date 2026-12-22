@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getViewer } from "@/lib/viewer";
-import { answerHandoff, linkByCode, linkByScan, releaseCard, startPass, type Audience, type Spot } from "@/lib/relay";
+import { activateCard, answerHandoff, linkByCode, linkByScan, releaseCard, startPass, type Audience, type Spot } from "@/lib/relay";
 
 /** Gold (students) / Platinum (pros) relay — the person's own account. The audience comes from the account type. */
 type FormState = { error?: string; ok?: string };
@@ -15,11 +15,20 @@ async function who(): Promise<{ id: string; a: Audience } | null> {
   return { id: v.user.id, a: t === "student" ? "student" : "pro" };
 }
 
-/** The store employee types the store's secret number on this phone (the store comes from the QR they scanned). */
+/** Older flow (store employee + secret number). Not shown since 2026-12-22 — kept for any screen still open. */
 export async function releaseRelayCard(_: FormState, f: FormData): Promise<FormState> {
   const w = await who();
   if (!w) return { error: "Sign in first." };
   const r = await releaseCard(w.id, w.a, s(f, "pickup", 40), s(f, "pin", 8));
+  refresh();
+  return "ok" in r ? { ok: r.ok } : { error: r.error };
+}
+
+/** "Activate my card" (2026-12-22) — no store employee. The location is only needed when the card wasn't waiting at a store. */
+export async function activateRelayCard(spot: Spot | null): Promise<FormState> {
+  const w = await who();
+  if (!w) return { error: "Sign in first." };
+  const r = await activateCard(w.id, w.a, spot);
   refresh();
   return "ok" in r ? { ok: r.ok } : { error: r.error };
 }

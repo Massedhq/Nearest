@@ -38,13 +38,13 @@ async function typedStore(form: FormData, a: { userId: string; role: string }): 
 async function createStore(a: { userId: string; role: string }, f: { name: string; street: string; city: string; zip: string; pin: string }): Promise<{ id: string; name: string; city: string; exact: boolean } | { error: string }> {
   if (!f.name || !f.street || !f.city) return { error: "Type the store name, street address and city." };
   if (f.zip && !/^\d{5}$/.test(f.zip)) return { error: "ZIP is 5 digits." };
-  if (!STORE_PIN.test(f.pin)) return { error: "Set the store's 6-digit secret number." };
+  if (f.pin && !STORE_PIN.test(f.pin)) return { error: "The secret number is 6 digits (or leave it blank — stores no longer need one)." };
   const { geocode } = await import("@/lib/geocode");
   const pt = await geocode(f.street, f.city, "TX", f.zip || null);
   const { mainOwnerId } = await import("@/lib/partner");
   const [p] = await db.insert(passPickups).values({ ownerId: (await mainOwnerId()) ?? a.userId, kind: "business", name: f.name, street: f.street, cityName: f.city, zip: f.zip || null,
     lat: pt?.lat ?? null, lng: pt?.lng ?? null, pinHash: "x", public: false, active: true, createdBy: a.userId }).returning();
-  await db.update(passPickups).set({ pinHash: pinHash(p.id, f.pin), qrCode: randomBytes(6).toString("hex") }).where(eq(passPickups.id, p.id));
+  await db.update(passPickups).set({ pinHash: f.pin ? pinHash(p.id, f.pin) : randomBytes(16).toString("hex"), qrCode: randomBytes(6).toString("hex") }).where(eq(passPickups.id, p.id));
   await logActivity({ actorUserId: a.userId, action: "black.store_added", targetType: "pass_pickup", targetId: p.id, after: { name: f.name, city: f.city, by: a.role } });
   return { id: p.id, name: f.name, city: f.city, exact: !!pt?.exact };
 }
@@ -76,12 +76,31 @@ export async function makeBlackCard(_: FormState, form: FormData): Promise<FormS
   const number = await newCampaignNumber();
   const [b] = await db.insert(nearestCardBatches).values({
     name: `${camp.name} — ${label}`, kind, amountCents: amount, count, validThru: camp.validThru, status: "active", draft: true,
-    sharedNumber: number, sharedCode: String(randomInt(1000, 10000)), distributorId: a.userId, purpose: "gold", passCampaignId: camp.id, passLabel: label,
+    sharedNumber: number, sharedCode: String(randomInt(100, 1000)), // Black Card = 3-digit code; Golden = 4 (2026-12-22) distributorId: a.userId, purpose: "gold", passCampaignId: camp.id, passLabel: label,
     passLaunchCity: where?.city ?? null, passPickupId: where?.id ?? null, passCode: randomBytes(6).toString("hex"), createdBy: a.userId,
   }).returning();
   await logActivity({ actorUserId: a.userId, action: "black.card_made", targetType: "card_batch", targetId: b.id, after: { label, count, kind, amount, store: where?.name ?? null, by: a.role } });
   refresh();
   return { ok: `${label} made${where ? ` and assigned to ${where.name}` : ""}. Write its tap link on the card's chip, then tap Activate.` };
+}
+
+/**
+ * A Black Card made before 2026-12-22 has a 4-digit code; Black Cards now use 3 digits (Golden Cards keep 4).
+ * Main owner only, and only before the card is printed into use: no claims, nobody holding it.
+ */
+export async function newBlackCode(_: FormState, form: FormData): Promise<FormState> {
+  const a = await actor();
+  if (a.role !== "owner") return { error: "Only Avy can change a card's code." };
+  const b = await blackCard(s(form, "id", 40));
+  if (!b) return { error: "Card not found." };
+  if ((await db.execute(sql`select 1 from golden_cards where relay_batch_id = ${b.id} limit 1`)).rows.length) return { error: "Golden Cards keep their 4-digit code." };
+  if (b.claimed > 0 || (await db.execute(sql`select 1 from pass_holds where card_id = ${b.id} limit 1`)).rows.length) return { error: "This card has already been used, so its code can't change." };
+  let code = String(randomInt(100, 1000));
+  for (let i = 0; i < 10 && code === b.sharedCode; i++) code = String(randomInt(100, 1000));
+  await db.update(nearestCardBatches).set({ sharedCode: code }).where(eq(nearestCardBatches.id, b.id));
+  await logActivity({ actorUserId: a.userId, action: "black.code_changed", targetType: "card_batch", targetId: b.id, before: { digits: b.sharedCode?.length ?? 0 }, after: { digits: 3 } });
+  refresh();
+  return { ok: `New 3-digit code: ${code}. Print it on the card.` };
 }
 
 /** Change how many times a card can be passed (never below what it already gave) or its name. */
@@ -126,7 +145,7 @@ export async function assignBlackCard(_: FormState, form: FormData): Promise<For
   return { ok: where ? `Assigned to ${where.name}.` : "Taken back — not at a store now." };
 }
 
-/** Add or edit a store: name, address and its 6-digit secret number (employees type it to release a card). */
+/** Add or edit a store: name and address (a secret number is optional — stores no longer release cards, 2026-12-22). */
 export async function saveBlackStore(_: FormState, form: FormData): Promise<FormState> {
   const a = await actor();
   const id = s(form, "id", 40);

@@ -7,6 +7,7 @@ import { currentFriendShare } from "@/lib/friend-share";
 import { currentPoster } from "@/lib/placements";
 import { currentGift } from "@/lib/parent-gift";
 import { currentPass, PASS_MESSAGE } from "@/lib/pass-cards";
+import { fillFromCookie } from "@/lib/card-tap";
 
 export const metadata = { title: "Your city. Your choice.", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -27,13 +28,15 @@ export default async function CardLanding({ searchParams }: { searchParams: Prom
   const gift = !tap && !friend && !poster && sp.gift === "1" ? await currentGift() : null;
   const gold = !tap && !friend && !poster && !gift && sp.gold === "1" ? await currentPass() : null;
   const goldMsg = gold && gold.state !== "active" ? PASS_MESSAGE[gold.state] : null;
+  // iPhone (2026-12-22): the card's chip link brought them here — its number and code show filled in (code as dots).
+  const fill = gold && !goldMsg ? await fillFromCookie() : null;
   const states = (await db.selectDistinct({ state: cities.state }).from(cities).where(eq(cities.active, true)).orderBy(asc(cities.state))).map((r) => r.state).filter(Boolean) as string[];
   return (
     <div className="scr">
       <VoteFlow states={states.length ? states : ["TX"]} signedIn={viewer?.user?.accountType === "student"} tap={tap ? { name: tap.name } : undefined}
         friend={!!friend} friendEnded={sp.friend === "ended" || (sp.friend === "1" && !friend)}
         poster={poster ? { name: poster.name } : undefined} gift={!!gift} giftEnded={sp.gift === "ended" || (sp.gift === "1" && !gift)}
-        gold={!!gold} goldMessage={goldMsg ?? undefined} />
+        gold={!!gold} goldMessage={goldMsg ?? undefined} cardFill={fill ? { number: fill.number, dots: fill.dots } : undefined} />
     </div>
   );
 }

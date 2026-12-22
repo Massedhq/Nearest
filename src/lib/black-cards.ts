@@ -11,9 +11,9 @@ import { db, cardHelpers, nearestCardBatches, passCampaigns, passPickups, users 
  *    helpers also get an email (and the owner a bell) the moment it happens (notifyClaim, called from the relay).
  *  - Cards: make a card (name, how many times it can be passed, what each claim is worth: one free service or $ off),
  *    its tap link, activate / pause, put it at a store.
- *  - Stores: name, address and a 6-digit secret number (employees type it on the student's phone to release the card),
+ *  - Stores: name and address (since 2026-12-22 no secret number is needed — the student taps Activate),
  *    "Show on the map" (name + city only) and "Materials dropped off" (the street address shows on Nearest LIVE).
- *  - Check a store's secret number (when picking up a card).
+ *  - (Retired 2026-12-22) Check a store's secret number.
  * The pass-the-card relay itself (src/lib/relay.ts) is unchanged. Black Cards are their own inventory: each claim makes the
  * student's own voucher from that card — never from the GRANTED certificate vouchers or the scratch-off mix.
  * The single hidden campaign behind every Black Card is made automatically (ensureBlackCampaign); campaign rules
@@ -77,15 +77,16 @@ export async function blackCardsData(role: "owner" | "helper") {
   const { ensureGolden, goldenLabel, goldenValue } = await import("./golden");
   await ensureGolden().catch(() => undefined);
   const { relayLabel } = await import("./relay");
-  const rows = (await db.execute(sql`select b.id, b.pass_label, b.kind, b.amount_cents, b.count, b.claimed, b.status, b.draft, b.pass_code, b.pass_pickup_id, b.created_at,
+  const rows = (await db.execute(sql`select b.id, b.shared_number, b.shared_code, b.pass_label, b.kind, b.amount_cents, b.count, b.claimed, b.status, b.draft, b.pass_code, b.pass_pickup_id, b.created_at,
       p.name as store, p.city_name as store_city, g.id as golden_id,
       exists (select 1 from pass_holds h where h.card_id = b.id and h.status in ('linked','holding')) as moving,
       (select h2.city_name from pass_holds h2 where h2.card_id = b.id and h2.status in ('holding','confirmed','last') order by h2.seq desc limit 1) as last_city
     from nearest_card_batches b left join pass_pickups p on p.id = b.pass_pickup_id left join golden_cards g on g.relay_batch_id = b.id
     where b.purpose = 'gold' and b.status not in ('retired','stopped') order by b.created_at`)).rows as {
-      id: string; pass_label: string | null; kind: string; amount_cents: number; count: number; claimed: number; status: string; draft: boolean; pass_code: string | null; pass_pickup_id: string | null;
+      id: string; shared_number: string | null; shared_code: string | null; pass_label: string | null; kind: string; amount_cents: number; count: number; claimed: number; status: string; draft: boolean; pass_code: string | null; pass_pickup_id: string | null;
       store: string | null; store_city: string | null; golden_id: string | null; moving: boolean; last_city: string | null }[];
-  const card = (c: (typeof rows)[number]) => ({ ...c, label: relayLabel(c.pass_label), tapLink: c.pass_code ? abs(`/live?card=${c.pass_code}`) : null, value: valueLine(c.kind, c.amount_cents) });
+  // The printed number + code (2026-12-22) are for the main owner only — helpers never see them.
+  const card = (c: (typeof rows)[number]) => ({ ...c, shared_number: role === "owner" ? c.shared_number : null, shared_code: role === "owner" ? c.shared_code : null, label: relayLabel(c.pass_label), tapLink: c.pass_code ? abs(`/live?card=${c.pass_code}`) : null, value: valueLine(c.kind, c.amount_cents) });
   const cards = rows.filter((c) => !c.golden_id).map(card);
   const relayOf = new Map(rows.filter((c) => c.golden_id).map((c) => [c.golden_id as string, card(c)]));
   const goldenRows = await db.execute(sql`select g.*, u.first_name from golden_cards g left join users u on u.id = g.claimed_by order by g.seq`);

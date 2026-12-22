@@ -5,7 +5,7 @@ import { blackCardsData, BLACK_VALUE } from "@/lib/black-cards";
 import { GOLDEN_LIMITS } from "@/lib/golden";
 import { db, passCampaigns } from "@/db";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { assignBlackCard, checkBlackStoreCode, editBlackCard, makeBlackCard, saveBlackStore, saveGoldenCardValue, setBlackCardOn, setBlackStoreMap } from "@/app/black-card-actions";
+import { assignBlackCard, editBlackCard, makeBlackCard, newBlackCode, saveBlackStore, saveGoldenCardValue, setBlackCardOn, setBlackStoreMap } from "@/app/black-card-actions";
 
 const when = (d: string | Date) => new Date(d).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const day = (d: string | Date) => new Date(d).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric" });
@@ -27,7 +27,7 @@ function StoreChooser({ stores, current, label = "Store" }: { stores: Store[]; c
       <details><summary className="link xs">Or type in a new store</summary>
         <div className="col g8" style={{ marginTop: 8 }}>
           <div className="grid2"><F label="Store name"><input name="ns_name" maxLength={100} /></F><F label="Street address"><input name="ns_street" maxLength={160} /></F></div>
-          <div className="grid3"><F label="City"><input name="ns_city" maxLength={80} /></F><F label="ZIP"><input name="ns_zip" inputMode="numeric" maxLength={5} /></F><F label="6-digit secret number"><input name="ns_pin" inputMode="numeric" maxLength={6} autoComplete="off" /></F></div>
+          <div className="grid2"><F label="City"><input name="ns_city" maxLength={80} /></F><F label="ZIP"><input name="ns_zip" inputMode="numeric" maxLength={5} /></F></div>
           <span className="xs muted">A store you type here is added to your stores and this card goes straight to it.</span>
         </div>
       </details>
@@ -39,6 +39,21 @@ function OnOff({ id, on, canOn }: { id: string; on: boolean; canOn: boolean }) {
   return on
     ? <form action={setBlackCardOn}><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value="off" /><button className="btn ghost sm" type="submit" style={{ width: "auto" }}>Pause</button></form>
     : canOn ? <form action={setBlackCardOn}><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value="on" /><button className="btn sm" type="submit" style={{ width: "auto" }}>Activate</button></form> : null;
+}
+
+/** What's printed on the card (main owner only): the 16-digit number and the code — Black 3 digits, Golden 4. */
+function PrintedOn({ number, code, id, canRecode }: { number: string; code: string | null; id: string; canRecode: boolean }) {
+  return (
+    <div className="col g8">
+      <span className="small">Printed on the card: <b style={{ letterSpacing: ".06em" }}>{number.replace(/(\d{4})(?=\d)/g, "$1 ")}</b> · code <b>{code ?? "—"}</b></span>
+      {canRecode && (
+        <ActionForm action={newBlackCode} submitLabel="Give it a 3-digit code" buttonClass="btn ghost sm" className="col g8">
+          <input type="hidden" name="id" value={id} />
+          <span className="xs muted">Black Cards now use a 3-digit code (Golden Cards 4). Only before this card is printed and used.</span>
+        </ActionForm>
+      )}
+    </div>
+  );
 }
 
 function TapLink({ link }: { link: string | null }) {
@@ -71,7 +86,7 @@ function StoreRow({ p }: { p: Store }) {
       <ActionForm action={saveBlackStore} submitLabel="Save store" buttonClass="btn ghost sm" className="col g8">
         <input type="hidden" name="id" value={p.id} />
         <div className="grid2"><F label="Store name"><input name="name" defaultValue={p.name} maxLength={100} required /></F><F label="Street address"><input name="street" defaultValue={p.street ?? ""} maxLength={160} required /></F></div>
-        <div className="grid3"><F label="City"><input name="city" defaultValue={p.cityName ?? ""} maxLength={80} required /></F><F label="ZIP"><input name="zip" defaultValue={p.zip ?? ""} inputMode="numeric" maxLength={5} /></F><F label="New 6-digit secret number (blank = keep)"><input name="pin" inputMode="numeric" maxLength={6} autoComplete="off" /></F></div>
+        <div className="grid2"><F label="City"><input name="city" defaultValue={p.cityName ?? ""} maxLength={80} required /></F><F label="ZIP"><input name="zip" defaultValue={p.zip ?? ""} inputMode="numeric" maxLength={5} /></F></div>
       </ActionForm>
     </details>
   );
@@ -80,8 +95,8 @@ function StoreRow({ p }: { p: Store }) {
 /**
  * The Black & Golden Cards screen (2026-12-05, updated 2026-12-06) — the same for the main owner (/admin/black-cards)
  * and the helper (/granted). A switch on top: Black Cards | Golden Cards. Both kinds work the same way: the card waits at
- * a store → a student taps it, votes, makes an account and verifies → a store employee types the store's 6-digit secret
- * number → it's on the student's account. Black Cards are then passed on; a Golden Card has one claim.
+ * a store (optional) → a student taps it (or types its number + code), votes, makes an account and verifies → taps
+ * "Activate my card" (2026-12-22, no store PIN) → it's on the student's account. Black Cards are then passed on; a Golden Card has one claim.
  */
 export async function BlackCardsHub({ role, base, type }: { role: "owner" | "helper"; base: string; type: "black" | "gold" }) {
   const data = await blackCardsData(role);
@@ -103,8 +118,8 @@ export async function BlackCardsHub({ role, base, type }: { role: "owner" | "hel
 
       <section className="card" style={{ gap: 6 }}>
         <p className="small" style={{ margin: 0 }}>{gold
-          ? <>The 25 <b>Golden Cards</b> work exactly like the Black Cards: the card waits at a store, a student taps it, votes, makes an account and verifies, then a store employee types the store&apos;s <b>6-digit secret number</b> on the student&apos;s phone. The Golden Card&apos;s value goes on that student&apos;s account. A Golden Card has one claim (it isn&apos;t passed on) and it&apos;s one Golden Card per student.</>
-          : <>Each <b>Black Card</b> waits at a store. A student taps the card, votes, makes an account and verifies, then a store employee types the store&apos;s <b>6-digit secret number</b> on the student&apos;s phone to release it. The student passes it on — the next student taps the card and the holder approves — until its claims run out. Every claim gives that student the card&apos;s value, separate from the GRANTED vouchers.</>}</p>
+          ? <>The 25 <b>Golden Cards</b> work exactly like the Black Cards: a student taps the card to their phone (or types its number and <b>4-digit</b> code), votes, makes an account and verifies, then taps <b>Activate my card</b>. The Golden Ticket reveal plays and the card&apos;s value goes on that student&apos;s account. A Golden Card has one claim (it isn&apos;t passed on) and it&apos;s one Golden Card per student.</>
+          : <>A student taps a <b>Black Card</b> to their phone (or types its number and <b>3-digit</b> code), votes, makes an account and verifies, then taps <b>Activate my card</b> — no store employee or secret number. The student passes it on — the next student taps the card and the holder approves — until its claims run out. Every claim gives that student the card&apos;s value, separate from the GRANTED vouchers.</>}</p>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <Link className="btn sm" href={`/live?back=${encodeURIComponent(base)}`} style={{ width: "auto" }}>Open Nearest LIVE</Link>
           {role === "owner" && <Link className="btn ghost sm" href="/admin/gold" style={{ width: "auto" }}>Relay settings (hours to pass, days to verify)</Link>}
@@ -120,7 +135,7 @@ export async function BlackCardsHub({ role, base, type }: { role: "owner" | "hel
           <div style={{ overflowX: "auto" }}><table className="table small">
             <thead><tr><th>Card</th><th>Student</th><th>How</th><th>City</th><th>When</th><th>Status</th></tr></thead>
             <tbody>{myClaims.map((c) => (
-              <tr key={c.id}><td className="b">{c.label}</td><td>{c.who}</td><td>{c.via === "release" ? "Released at the store" : "Passed by a student"}</td><td>{c.city_name ?? "—"}</td><td>{when(c.at)}</td>
+              <tr key={c.id}><td className="b">{c.label}</td><td>{c.who}</td><td>{c.via === "release" ? "Activated (first claim)" : "Passed by a student"}</td><td>{c.city_name ?? "—"}</td><td>{when(c.at)}</td>
                 <td><span className={`tag ${c.status === "holding" ? "warn" : "ok"}`}>{gold ? "Claimed" : c.status === "holding" ? "Has the card now" : c.status === "last" ? "Last claim" : "Passed it on"}</span></td></tr>
             ))}</tbody>
           </table></div>
@@ -144,6 +159,7 @@ export async function BlackCardsHub({ role, base, type }: { role: "owner" | "hel
                   <span className="xs muted">{c.moving ? `With a student${c.last_city ? ` (last in ${c.last_city})` : ""}` : c.store ? `Assigned to ${c.store}${c.store_city ? `, ${c.store_city}` : ""}` : c.last_city ? `Last claimed in ${c.last_city}` : "Not at a store yet"}</span>
                 </summary>
                 <TapLink link={c.tapLink} />
+                {c.shared_number && <PrintedOn number={c.shared_number} code={c.shared_code} id={c.id} canRecode={c.claimed === 0 && !c.moving && (c.shared_code?.length ?? 0) !== 3} />}
                 {c.moving ? <p className="xs muted" style={{ margin: 0 }}>A student is holding this card, so it can&apos;t be moved to a store right now.</p> : (
                   <ActionForm action={assignBlackCard} submitLabel="Save store" buttonClass="btn sm" className="col g8">
                     <input type="hidden" name="id" value={c.id} />
@@ -194,6 +210,7 @@ export async function BlackCardsHub({ role, base, type }: { role: "owner" | "hel
                   <span className="xs muted">{r?.moving ? "A student is claiming it now" : r?.store ? `Assigned to ${r.store}${r.store_city ? `, ${r.store_city}` : ""}` : "Not at a store yet"}</span>
                 </summary>
                 {r && <TapLink link={r.tapLink} />}
+                {r?.shared_number && <PrintedOn number={r.shared_number} code={r.shared_code} id={r.id} canRecode={false} />}
                 {r && !r.moving && (
                   <ActionForm action={assignBlackCard} submitLabel="Save store" buttonClass="btn sm" className="col g8">
                     <input type="hidden" name="id" value={r.id} />
@@ -242,23 +259,12 @@ export async function BlackCardsHub({ role, base, type }: { role: "owner" | "hel
         <details className="card" open={stores.length === 0}><summary className="link small">+ Add a store</summary>
           <ActionForm action={saveBlackStore} submitLabel="Add the store">
             <div className="grid2"><F label="Store name"><input name="name" maxLength={100} required /></F><F label="Street address"><input name="street" maxLength={160} required /></F></div>
-            <div className="grid3"><F label="City"><input name="city" maxLength={80} required /></F><F label="ZIP"><input name="zip" inputMode="numeric" maxLength={5} /></F><F label="6-digit secret number"><input name="pin" inputMode="numeric" maxLength={6} pattern="\d{6}" required autoComplete="off" /></F></div>
-            <span className="xs muted">Give the secret number only to the store&apos;s employees — they type it on the student&apos;s phone to release the card. It&apos;s never shown again here, so write it down.</span>
+            <div className="grid2"><F label="City"><input name="city" maxLength={80} required /></F><F label="ZIP"><input name="zip" inputMode="numeric" maxLength={5} /></F></div>
+            <span className="xs muted">The store is just where the card waits. Students activate the card themselves — no secret number.</span>
           </ActionForm>
         </details>
       </section>
 
-      {/* ───── Check a code ───── */}
-      <section className="card" style={{ gap: 8 }} id="check">
-        <h3 className="eyebrow" style={{ margin: 0 }}>Check a store&apos;s secret number</h3>
-        <span className="xs muted">Use this when you pick up a card from a store, to make sure the number they have is right.</span>
-        <ActionForm action={checkBlackStoreCode} submitLabel="Check" className="col g8">
-          <div className="grid2">
-            <F label="Store"><select name="id" required defaultValue=""><option value="" disabled>Choose…</option>{stores.map((p) => <option key={p.id} value={p.id}>{p.name}{p.cityName ? `, ${p.cityName}` : ""}</option>)}</select></F>
-            <F label="Secret number"><input name="pin" inputMode="numeric" maxLength={8} autoComplete="off" required /></F>
-          </div>
-        </ActionForm>
-      </section>
     </div>
   );
 }
