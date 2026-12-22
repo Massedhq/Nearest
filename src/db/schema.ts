@@ -2846,3 +2846,27 @@ export const coDeliveries = pgTable("co_deliveries", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("co_deliveries_biz_idx").on(t.businessId)]);
+
+// Target List (2026-12-22, owner): government, school and community organizations to pitch Nearest to, with the
+// procurement office and the person in charge. Built-in research loads once (seed_key, src/lib/targets-data.ts); owners
+// add, edit and track each one. Status "removed" hides a row (never hard-deleted, so it can't come back on a reload).
+export const targetContacts = pgTable("target_contacts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  grp: text("grp").notNull(), // K-12 | College | Education | City | County | State | Regional | Federal | Community
+  org: text("org").notNull(),
+  dept: text("dept"),
+  address: text("address"),
+  phone: text("phone"),
+  email: text("email"),
+  person: text("person"),
+  title: text("title"), // the person's title + any extra contacts
+  source: text("source"), // where the contact was found (link)
+  status: text("status").notNull().default("new"), // new | contacted | follow_up | meeting | yes | not_now | removed
+  notes: text("notes"),
+  nextOn: text("next_on"), // follow-up day YYYY-MM-DD (Central)
+  seedKey: text("seed_key"),
+  addedBy: uuid("added_by").references(() => users.id),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("target_contacts_seed_idx").on(t.seedKey), index("target_contacts_grp_idx").on(t.grp, t.org)]);

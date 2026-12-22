@@ -10,6 +10,8 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   // Every Nearest link + the GRANTED cards walkthrough (2026-12-20, owner).
   { section: "Links", label: "All links", icon: "link", href: "/admin/links" },
   { section: "Links", label: "GRANTED cards walkthrough", icon: "file", href: "/admin/walkthrough" },
+  // Government, school and community organizations to pitch, with procurement + person in charge (2026-12-22, owner).
+  { section: "Target List", label: "Target List", icon: "flag", href: "/admin/targets" },
   { section: "Overview", label: "Command Center", icon: "home", href: "/admin" },
   { section: "Overview", label: "First In", icon: "sparkle", href: "/admin/founding" },
   { section: "Overview", label: "Coverage", icon: "map", href: "/admin/coverage" },
@@ -75,12 +77,12 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Help", label: "How it works", icon: "file", href: "/admin/guide" },
 ];
 
-export const SECTIONS = ["GRANTED Cards", "Links", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
+export const SECTIONS = ["GRANTED Cards", "Links", "Target List", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
 
 /** What Kisses and Lakeesha start with (owner's list, 2026-11-26). Learn at Nearest is view-only for them. */
 export const SIMPLE_MENU = [
   "/admin", "/admin/founding", "/admin/coverage", "/admin/service-coverage", "/admin/demand", "/live?back=/admin",
   "/admin/outreach", "/admin/field/orgs", "/admin/field/dropoffs", "/admin/field/supporters", "/admin/field/spots", "/admin/areas", "/admin/learn",
   "/admin/sales", "/admin/examples", "/admin/marketplace", "/admin/my-vouchers", "/admin/insurance",
-  "/admin/guide", "/admin/links", "/admin/walkthrough",
+  "/admin/guide", "/admin/links", "/admin/walkthrough", "/admin/targets",
 ];
