@@ -189,8 +189,8 @@ export const UPDATES: Update[] = [
   {
     id: "2026-12-23-not-a-student", date: "2026-12-23",
     audience: {
-      pro: { title: "More people can book your public Model Calls", body: "The front page now has I'm a student and I'm not a student. Non-students (18+) see Model Calls you show on your Partner side at your public price.", href: "/pro/guide" },
-      admin: { title: "Front page: I'm a student / I'm not a student", body: "Non-students make an 18+ account and see only public professionals' Model Calls (/calls). Students and the professional sign-up are unchanged.", href: "/admin/guide" },
+      pro: { title: "More people can book your public Model Calls", body: "The front page now has I am a student and I am not a student. Anyone can look at the Model Calls you show on your Partner side; non-students (18+) make an account to book at your public price.", href: "/pro/guide" },
+      admin: { title: "Front page: I am a student / I am not a student", body: "Non-students can look at public professionals' Model Calls (/calls) without an account and make an 18+ account to book. Students and the professional sign-up are unchanged.", href: "/admin/guide" },
     },
   },
   {

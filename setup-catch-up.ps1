@@ -11,7 +11,7 @@ Write-Host "Owner emails in .env.local (should be ONLY your three owner emails):
 Get-Content .\.env.local | Where-Object { $_ -match "^(OWNER_EMAILS|MAIN_OWNER_EMAIL)=" } | ForEach-Object { Write-Host "  $_" }
 
 # Files removed from Nearest (unzipping never deletes old files, so remove them here).
-$retired = @(".\Claude outputs", ".\src\app\how-it-works", ".\src\app\(student)\verify\later", ".\src\components\FillingMarketBook.tsx", ".\src\app\admin\city-actions.ts", ".\src\lib\city-activation.ts", ".\src\components\ProTermsUpdateCard.tsx", ".\src\components\partner-demo\RepDemo.tsx")
+$retired = @(".\Claude outputs", ".\src\app\how-it-works", ".\src\app\(student)\verify\later", ".\src\components\FillingMarketBook.tsx", ".\src\app\admin\city-actions.ts", ".\src\lib\city-activation.ts", ".\src\components\ProTermsUpdateCard.tsx", ".\src\components\partner-demo\RepDemo.tsx", ".\src\app\(student)\calls")
 foreach ($r in $retired) { if (Test-Path $r) { Remove-Item -Recurse -Force $r; Write-Host "Removed $r" -ForegroundColor DarkGray } }
 
 Step "1/4  Installing packages"
@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Model Calls - add your own requirement check boxes"
+git commit -m "Front page - owner student cards; anyone can view public Model Calls, account to book"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
