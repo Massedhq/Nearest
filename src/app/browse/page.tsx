@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { TopBar } from "@/components/TopBar";
 import { Icon } from "@/components/Icon";
-import { ModelCallCard } from "@/components/ModelCallCard";
+import { callPhotos } from "@/lib/model-calls";
 import { browseCalls, browsePros, browseWho } from "@/lib/browse";
 
 export const dynamic = "force-dynamic";
@@ -33,8 +33,31 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
 
         {calls.length > 0 && (
           <>
-            <h2 className="disp h2" style={{ marginTop: 6 }}>Model Calls</h2>
-            {calls.map((c) => <ModelCallCard key={c.call.id} c={c} side={who === "student" ? "student" : "partner"} hidePrice href={signUp} bookLabel="Create an account to book" />)}
+            {/* 2026-12-23 (owner): compact rows like a service line — small photo, name, how many open; no price, no big gallery. */}
+            <h2 className="disp h2" style={{ marginTop: 6 }}>Model Calls <span className="muted" style={{ fontSize: 16 }}>· {calls.length} open</span></h2>
+            <div className="card" style={{ gap: 0, padding: "4px 14px" }}>
+              {calls.map((c, i) => {
+                const photo = callPhotos(c.call)[0];
+                const left = c.call.spots - c.call.spotsTaken;
+                return (
+                  <div key={c.call.id} className="row" style={{ gap: 12, alignItems: "center", padding: "12px 0", borderTop: i ? "1px solid #26262a" : "none" }}>
+                    {photo
+                      ? <Image src={photo} alt={`${c.call.serviceName} inspiration`} width={56} height={56} style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 10, flex: "none" }} />
+                      : <span style={{ width: 56, height: 56, borderRadius: 10, background: "#1c1c1c", flex: "none" }} />}
+                    <div className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>
+                      <b style={{ overflowWrap: "anywhere" }}>{c.call.serviceName}</b>
+                      <span className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                        <span className="tag">Model Call</span>
+                        <span className="tag">{left} spot{left === 1 ? "" : "s"} left</span>
+                      </span>
+                      <span className="small muted" style={{ overflowWrap: "anywhere" }}>{c.businessName}{c.city ? ` · ${c.city}` : ""} · {c.call.durationMin} min</span>
+                    </div>
+                    <Link className="btn sm" href={signUp} style={{ width: "auto", flex: "none" }}>Book</Link>
+                  </div>
+                );
+              })}
+            </div>
+            <span className="xs muted">Book asks you to create your free account first.</span>
           </>
         )}
 
