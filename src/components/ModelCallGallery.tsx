@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { LookVideoTile } from "./LookVideoTile";
-import { fitFor, fitTransform, frameRatio, type Fit } from "@/lib/photo-fit";
+import { clampFit, fitFor, fitTransform, frameRatio, type Fit } from "@/lib/photo-fit";
 
 /**
  * Model Call inspiration gallery (2026-11-20; photo fix 2026-12-23, owner): swipe through 1–3 photos of the look with
@@ -13,6 +13,7 @@ import { fitFor, fitTransform, frameRatio, type Fit } from "@/lib/photo-fit";
 export function ModelCallGallery({ photos, video, alt, ratio = "4 / 5", radius = 18, fits }: { photos: string[]; video?: string | null; alt: string; ratio?: string; radius?: number; fits?: Record<string, Fit> | null }) {
   const [at, setAt] = useState(0);
   const [shape, setShape] = useState<number | null>(null);
+  const [ratios, setRatios] = useState<Record<string, number>>({}); // each photo's own width/height, to keep it inside the frame
   const [playing, setPlaying] = useState(false);
   const track = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -33,8 +34,12 @@ export function ModelCallGallery({ photos, video, alt, ratio = "4 / 5", radius =
             <img src={url} alt="" aria-hidden="true" loading={i ? "lazy" : "eager"} style={{ position: "absolute", inset: -24, width: "calc(100% + 48px)", height: "calc(100% + 48px)", objectFit: "cover", filter: "blur(20px) brightness(.55)" }} />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={url} alt={`${alt} — inspiration ${i + 1}`} loading={i ? "lazy" : "eager"}
-              onLoad={i === 0 ? (e) => setShape(frameRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)) : undefined}
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", transform: fitTransform(fitFor(fits, url)), display: "block" }} />
+              onLoad={(e) => {
+                const w = e.currentTarget.naturalWidth, h = e.currentTarget.naturalHeight;
+                if (w && h) setRatios((r) => ({ ...r, [url]: w / h }));
+                if (i === 0) setShape(frameRatio(w, h));
+              }}
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", transform: fitTransform(clampFit(fitFor(fits, url), ratios[url], shape)), display: "block" }} />
           </div>
         ))}
         {!photos.length && video && <div style={{ flex: "0 0 100%", background: "#000" }} />}

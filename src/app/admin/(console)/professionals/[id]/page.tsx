@@ -183,6 +183,7 @@ export default async function ReviewPro({ params }: { params: Promise<{ id: stri
           <span className="eyebrow" style={{ marginTop: 8 }}>Services ({services.length})</span>
           {services.length === 0 && <span className="small muted">No services yet.</span>}
           {services.map((s) => <Row key={s.id} k={s.name} v={`${money(s.priceCents)} • ${s.durationMin} min${s.active ? "" : " • hidden"}`} />)}
+          <Link className="link small" href={`/admin/professionals/${p.userId}/call-photos`}>Model Call photos — fix how they sit on the card</Link>
           <Row k="Professional status (self-reported)" v={p.professionalStatus ? PRO_STATUS_LABEL[p.professionalStatus] ?? p.professionalStatus : "Not chosen yet"} />
         </div>
 

@@ -47,19 +47,9 @@ export default async function Welcome() {
         </p>
       </div>
       <div className="body" style={{ flex: "none", gap: 12 }}>
-        {/* 2026-12-23 (owner): two doors — students (student prices) and everyone else (look at Model Calls; an account is needed only to book). Owner's wording. */}
-        <Link href="/sign-up" className="door door-on">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5L12 14z"/><path d="M6.5 11.7V16c0 1.3 2.5 2.7 5.5 2.7s5.5-1.4 5.5-2.7v-4.3"/></svg>
-          <span className="door-t">I am a student</span>
-          <span className="door-p">Access exclusive student prices, local professionals, model calls and student rewards.</span>
-          <span className="door-a" aria-hidden="true">→</span>
-        </Link>
-        <Link href="/calls" className="door">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="8.5" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2.5 19c.6-3 3-4.8 6-4.8s5.4 1.8 6 4.8"/><path d="M14.6 14.4c.5-.1.9-.2 1.4-.2 3 0 5.4 1.8 6 4.8"/></svg>
-          <span className="door-t">I am not a student</span>
-          <span className="door-p">Discover model calls, experience new services and support the growth of local professionals.</span>
-          <span className="door-a" aria-hidden="true">→</span>
-        </Link>
+        {/* 2026-12-23 (owner): the two buttons (same look as before) with the owner's words; both open /browse (no prices). */}
+        <Link className="btn" href="/browse?who=student" style={{ flexDirection: "column", gap: 4, height: "auto", paddingTop: 13, paddingBottom: 13 }}>I am a student<span className="xs" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 600, opacity: .75, lineHeight: 1.35 }}>Access exclusive student prices, local professionals, model calls and student rewards.</span></Link>
+        <Link className="btn ghost" href="/browse?who=public" style={{ flexDirection: "column", gap: 4, height: "auto", paddingTop: 13, paddingBottom: 13 }}>I am not a student<span className="xs" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 600, opacity: .75, lineHeight: 1.35 }}>Discover model calls, experience new services and support the growth of local professionals.</span></Link>
         <p className="small muted" style={{ textAlign: "center", margin: "2px 0 0" }}>Already have an account? <Link className="link" href="/sign-in">Sign in</Link></p>
         <p className="small muted" style={{ textAlign: "center", margin: 0 }}>Are you a professional? <Link className="link" href="/pro/sign-up">Join our network <span aria-hidden="true">→</span></Link></p>
         {circles.length > 0 && (

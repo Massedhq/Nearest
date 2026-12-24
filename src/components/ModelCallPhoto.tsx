@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { checkServiceVideo } from "@/app/pro/actions";
-import { FIT_MAX_ZOOM, WHOLE, fitFor, fitTransform, frameRatio, type Fit } from "@/lib/photo-fit";
+import { FIT_MAX_ZOOM, WHOLE, clampFit, fitFor, fitTransform, frameRatio, type Fit } from "@/lib/photo-fit";
 
 const MIN = 1, MAX = 3, VIDEO_SECONDS = 60, VIDEO_MB = 200;
 
@@ -97,35 +97,46 @@ export function ModelCallPhoto({ userId, photos: start = [], video: startVideo =
   );
 }
 
-/** Preview of one photo exactly as the card shows it: drag to move, slide to zoom, or show the whole photo. */
-function FitEditor({ url, cover, n, fit, onChange }: { url: string; cover: string; n: number; fit: Fit; onChange: (f: Fit) => void }) {
+/**
+ * Preview of one photo exactly as the card shows it: zoom, then move it, or show the whole photo (2026-12-23, owner).
+ * The photo is LOCKED until "Move this photo" is tapped, so scrolling the page never drags it; it can never leave a gap.
+ * Shared with Admin → Review account → Model Call photos.
+ */
+export function FitEditor({ url, cover, n, fit, onChange }: { url: string; cover: string; n: number; fit: Fit; onChange: (f: Fit) => void }) {
   const [shape, setShape] = useState<number>(4 / 5);
+  const [ratio, setRatio] = useState<number | null>(null);
+  const [moving, setMoving] = useState(false);
   useEffect(() => { const im = new Image(); im.onload = () => setShape(frameRatio(im.naturalWidth, im.naturalHeight)); im.src = cover; }, [cover]);
+  useEffect(() => { const im = new Image(); im.onload = () => setRatio(im.naturalWidth / im.naturalHeight); im.src = url; }, [url]);
   const box = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ x: number; y: number; fx: number; fy: number } | null>(null);
-  const clamp = (v: number) => Math.max(-50, Math.min(50, Math.round(v * 10) / 10));
+  const shown = clampFit(fit, ratio, shape);
+  const set = (f: Fit) => onChange(clampFit(f, ratio, shape));
+  const canMove = shown.z > 1;
   return (
     <div className="col" style={{ gap: 8 }}>
-      <span className="small b">How photo {n} shows on your card</span>
-      <div ref={box} role="img" aria-label={`Photo ${n} on the card — drag to move`}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, fx: fit.x, fy: fit.y }; }}
+      <span className="small b">How photo {n} shows on the card</span>
+      <div ref={box} role="img" aria-label={`Photo ${n} on the card`}
+        onPointerDown={(e) => { if (!moving) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, fx: shown.x, fy: shown.y }; }}
         onPointerMove={(e) => {
-          const d = drag.current, b = box.current; if (!d || !b) return;
-          onChange({ ...fit, x: clamp(d.fx + ((e.clientX - d.x) / b.clientWidth) * 100), y: clamp(d.fy + ((e.clientY - d.y) / b.clientHeight) * 100) });
+          const d = drag.current, b = box.current; if (!moving || !d || !b) return;
+          set({ ...shown, x: d.fx + ((e.clientX - d.x) / b.clientWidth) * 100, y: d.fy + ((e.clientY - d.y) / b.clientHeight) * 100 });
         }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-        style={{ position: "relative", width: "100%", aspectRatio: String(shape), maxHeight: "60svh", borderRadius: 14, overflow: "hidden", background: "#000", outline: "2px solid #ECE8E1", touchAction: "none", cursor: "grab" }}>
+        style={{ position: "relative", width: "100%", aspectRatio: String(shape), maxHeight: "60svh", borderRadius: 14, overflow: "hidden", background: "#000", outline: moving ? "3px solid #D4B886" : "2px solid #ECE8E1", touchAction: moving ? "none" : "pan-y", cursor: moving ? "grab" : "default" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={url} alt="" aria-hidden="true" draggable={false} style={{ position: "absolute", inset: -24, width: "calc(100% + 48px)", height: "calc(100% + 48px)", objectFit: "cover", filter: "blur(20px) brightness(.55)", pointerEvents: "none" }} />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt="" draggable={false}
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", transform: fitTransform(fit), pointerEvents: "none" }} />
-        <span style={{ position: "absolute", left: 8, bottom: 8, background: "rgba(10,10,10,.75)", color: "#ECE8E1", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 999 }}>Drag to move</span>
+        <img src={url} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", transform: fitTransform(shown), pointerEvents: "none" }} />
+        <span style={{ position: "absolute", left: 8, bottom: 8, background: "rgba(10,10,10,.75)", color: "#ECE8E1", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 999 }}>{moving ? "Drag to move" : "Locked"}</span>
       </div>
       <label className="row between small" htmlFor={`fit-z-${n}`}><span>Zoom</span><span className="muted xs">Whole photo ← → Closer</span></label>
-      <input id={`fit-z-${n}`} type="range" min={1} max={FIT_MAX_ZOOM} step={0.05} value={fit.z} onChange={(e) => onChange({ ...fit, z: Number(e.target.value) })} />
-      <button type="button" className="btn ghost sm" onClick={() => onChange(WHOLE)} disabled={fit.z === 1 && !fit.x && !fit.y}>Show whole photo</button>
-      {n > 1 && <span className="xs muted">The card takes the shape of your first photo.</span>}
+      <input id={`fit-z-${n}`} type="range" min={1} max={FIT_MAX_ZOOM} step={0.05} value={shown.z} onChange={(e) => set({ ...shown, z: Number(e.target.value) })} />
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className="btn ghost sm" style={{ width: "auto" }} disabled={!canMove && !moving} onClick={() => setMoving((m) => !m)}>{moving ? "Done moving (lock it)" : "Move this photo"}</button>
+        <button type="button" className="btn ghost sm" style={{ width: "auto" }} onClick={() => { setMoving(false); onChange(WHOLE); }} disabled={shown.z === 1 && !shown.x && !shown.y}>Show whole photo</button>
+      </div>
+      <span className="xs muted">{canMove ? "Zoom in first, then tap Move this photo to slide it. It stays put while you scroll." : "This is the whole photo. Zoom in if you want it closer, then you can move it."}{n > 1 ? " The card takes the shape of the first photo." : ""}</span>
     </div>
   );
 }

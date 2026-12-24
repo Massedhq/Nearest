@@ -410,11 +410,3 @@ html:has(.co) .powered a{color:#6B665E}
 .co .cotabs{display:flex;gap:6px;flex-wrap:wrap}
 .co .cotab{font:700 13px var(--font-body),sans-serif;border-radius:999px;padding:8px 14px;border:1px solid #9FB5A6;background:#fff;color:#10271D;cursor:pointer;text-align:left}
 .co .cotab.on{background:#10271D;color:#fff;border-color:#10271D}
-/* Front page doors (2026-12-23, owner design): cream card = students, outlined dark card = everyone else */
-.door{display:flex;flex-direction:column;gap:10px;padding:26px 24px 20px;border-radius:22px;border:1.5px solid #E8DCC8;background:#111;color:#E8DCC8;text-decoration:none}
-.door.door-on{background:#E8DCC8;color:#141414;border-color:#E8DCC8}
-.door .door-t{font:700 26px var(--font-body),sans-serif;letter-spacing:-.01em;line-height:1.15}
-.door .door-p{font-size:15px;line-height:1.55;opacity:.85}
-.door.door-on .door-p{color:#3A3631;opacity:1}
-.door:not(.door-on) .door-p{color:#F4F1EA}
-.door .door-a{align-self:flex-end;font-size:22px;line-height:1}

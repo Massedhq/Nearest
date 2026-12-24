@@ -189,14 +189,21 @@ export const UPDATES: Update[] = [
   {
     id: "2026-12-23-not-a-student", date: "2026-12-23",
     audience: {
-      pro: { title: "More people can book your public Model Calls", body: "The front page now has I am a student and I am not a student. Anyone can look at the Model Calls you show on your Partner side; non-students (18+) make an account to book at your public price.", href: "/pro/guide" },
-      admin: { title: "Front page: I am a student / I am not a student", body: "Non-students can look at public professionals' Model Calls (/calls) without an account and make an 18+ account to book. Students and the professional sign-up are unchanged.", href: "/admin/guide" },
+      pro: { title: "More people can book your public Model Calls", body: "The front page now has I am a student and I am not a student. Visitors can browse professionals and Model Calls (no prices shown) and create an account to book.", href: "/pro/guide" },
+      admin: { title: "Front page: I am a student / I am not a student", body: "Both buttons open /browse — professionals and Model Calls with no prices, no account needed to look. Students see the pros they can book; non-students see pros with a public profile. Booking asks for an account.", href: "/admin/guide" },
     },
   },
   {
     id: "2026-12-23-mc-requirements", date: "2026-12-23",
     audience: {
       pro: { title: "Add your own Model Call requirements", body: "Create / Edit Model Call now has more ready-made requirements (clean hair, blow-dried, detangled) and + Add a requirement for your own check boxes.", href: "/pro/guide" },
+    },
+  },
+  {
+    id: "2026-12-23-photo-lock", date: "2026-12-23",
+    audience: {
+      pro: { title: "Model Call photos stay put", body: "Your photo is locked while you scroll. Zoom in, tap Move this photo, then Done moving. Photos can't slide off and leave a gap anymore.", href: "/pro/guide" },
+      admin: { title: "Fix a pro's Model Call photo", body: "Review account → Model Call photos lets you set how each photo sits on the card. Photos that had slid now snap back inside.", href: "/admin/guide" },
     },
   },
 ];
