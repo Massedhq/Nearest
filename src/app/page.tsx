@@ -47,8 +47,11 @@ export default async function Welcome() {
         </p>
       </div>
       <div className="body" style={{ flex: "none", gap: 12 }}>
-        <Link className="btn" href="/sign-up">Create account</Link>
-        <Link className="btn ghost" href="/sign-in">Sign in</Link>
+        {/* 2026-12-23 (owner): two doors — students (student prices) and everyone else 18+ (Model Calls from public professionals). */}
+        <Link className="btn" href="/sign-up" style={{ flexDirection: "column", gap: 3, height: "auto", paddingTop: 12, paddingBottom: 12 }}>I&apos;m a student<span className="xs" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 600, opacity: .7 }}>Student prices · verify your school</span></Link>
+        <Link className="btn ghost" href="/join" style={{ flexDirection: "column", gap: 3, height: "auto", paddingTop: 12, paddingBottom: 12 }}>I&apos;m not a student<span className="xs" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 600, opacity: .7 }}>18+ · book Model Calls with our public professionals</span></Link>
+        <p className="small muted" style={{ textAlign: "center", margin: "2px 0 0" }}>Already have an account? <Link className="link" href="/sign-in">Sign in</Link></p>
+        <p className="small muted" style={{ textAlign: "center", margin: 0 }}>Are you a professional? <Link className="link" href="/pro/sign-up">Join our network <span aria-hidden="true">→</span></Link></p>
         {circles.length > 0 && (
           <section aria-label="Our supporters" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, margin: "18px 0 6px" }}>
             <div className="row" style={{ gap: 6, justifyContent: "center", flexWrap: "nowrap" }}>

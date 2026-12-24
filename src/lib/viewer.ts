@@ -142,7 +142,7 @@ export async function destinationFor(viewer: Viewer | null): Promise<string> {
     return sides.partner && !sides.partnerOnly ? "/pro/choose-side" : "/pro/home";
   }
   if (user?.accountType === "student") return "/home";
-  if (user?.accountType === "customer") return "/bookings"; // partner clients: their bookings with partners
+  if (user?.accountType === "customer") return "/calls"; // non-students: Model Calls from public professionals (2026-12-23; was /bookings)
   if (user?.accountType === "staff" && (await (await import("./black-cards")).helperFor(user.id))) return "/granted"; // Black Card helper (2026-12-05)
   if (user?.accountType === "staff" && (await (await import("./team")).teamAssistantFor(user.id)) === null && (await (await import("./work-check")).endedAssistantFor(user.id))) return "/outreach/ended";
   if (user?.accountType === "staff" && (await (await import("./lead-contributors")).contributorForUser(user.id))) return "/leads";

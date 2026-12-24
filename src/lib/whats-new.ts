@@ -186,6 +186,13 @@ export const UPDATES: Update[] = [
       admin: { title: "Model Call photos fixed", body: "Inspiration photos show whole (long photos get a longer card), pros can drag/zoom each photo, and the video plays from the small 360° tile.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-23-not-a-student", date: "2026-12-23",
+    audience: {
+      pro: { title: "More people can book your public Model Calls", body: "The front page now has I'm a student and I'm not a student. Non-students (18+) see Model Calls you show on your Partner side at your public price.", href: "/pro/guide" },
+      admin: { title: "Front page: I'm a student / I'm not a student", body: "Non-students make an 18+ account and see only public professionals' Model Calls (/calls). Students and the professional sign-up are unchanged.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

@@ -10,6 +10,7 @@ const STUDENT = [
 ];
 // Partner clients (2026-11-09) only book partners: no Explore or student credits page.
 const CUSTOMER = [
+  { label: "Model Calls", icon: "sparkle", href: "/calls" },
   { label: "Bookings", icon: "cal", href: "/bookings" },
   { label: "Messages", icon: "msg", href: "/messages" },
   { label: "Account", icon: "user", href: "/account" },
