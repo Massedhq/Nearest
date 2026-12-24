@@ -193,6 +193,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Front page: I'm a student / I'm not a student", body: "Non-students make an 18+ account and see only public professionals' Model Calls (/calls). Students and the professional sign-up are unchanged.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-23-mc-requirements", date: "2026-12-23",
+    audience: {
+      pro: { title: "Add your own Model Call requirements", body: "Create / Edit Model Call now has more ready-made requirements (clean hair, blow-dried, detangled) and + Add a requirement for your own check boxes.", href: "/pro/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

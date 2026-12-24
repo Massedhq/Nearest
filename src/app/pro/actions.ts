@@ -558,9 +558,9 @@ async function modelCallFields(userId: string, form: FormData, opts: { spotsTake
   const spots = Number(str(form, "spots", 3));
   if (!Number.isInteger(spots) || spots < 1 || spots > 20) return { error: "Spots should be between 1 and 20." } as const;
   if (opts.spotsTaken && spots < opts.spotsTaken) return { error: `${opts.spotsTaken} spot${opts.spotsTaken === 1 ? " is" : "s are"} already booked — spots can't go below that.` } as const;
-  const requirements = form.getAll("requirements").map(String).filter(Boolean).slice(0, 10);
+  // Requirements (2026-12-23): ready-made boxes + the pro's own boxes, all sent as "requirements" (old "otherRequirement" still read).
   const extra = str(form, "otherRequirement", 120);
-  if (extra) requirements.push(extra);
+  const requirements = [...new Set([...form.getAll("requirements").map((v) => String(v).trim().slice(0, 120)), extra].filter(Boolean))].slice(0, 15);
   // price_cents is the student price (the column the student side and older code read); partner-only calls keep the public one there too.
   const mainPro = studentPro ?? publicPro!;
   return { values: {
