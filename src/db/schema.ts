@@ -446,6 +446,8 @@ export const modelCalls = pgTable("model_calls", {
   photoUrl: text("photo_url"), // the look they're practicing (= photos[0] since 2026-11-20)
   // 2026-11-20 (owner): 1–3 inspiration photos are REQUIRED to show (src/lib/model-calls.ts); optional video ≤ 60 s.
   photos: jsonb("photos").$type<string[]>(),
+  // 2026-12-23 (owner): how each photo sits on the card — { [photoUrl]: { x, y, z } } (src/lib/photo-fit.ts). Missing = whole photo.
+  photoFit: jsonb("photo_fit").$type<Record<string, { x: number; y: number; z: number }>>(),
   videoUrl: text("video_url"),
   videoSec: integer("video_sec"),
   showOn: text("show_on").notNull().default("student"), // student | partner | both (partner = the public partner page)

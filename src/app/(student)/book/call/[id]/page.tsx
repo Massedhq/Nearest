@@ -55,7 +55,7 @@ export default async function BookCall({ params, searchParams }: { params: Promi
           <div className="row small"><Icon name="clock" size="s" /> About {call.durationMin} minutes</div>
           {call.requirements && call.requirements.length > 0 && <div className="chips">{call.requirements.map((r) => <span key={r} className="tag">{r}</span>)}</div>}
         </div>
-        <ModelCallGallery photos={callPhotos(call)} video={call.videoUrl} alt={`${call.serviceName} by ${pro.businessName ?? "this professional"}`} />
+        <ModelCallGallery photos={callPhotos(call)} video={call.videoUrl} fits={call.photoFit} alt={`${call.serviceName} by ${pro.businessName ?? "this professional"}`} />
         {call.about && <div className="card" style={{ gap: 6 }}><span className="eyebrow">Additional information</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-wrap" }}>{call.about}</p></div>}
         {call.flexible && !full && (
           <div className="card" style={{ gap: 10 }}>

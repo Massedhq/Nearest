@@ -18,7 +18,7 @@ export async function ModelCallDetails({ userId, call }: { userId: string; call?
   const studentPrice = call && call.showOn !== "partner" ? d$(call.proPriceCents ?? call.priceCents - call.serviceFeeCents) : "";
   return (
     <>
-      <ModelCallPhoto userId={userId} photos={photos} video={call?.videoUrl ?? ""} />
+      <ModelCallPhoto userId={userId} photos={photos} video={call?.videoUrl ?? ""} fits={call?.photoFit ?? undefined} />
       <ModelCallPricing partner={partner} fee={fee} cap={MAX_PRICE_DOLLARS} d={call ? { showOn: call.showOn, price: studentPrice, publicPrice: d$(call.publicProPriceCents), payMode: call.payMode, deposit: d$(call.depositProCents) } : {}} />
       <div className="field"><label htmlFor="spots">Spots</label><input id="spots" name="spots" inputMode="numeric" defaultValue={String(call?.spots ?? 1)} required /></div>
       <span className="lbl">Requirements</span>

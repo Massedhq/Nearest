@@ -32,7 +32,7 @@ export default async function PartnerModelCall({ params, searchParams }: { param
   const claim = `${here}/confirm${c.flexible && day && time ? `?day=${day}&time=${time}` : ""}`;
   return (
     <PartnerBookShell name={x.name} photo={x.pro.photoUrl} back={`${x.base}/model-calls`}>
-      <ModelCallGallery photos={callPhotos(c)} video={c.videoUrl} alt={`${c.serviceName} by ${x.name}`} />
+      <ModelCallGallery photos={callPhotos(c)} video={c.videoUrl} fits={c.photoFit} alt={`${c.serviceName} by ${x.name}`} />
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <span style={PS.eyebrow}>Model Call · {x.name}</span>
         <h2 style={{ ...PS.h1, fontSize: 34 }}>{c.serviceName}</h2>

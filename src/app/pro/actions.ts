@@ -1,4 +1,5 @@
 "use server";
+import { cleanFits } from "@/lib/photo-fit";
 import { redirect } from "next/navigation";
 import { noteIfAssistant } from "@/lib/assistants";
 import { revalidatePath } from "next/cache";
@@ -566,7 +567,7 @@ async function modelCallFields(userId: string, form: FormData, opts: { spotsTake
     priceCents: mainPro + fee, proPriceCents: mainPro, serviceFeeCents: fee,
     publicProPriceCents: publicPro, publicPriceCents: publicPro === null ? null : publicPro + fee,
     showOn, payMode, depositProCents: depositPro,
-    photos, photoUrl: photos[0], videoUrl, videoSec,
+    photos, photoUrl: photos[0], photoFit: cleanFits(String(form.get("photoFit") ?? ""), photos), videoUrl, videoSec,
     spots, requirements, about: str(form, "about", 2000) || null,
   } } as const;
 }

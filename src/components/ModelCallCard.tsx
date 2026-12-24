@@ -13,7 +13,7 @@ export function ModelCallCard({ c, showPro = true }: { c: C; showPro?: boolean }
   const pay = callCharge(c.call, "student");
   return (
     <div className="card" style={{ padding: 0, gap: 0, overflow: "hidden" }}>
-      <ModelCallGallery photos={callPhotos(c.call)} video={c.call.videoUrl} alt={`${c.call.serviceName}${c.businessName ? ` by ${c.businessName}` : ""}`} radius={0} ratio="5 / 4" />
+      <ModelCallGallery photos={callPhotos(c.call)} video={c.call.videoUrl} fits={c.call.photoFit} alt={`${c.call.serviceName}${c.businessName ? ` by ${c.businessName}` : ""}`} radius={0} ratio="5 / 4" />
       <div className="col" style={{ gap: 10, padding: 14 }}>
         <div className="row between" style={{ alignItems: "flex-start" }}>
           <span className="col" style={{ gap: 2 }}>

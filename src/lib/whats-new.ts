@@ -178,6 +178,14 @@ export const UPDATES: Update[] = [
       admin: { title: "Campaign Outreach: second phone script", body: "Callers now see two script tabs: the approved campaign script and the Black Card Release Stop script. They can open whichever they're comfortable using.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-23-model-call-photos", date: "2026-12-23",
+    audience: {
+      student: { title: "Model Call photos show the whole look", body: "Inspiration photos are no longer zoomed in, long photos get a longer card, and a video plays from the small tile with the red play button.", href: "/guide" },
+      pro: { title: "Adjust your Model Call photos", body: "Your inspiration photos now show whole on the card. Drag and zoom each one under How it shows on your card. Your video plays from the small tile on the photo.", href: "/pro/guide" },
+      admin: { title: "Model Call photos fixed", body: "Inspiration photos show whole (long photos get a longer card), pros can drag/zoom each photo, and the video plays from the small 360° tile.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

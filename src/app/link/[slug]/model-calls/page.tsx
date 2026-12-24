@@ -38,7 +38,7 @@ export default async function PartnerModelCalls({ params }: { params: Promise<{ 
         const pay = callCharge(c, "partner");
         return (
           <article key={c.id} style={{ ...PS.card, padding: 0, gap: 0, overflow: "hidden" }}>
-            <ModelCallGallery photos={callPhotos(c)} video={c.videoUrl} alt={`${c.serviceName} by ${x.name}`} radius={0} />
+            <ModelCallGallery photos={callPhotos(c)} video={c.videoUrl} fits={c.photoFit} alt={`${c.serviceName} by ${x.name}`} radius={0} />
             <div style={{ padding: "14px 16px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
               <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
                 <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>

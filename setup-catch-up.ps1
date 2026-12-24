@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Campaign Outreach - second phone script tab (Black Card Release Stop)"
+git commit -m "Model Calls - whole photos, long photos fit, drag and zoom, video tile"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
