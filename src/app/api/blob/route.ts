@@ -33,6 +33,10 @@ export async function POST(request: Request) {
         if (!ok) throw new Error("Invalid upload.");
         // A partner's assistant: only photos/videos for the work they manage (portfolio, looks, services, Model Calls).
         if (viewer?.assisting && !/^pros\/[0-9a-f-]{36}\/(portfolio|portfolio-video|look-photo|look-video|service|modelcalls)\//.test(pathname)) throw new Error("Invalid upload.");
+        if (viewer?.admin?.role === "OWNER" && pathname.startsWith(`students/${u!.id}/class-video/`)) {
+          // Owners: the free class video (Fluffy Ponytail, 2026-12-25) — shown on the class page and card.
+          return { allowedContentTypes: ["video/mp4", "video/quicktime"], maximumSizeInBytes: 200 * 1024 * 1024, addRandomSuffix: true };
+        }
         if (viewer?.admin?.role === "OWNER" && pathname.startsWith(`students/${u!.id}/explainer-video/`)) {
           // Owners: the supporter explainer video (shown on the supporter invitation form).
           return { allowedContentTypes: ["video/mp4", "video/quicktime", "video/webm"], maximumSizeInBytes: 200 * 1024 * 1024, addRandomSuffix: true };

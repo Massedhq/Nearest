@@ -206,6 +206,14 @@ export const UPDATES: Update[] = [
       admin: { title: "Fix a pro's Model Call photo", body: "Review account → Model Call photos lets you set how each photo sits on the card. Photos that had slid now snap back inside.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-25-fluffy-ponytail", date: "2026-12-25",
+    audience: {
+      student: { title: "Free class: The Fluffy Ponytail", body: "Be a model for a free Fluffy Ponytail, every Sunday. Find it under Model Calls. Your spot is held while you're verified, then you have 24 hours to sign up.", href: "/guide" },
+      pro: { title: "Free class: The Fluffy Ponytail", body: "Learn the Fluffy Ponytail free, every Sunday — tools, materials and hair provided. It's under your Model Calls, with spots left for your city.", href: "/pro/guide" },
+      admin: { title: "Free classes are ready", body: "Admin → Free classes: the class link, Sundays, the class bag, rosters and hair spots by city. It shows under Model Calls, not on the front page.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

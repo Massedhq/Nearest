@@ -43,6 +43,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Professional Outreach", label: "Partner pages", icon: "link", href: "/admin/partners", mainOnly: true },
   { section: "Professional Outreach", label: "Learn at Nearest", icon: "school", href: "/admin/learn" },
   { section: "Professional Outreach", label: "Model Call Classes", icon: "school", href: "/admin/classes", mainOnly: true },
+  { section: "Professional Outreach", label: "Free classes", icon: "school", href: "/admin/free-classes", mainOnly: true },
   { section: "Professional Outreach", label: "Notifications", icon: "bell", href: "/admin/notifications" },
   { section: "Campaign Outreach", label: "Campaign Overview", icon: "chart", href: "/admin/co" },
   { section: "Campaign Outreach", label: "Campaign Management", icon: "flag", href: "/admin/co/campaigns" },

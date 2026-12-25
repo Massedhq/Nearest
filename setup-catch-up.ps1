@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Browse page - Model Calls as short rows with count and small photo"
+git commit -m "Free class - The Fluffy Ponytail: own link, Sunday seats, holds until verified, 24h sign up, city limits, class bag, admin"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""

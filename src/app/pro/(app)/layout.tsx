@@ -5,6 +5,7 @@ import { destinationFor, proAccess } from "@/lib/viewer";
 import { getProViewer } from "@/lib/build-mode";
 import { BuildBanner } from "@/components/BuildBanner";
 import { AssistantBanner } from "@/components/AssistantBanner";
+import { ClassNote } from "@/components/class-series/ClassNote";
 
 /** Professionals build their profile first — no payment to get in (the membership activates at their first accepted booking). */
 export default async function ProAppLayout({ children }: { children: React.ReactNode }) {
@@ -21,5 +22,5 @@ export default async function ProAppLayout({ children }: { children: React.React
     const name = [viewer.user!.firstName, viewer.user!.lastName].filter(Boolean).join(" ") || p?.businessName || "this professional";
     return <><BuildBanner userId={viewer.user!.id} name={name} />{children}</>;
   }
-  return <>{children}</>;
+  return <><ClassNote userId={viewer.user!.id} pad />{children}</>;
 }

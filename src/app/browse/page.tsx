@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ClassSeriesCard } from "@/components/class-series/ClassSeriesCard";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { TopBar } from "@/components/TopBar";
@@ -60,6 +61,9 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
             <span className="xs muted">Book asks you to create your free account first.</span>
           </>
         )}
+
+        {/* Free class (2026-12-25, owner): sits under the Model Calls — never on the front page. */}
+        <ClassSeriesCard audience="both" buttonLabel="See the class & register" />
 
         <h2 className="disp h2" style={{ marginTop: 6 }}>Professionals</h2>
         {pros.length === 0 && <p className="small muted p">No professionals to show here yet. Check back soon.</p>}

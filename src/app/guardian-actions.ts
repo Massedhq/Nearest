@@ -21,6 +21,7 @@ export async function approveGuardian(_: FormState, form: FormData): Promise<For
   if (hit.profile.guardianStatus === "approved") return { ok: "Already approved." };
   const ip = ((await headers()).get("x-forwarded-for") ?? "").split(",")[0].trim().slice(0, 64) || null;
   await db.update(studentProfiles).set({ guardianStatus: "approved", guardianApprovedAt: new Date(), guardianName: name, guardianIp: ip }).where(eq(studentProfiles.userId, hit.user.id));
+  try { await (await import("@/lib/class-series")).promoteHolds(hit.user.id); } catch (e) { console.error("class holds", e); } // free class
   await logActivity({ actorUserId: null, action: "guardian.approved", targetType: "student", targetId: hit.user.id, after: { name, email: hit.profile.guardianEmail, ip } });
   try { const { inbox } = await import("@/lib/inbox"); await inbox(hit.user.id, { kind: "guardian", title: "Your parent approved Nearest", body: "You're all set to use Nearest.", href: "/home" }); } catch (e) { console.error(e); }
   revalidatePath(`/guardian/${token}`);

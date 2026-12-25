@@ -207,6 +207,9 @@ export async function claimVote(userId: string): Promise<{ linked: boolean; vouc
 export async function afterStudentCreated(userId: string): Promise<string> {
   try {
     const r = await claimVote(userId);
+    // Registered for the free class (The Fluffy Ponytail, 2026-12-25): hold their seat first, then normal verification.
+    const cls = await (await import("./class-series")).classAfterAccount().catch(() => null);
+    if (cls) return cls;
     // Scanned a GRANTED Gold Card (the card's QR or a store's QR): verification comes next, then back to the card.
     const { currentPass } = await import("./pass-cards");
     const g = await currentPass().catch(() => null);

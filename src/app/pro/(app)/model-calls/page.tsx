@@ -7,6 +7,7 @@ import { TopBar } from "@/components/TopBar";
 import { Icon } from "@/components/Icon";
 import { cancelModelCall, deleteModelCall } from "@/app/pro/actions";
 import { callPhotos, callReady, SHOW_ON_LABEL } from "@/lib/model-calls";
+import { ClassSeriesCard } from "@/components/class-series/ClassSeriesCard";
 
 export const metadata = { title: "Model calls" };
 
@@ -59,6 +60,7 @@ export default async function ModelCalls({ searchParams }: { searchParams: Promi
             </div>
           );
         })}
+        <ClassSeriesCard audience="pro" userId={user.id} buttonLabel="Register — free" />
       </div>
     </div>
   );

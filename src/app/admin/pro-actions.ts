@@ -36,6 +36,7 @@ async function approveOne(id: string, actorId: string) {
         button: { label: "Open Nearest", url: `${process.env.APP_URL || "https://www.usenearest.com"}/pro/home` } });
     }
   } catch (e) { console.error("approval email", e); }
+  try { await (await import("@/lib/class-series")).promoteHolds(id); } catch (e) { console.error("class holds", e); } // free class
   await logActivity({ actorUserId: actorId, action: overturned ? "pro.rejection_overturned" : "pro.approved", targetType: "professional", targetId: row.businessName ?? id, before: before.reviewStatus, after: "approved" });
   return true;
 }

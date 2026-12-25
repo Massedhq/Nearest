@@ -4,6 +4,7 @@ import { TopBar } from "@/components/TopBar";
 import { Steps } from "@/components/Steps";
 import { StudentSignUpForm } from "@/components/StudentSignUpForm";
 import { getFlag } from "@/lib/settings";
+import { ClassNote } from "@/components/class-series/ClassNote";
 
 export const metadata = { title: "Create account" };
 
@@ -16,6 +17,7 @@ export default async function StudentSignUp() {
       <TopBar title="Welcome to Nearest" back="/" />
       <div className="body">
         <Steps at={1} />
+        <ClassNote />
         {open ? (
           <div className="lightbox"><StudentSignUpForm /></div>
         ) : (

@@ -29,6 +29,7 @@ export async function approveStudent(form: FormData) {
   await inbox(id, { kind: "verified", title: "You're a Verified Student", body: "Find who's available near you.", href: "/home" });
   // Joined through a friend's invite link? Now that they're verified, both students get $5.
   try { await (await import("@/lib/student-invites")).grantInviteRewards(id); } catch (e) { console.error("invite rewards", e); }
+  try { await (await import("@/lib/class-series")).promoteHolds(id); } catch (e) { console.error("class holds", e); } // free class: "You can now sign up"
   await logActivity({ actorUserId: user.id, action: "student.verified", targetType: "student", targetId: await studentName(id), before: "pending", after: "verified" });
   revalidatePath("/admin", "layout");
 }
@@ -119,6 +120,7 @@ export async function approveProId(form: FormData) {
   if (!row) return;
   await db.delete(studentIdDocs).where(eq(studentIdDocs.userId, id));
   await inbox(id, { kind: "verification", title: "Your ID is verified", body: "Finish any remaining steps and you'll be live for students.", href: "/pro/payments" });
+  try { await (await import("@/lib/class-series")).promoteHolds(id); } catch (e) { console.error("class holds", e); } // free class: approved + ID → "You can now sign up"
   const u = await db.query.users.findFirst({ where: eq(users.id, id) });
   await logActivity({ actorUserId: user.id, action: "pro.id_verified", targetType: "professional", targetId: u ? `${u.firstName} ${u.lastName}` : id, before: "pending", after: "verified" });
   revalidatePath("/admin", "layout");

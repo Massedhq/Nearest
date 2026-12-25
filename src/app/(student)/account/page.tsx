@@ -11,6 +11,7 @@ import { ensureInviteCode, inviteSummary } from "@/lib/student-invites";
 import { getViewer } from "@/lib/viewer";
 import { DeleteMyAccount } from "@/components/DeleteMyAccount";
 import { selfDeleteBlocker } from "@/lib/accounts";
+import { MyClass } from "@/components/class-series/ClassSeriesCard";
 
 export const metadata = { title: "Account" };
 
@@ -46,6 +47,7 @@ export default async function Account() {
           </div>
         </div>
         <RelayBanner userId={u.id} audience="student" />
+        <MyClass userId={u.id} />
         {campaign && (
           <Link className={`card${approved ? " ok" : ""}`} href={approved ? "/credits" : "/campaign"} style={{ textDecoration: "none", color: "inherit", gap: 4 }}>
             <span className="eyebrow">{approved ? "Your campaign reward" : campaign.entry ? "Your campaign" : "Join the campaign"}</span>

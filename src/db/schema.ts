@@ -2347,6 +2347,69 @@ export const classModels = pgTable("class_models", {
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("class_models_class_user_idx").on(t.classId, t.userId)]);
 
+/* ── Free class series (2026-12-25, owner): The Fluffy Ponytail — its own link, every Sunday ── */
+
+/** One free class with its own link (usenearest.com/<slug>). Photos, video and the optional bag are set in admin. */
+export const classSeries = pgTable("class_series", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  photos: jsonb("photos").$type<string[]>().notNull().default([]),
+  videoUrl: text("video_url"),
+  categoryId: integer("category_id"), // the city limit is counted in this category (Hair)
+  showInModelCalls: boolean("show_in_model_calls").notNull().default(true),
+  bagItems: jsonb("bag_items").$type<{ name: string; qty: number }[]>().notNull().default([]),
+  bagPriceCents: integer("bag_price_cents"),
+  bagCount: integer("bag_count"),
+  bagOn: boolean("bag_on").notNull().default(false),
+  status: text("status").notNull().default("draft"), // draft | published
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("class_series_slug_idx").on(t.slug)]);
+
+/** One Sunday of a series: time, private address and seats for each side. */
+export const classDates = pgTable("class_dates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  seriesId: uuid("series_id").notNull().references(() => classSeries.id, { onDelete: "cascade" }),
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),
+  cityId: integer("city_id").references(() => cities.id),
+  place: text("place"), // street address — shown only to people signed up
+  proSeats: integer("pro_seats").notNull(),
+  studentSeats: integer("student_seats").notNull(),
+  status: text("status").notNull().default("open"), // open | cancelled | done
+  cancelReason: text("cancel_reason"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/**
+ * A person's place in one Sunday. held = waiting for the normal verification/approval; ready = verified, 24 hours to
+ * sign up (deadline_at); signed = officially signed up; released / given_up / cancelled = no longer holding a seat.
+ */
+export const classHolds = pgTable("class_holds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  dateId: uuid("date_id").notNull().references(() => classDates.id, { onDelete: "cascade" }),
+  seriesId: uuid("series_id").notNull().references(() => classSeries.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  side: text("side").notNull(), // pro | student
+  cityId: integer("city_id"), // pros: the city their First In spot is counted in
+  status: text("status").notNull().default("held"),
+  readyAt: ts("ready_at"),
+  deadlineAt: ts("deadline_at"),
+  signedAt: ts("signed_at"),
+  consentAt: ts("consent_at"),
+  releasedAt: ts("released_at"),
+  releaseReason: text("release_reason"),
+  reminderAt: ts("reminder_at"),
+  bagStatus: text("bag_status").notNull().default("none"), // none | pending | paid | refunded
+  bagCents: integer("bag_cents"),
+  bagSession: text("bag_session"),
+  bagPaymentIntent: text("bag_payment_intent"),
+  bagPaidAt: ts("bag_paid_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("class_holds_date_user_idx").on(t.dateId, t.userId)]);
+
 
 /* ── Field team: orientation, spots & events, marketing drop-offs (2026-11-29, owner) ── */
 
