@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { Icon } from "@/components/Icon";
 import { ModelCallGallery } from "@/components/ModelCallGallery";
-import { publishedSeries, seriesById, upcomingDates, citySpots, proCityId, myHold, myActiveHolds, hairCategoryId, classPath, checkinOf, type Series } from "@/lib/class-series";
+import { publishedSeries, seriesById, upcomingDates, citySpots, proCityId, myHold, myActiveHolds, hairCategoryId, classPath, checkinOf, titleFor, type Series } from "@/lib/class-series";
 import { fmtTime } from "@/lib/time";
 
 const STATUS: Record<string, string> = { held: "Your spot is held", ready: "You can sign up now", waiver: "Waiting for the waiver", signed: "You're signed up" };
@@ -36,7 +36,7 @@ export async function ClassSeriesCard({ audience, userId, buttonLabel, seriesId 
   if (!cards.length) return null;
   return (
     <div className="col" style={{ gap: 8 }}>
-      <span className="eyebrow">{audience === "pro" ? "Hands-on classes for professionals" : "Hands-on classes"}</span>
+      <span className="eyebrow">{audience === "pro" ? "Hands-on classes for professionals" : audience === "student" ? "Complimentary model calls" : "Hands-on classes"}</span>
       {cards}
     </div>
   );
@@ -53,14 +53,15 @@ async function OneCard({ s, audience, userId, buttonLabel, preview }: { s: Serie
     if (cityId && cat) city = await citySpots(cityId, cat, userId);
   }
   const hold = userId && !preview ? await myHold(userId, s.id) : null;
+  const nm = titleFor(s, audience);
   const status = hold && STATUS[hold.h.status] && hold.d.status === "open" ? STATUS[hold.h.status] : null;
   return (
     <div key={s.id} className="card" style={{ padding: 0, gap: 0, overflow: "hidden" }}>
-      {s.photos.length > 0 && <ModelCallGallery photos={s.photos} video={s.videoUrl} alt={`${s.title} — the finished look`} radius={0} ratio="4 / 3" />}
+      {s.photos.length > 0 && <ModelCallGallery photos={s.photos} video={s.videoUrl} alt={`${nm} — the finished look`} radius={0} ratio="4 / 3" />}
       <div className="col" style={{ gap: 10, padding: 14 }}>
         <div className="row between" style={{ alignItems: "flex-start" }}>
           <span className="col" style={{ gap: 2 }}>
-            <span className="disp" style={{ fontSize: 22, lineHeight: 1.05 }}>{s.title}</span>
+            <span className="disp" style={{ fontSize: 22, lineHeight: 1.05 }}>{nm}</span>
             <span className="small">Nearest{next?.city ? <span className="muted"> • {next.city}</span> : null}</span>
           </span>
           <span className="b" style={{ fontSize: 18 }}>Free</span>
@@ -73,7 +74,7 @@ async function OneCard({ s, audience, userId, buttonLabel, preview }: { s: Serie
           {next && (audience === "pro" || audience === "both") && <span className="tag warn">{next.proLeft} of {next.proSeats} pro spots left · {next.startsAt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" })}</span>}
           {city && !city.mine && <span className={`tag ${city.left > 0 ? "warn" : "bad"}`}>{city.city}: {city.left > 0 ? `${city.left} of ${city.cap} spots left` : "full"}</span>}
           {next && (audience === "student" || audience === "both") && <span className="tag warn">{next.studentLeft} student spots left</span>}
-          {s.sponsored && <span className="tag">Fully sponsored · everything provided</span>}
+          {s.sponsored && <span className="tag">{audience === "student" ? "Complimentary · hair & products included" : "Fully sponsored · everything provided"}</span>}
         </div>
         {preview ? <span className="btn sm" style={{ width: "100%", opacity: 0.8 }}>{buttonLabel ?? "See the class"}</span>
           : <Link className="btn sm" href={classPath(s)} style={{ width: "100%" }}>{status ? "See my class" : buttonLabel ?? "See the class"}</Link>}
@@ -91,7 +92,7 @@ export async function MyClass({ userId }: { userId: string }) {
       {rows.map((h) => (
         <Link key={h.h.id} className={`card${h.h.status === "signed" ? " ok" : h.h.status === "ready" || h.h.status === "waiver" ? " warn" : ""}`} href={classPath(h.s)} style={{ textDecoration: "none", color: "inherit", gap: 4 }}>
           <span className="eyebrow">My classes · {STATUS[h.h.status]}</span>
-          <span className="b">{h.s.title}</span>
+          <span className="b">{titleFor(h.s, h.h.side)}</span>
           <span className="xs muted">{h.d.startsAt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" })} · check-in {fmtTime(checkinOf(h.d))}</span>
           <span className="btn sm ghost" style={{ alignSelf: "flex-start" }}>See details</span>
         </Link>

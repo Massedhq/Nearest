@@ -27,6 +27,7 @@ export default async function FreeClassesList() {
             <Link href={`/admin/free-classes/${s.id}`} className="b" style={{ color: "inherit", fontSize: 16 }}>{s.title}</Link>
             <span className={`tag ${s.status === "published" ? "ok" : ""}`}>{s.status === "published" ? "Live" : "Draft"}</span>
           </div>
+          <span className="xs muted">Students see: {s.studentTitle?.trim() || "— add a model call name"}</span>
           <span className="small muted">{dates[i].length ? `${dates[i].length} upcoming date${dates[i].length === 1 ? "" : "s"} · next ${dayLabel(dates[i][0].startsAt)}` : "No upcoming dates"}</span>
           <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span className="small">{host}{classPath(s)}</span><CopyText text={`${SITE_URL}${classPath(s)}`} label="Copy link" />

@@ -11,7 +11,7 @@ import { giveUpSpot, payForBag, resendGuardianWaiver } from "@/app/class-series-
 import { getViewer } from "@/lib/viewer";
 import {
   upcomingDates, myHold, promoteHolds, readyFor, whatsLeft, citySpots, proCityId, hairCategoryId, bagAvailable, confirmBag, waiverFor,
-  dayLabel, longDay, checkinOf, calendarLink, classPath, NO_PURCHASE, DEFAULT_AFTER, type Series, type Side,
+  dayLabel, longDay, checkinOf, calendarLink, classPath, NO_PURCHASE, STUDENT_NO_PURCHASE, DEFAULT_AFTER, titleFor, includedFor, bringFor, type Series, type Side,
 } from "@/lib/class-series";
 import { fmtTime, money } from "@/lib/time";
 
@@ -54,6 +54,11 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
   }
   const audience = preview ?? side;
   const sched = next ?? null;
+  const stu = audience === "student";
+  const nm = titleFor(series, audience);
+  const included = includedFor(series, audience);
+  const bring = bringFor(series, audience);
+  const word = stu ? "model call" : "class";
 
   return (
     <div className="scr">
@@ -61,11 +66,11 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
       <div className="body" style={{ gap: 14 }}>
         {series.photos.length > 0 && (
           <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-            <ModelCallGallery photos={series.photos} video={series.videoUrl} alt={`${series.title} — the finished look`} radius={0} ratio="4 / 3" />
+            <ModelCallGallery photos={series.photos} video={series.videoUrl} alt={`${nm} — the finished look`} radius={0} ratio="4 / 3" />
           </div>
         )}
-        <span className="eyebrow" style={{ color: "#D9BD79" }}>Learn at Nearest · Hands-on · Free</span>
-        <h1 className="disp h1" style={{ margin: 0 }}>{series.title}</h1>
+        <span className="eyebrow" style={{ color: "#D9BD79" }}>{stu ? "Nearest Model Call · Complimentary" : "Learn at Nearest · Hands-on · Free"}</span>
+        <h1 className="disp h1" style={{ margin: 0 }}>{nm}</h1>
         {series.educatorName && <span className="small">Taught by <b>{series.educatorName}</b>{series.educatorTitle ? `, ${series.educatorTitle}` : ""}</span>}
         {series.description && <p className="small muted p" style={{ margin: 0 }}>{series.description}</p>}
 
@@ -79,21 +84,21 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
           </div>
         )}
 
-        {series.sponsored && series.included.length > 0 && (
+        {series.sponsored && included.length > 0 && (
           <div className="card" style={{ gap: 6 }}>
             <span className="eyebrow">What&apos;s included</span>
-            {series.included.map((i) => <span key={i} className="row small"><Icon name="check" size="s" /> {i}</span>)}
-            <span className="xs muted">{NO_PURCHASE}</span>
+            {included.map((i) => <span key={i} className="row small"><Icon name="check" size="s" /> {i}</span>)}
+            <span className="xs muted">{stu ? STUDENT_NO_PURCHASE : NO_PURCHASE}</span>
           </div>
         )}
         {series.learn && audience !== "student" && (
           <div className="card" style={{ gap: 4 }}><span className="eyebrow">What you&apos;ll learn</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.learn}</p></div>
         )}
         {series.modelGets && audience !== "pro" && (
-          <div className="card" style={{ gap: 4 }}><span className="eyebrow">What the model gets</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.modelGets}</p></div>
+          <div className="card" style={{ gap: 4 }}><span className="eyebrow">About this model call</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.modelGets}</p></div>
         )}
         {series.beforeNote && <div className="card" style={{ gap: 4 }}><span className="eyebrow">Before you come</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.beforeNote}</p></div>}
-        {series.bringNote && <div className="card" style={{ gap: 4 }}><span className="eyebrow">What to bring</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.bringNote}</p></div>}
+        {bring && <div className="card" style={{ gap: 4 }}><span className="eyebrow">What to bring</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{bring}</p></div>}
         {series.waiverOn && audience !== "pro" && <span className="xs muted">Every model signs a short waiver before class — a parent or legal guardian signs for models under 18.</span>}
 
         {next && (
@@ -114,12 +119,12 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
         {open && user && !side && !owner && <div className="card warn small"><span>This class is for Nearest students and professionals.</span></div>}
         {open && owner && !side && !preview && <div className="card small"><span>You&apos;re signed in as an owner. <Link className="link" href={`/admin/free-classes/${series.id}`}>Manage this class</Link> or open its preview there.</span></div>}
 
-        {open && active?.h.status === "held" && side && user && <Held holdId={active.h.id} userId={user.id} side={side} day={dayLabel(active.d.startsAt)} email={user.email ?? ""} title={series.title} />}
+        {open && active?.h.status === "held" && side && user && <Held holdId={active.h.id} userId={user.id} side={side} day={dayLabel(active.d.startsAt)} email={user.email ?? ""} title={nm} />}
         {open && active?.h.status === "ready" && (
           <div className="col" style={{ gap: 12 }}>
-            <span className="eyebrow">{series.title} · {dayLabel(active.d.startsAt)}</span>
+            <span className="eyebrow">{nm} · {dayLabel(active.d.startsAt)}</span>
             <div className="card ok" style={{ gap: 6 }}>
-              <span className="b" style={{ fontSize: 15 }}>You&apos;re {active.h.side === "pro" ? "approved" : "verified"} — you can now sign up for the class</span>
+              <span className="b" style={{ fontSize: 15 }}>You&apos;re {active.h.side === "pro" ? "approved" : "verified"} — you can now sign up for the {word}</span>
               <span className="small muted">Your spot is held for</span>
               <Countdown until={(active.h.deadlineAt ?? new Date()).toISOString()} />
               <span className="xs muted">If you don&apos;t sign up in time, your spot is released. You can register again if spots are open.</span>
@@ -131,7 +136,7 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
         )}
         {open && active?.h.status === "waiver" && (
           <div className="col" style={{ gap: 12 }}>
-            <span className="eyebrow">{series.title} · {dayLabel(active.d.startsAt)}</span>
+            <span className="eyebrow">{nm} · {dayLabel(active.d.startsAt)}</span>
             <div className="card warn" style={{ gap: 6 }}>
               <span className="b" style={{ fontSize: 15 }}>Pending Guardian Consent</span>
               <span className="small muted">We emailed <b>{waiver?.sentTo ?? "your parent or guardian"}</b> the class waiver. You&apos;re officially signed up as soon as they sign it — you can&apos;t check in at class without it.</span>
@@ -144,8 +149,8 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
           <div className="col" style={{ gap: 12 }}>
             <div className="col" style={{ gap: 8, alignItems: "center", textAlign: "center" }}>
               <span style={{ width: 60, height: 60, borderRadius: 30, border: "1.6px solid #2E7D55", display: "flex", alignItems: "center", justifyContent: "center", color: "#3FB27A" }}><Icon name="check" /></span>
-              <h2 className="disp h2" style={{ margin: 0 }}>You have officially been signed up for the class</h2>
-              <span className="small muted">{series.title} · {longDay(active.d.startsAt)}</span>
+              <h2 className="disp h2" style={{ margin: 0 }}>You have officially been signed up for the {word}</h2>
+              <span className="small muted">{nm} · {longDay(active.d.startsAt)}</span>
             </div>
             <div className="card" style={{ gap: 8 }}>
               <span className="row small"><Icon name="camera" size="s" /> <span><b>{fmtTime(checkinOf(active.d))}</b> — Check-in and before photos</span></span>
@@ -162,7 +167,7 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
                 <button className="btn sm">Add the bag</button>
               </form>
             )}
-            <a className="btn ghost" href={calendarLink(series.title, active.d, active.d.place || holdCity || "")} target="_blank" rel="noreferrer">Add to my calendar</a>
+            <a className="btn ghost" href={calendarLink(nm, active.d, active.d.place || holdCity || "")} target="_blank" rel="noreferrer">Add to my calendar</a>
             <GiveUp holdId={active.h.id} />
           </div>
         )}

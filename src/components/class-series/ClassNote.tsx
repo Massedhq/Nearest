@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { db, classDates, classSeries } from "@/db";
-import { myActiveHolds, readClassCookie, dayLabel, classPath } from "@/lib/class-series";
+import { myActiveHolds, readClassCookie, dayLabel, classPath, titleFor } from "@/lib/class-series";
 
 /**
  * Small "Signing up for: <class> · Sun, Jan 11" note — on the sign-up pages (from the class cookie) and, while a seat
@@ -13,14 +13,14 @@ export async function ClassNote({ userId, pad }: { userId?: string | null; pad?:
     if (userId) {
       const h = (await myActiveHolds(userId)).find((x) => x.h.status === "held" || x.h.status === "ready");
       if (!h) return null;
-      title = h.s.title; href = classPath(h.s); day = dayLabel(h.d.startsAt); ready = h.h.status === "ready";
+      title = titleFor(h.s, h.h.side); href = classPath(h.s); day = dayLabel(h.d.startsAt); ready = h.h.status === "ready";
     } else {
       const c = await readClassCookie();
       if (!c || c.w || !c.d) return null;
       const d = await db.query.classDates.findFirst({ where: eq(classDates.id, c.d) });
       const s = d ? await db.query.classSeries.findFirst({ where: eq(classSeries.id, d.seriesId) }) : null;
       if (!d || !s) return null;
-      title = s.title; href = classPath(s); day = dayLabel(d.startsAt);
+      title = titleFor(s, c.s); href = classPath(s); day = dayLabel(d.startsAt);
     }
     const link = (
       <Link href={href} style={{ display: "block", textDecoration: "none", color: "inherit", border: "1px solid #6B5325", background: "#15120B", borderRadius: 12, padding: "8px 11px", fontSize: 12, margin: "0 0 10px" }}>

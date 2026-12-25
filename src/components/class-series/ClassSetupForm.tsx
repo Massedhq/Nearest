@@ -6,9 +6,9 @@ import { Icon } from "@/components/Icon";
 
 type DateRow = { id?: string; day: string; checkin: string; start: string; end: string; city: string; place: string; pro: string; stu: string; taken?: string; locked?: boolean };
 type Initial = {
-  id?: string; title: string; description: string; educatorName: string; educatorTitle: string; learn: string; modelGets: string; beforeNote: string; bringNote: string;
+  id?: string; title: string; studentTitle: string; description: string; educatorName: string; educatorTitle: string; learn: string; modelGets: string; beforeNote: string; bringNote: string; studentBring: string;
   categoryIds: number[]; categoryId: number | null; cityMode: "all" | "some"; cities: string; photos: string[]; videoUrl: string;
-  sponsored: boolean; included: string; afterClass: string; waiverOn: boolean; showInModelCalls: boolean;
+  sponsored: boolean; included: string; studentIncluded: string; afterClass: string; waiverOn: boolean; showInModelCalls: boolean;
   bagItems: { name: string; qty: number }[]; bagPrice: string; bagCount: string; bagOn: boolean; dates: DateRow[];
 };
 
@@ -82,16 +82,18 @@ export function ClassSetupForm({ userId, initial, categories }: { userId: string
 
       <div className="card" style={{ gap: 10 }}>
         <span className="eyebrow">About the class</span>
-        <label className="field"><span>Class name</span><input name="title" defaultValue={initial.title} required maxLength={120} placeholder="The Fluffy Ponytail" /></label>
+        <label className="field"><span>Class name (professionals see this)</span><input name="title" defaultValue={initial.title} required maxLength={120} placeholder="The Fluffy Ponytail" /></label>
+        <label className="field"><span>Model call name (students see this — must be different)</span><input name="studentTitle" defaultValue={initial.studentTitle} required maxLength={120} placeholder="Signature Fluffy Ponytail" /></label>
         <div className="row" style={{ gap: 8 }}>
           <label className="field" style={{ flex: 1 }}><span>Educator name</span><input name="educatorName" defaultValue={initial.educatorName} maxLength={100} /></label>
           <label className="field" style={{ flex: 1 }}><span>Educator title</span><input name="educatorTitle" defaultValue={initial.educatorTitle} maxLength={100} /></label>
         </div>
         <label className="field"><span>Description</span><textarea name="description" defaultValue={initial.description} rows={3} maxLength={3000} /></label>
         <label className="field"><span>What you&apos;ll learn (professionals)</span><textarea name="learn" defaultValue={initial.learn} rows={3} maxLength={3000} /></label>
-        <label className="field"><span>What the model gets (students)</span><textarea name="modelGets" defaultValue={initial.modelGets} rows={2} maxLength={3000} /></label>
+        <label className="field"><span>About this model call (students)</span><textarea name="modelGets" defaultValue={initial.modelGets} rows={2} maxLength={3000} /></label>
         <label className="field"><span>Before you come</span><textarea name="beforeNote" defaultValue={initial.beforeNote} rows={2} maxLength={2000} /></label>
-        <label className="field"><span>What to bring</span><textarea name="bringNote" defaultValue={initial.bringNote} rows={2} maxLength={2000} /></label>
+        <label className="field"><span>What to bring (professionals)</span><textarea name="bringNote" defaultValue={initial.bringNote} rows={2} maxLength={2000} /></label>
+        <label className="field"><span>What to bring (students)</span><textarea name="studentBring" defaultValue={initial.studentBring} rows={2} maxLength={2000} /></label>
       </div>
 
       <div className="card" style={{ gap: 10 }}>
@@ -147,8 +149,9 @@ export function ClassSetupForm({ userId, initial, categories }: { userId: string
       <div className="card" style={{ gap: 10 }}>
         <span className="eyebrow">What&apos;s included</span>
         <label className="check"><input type="checkbox" name="sponsored" checked={sponsored} onChange={(e) => setSponsored(e.target.checked)} /> <span><b>Fully sponsored class</b> — shows this list, and that professionals and models don&apos;t need to buy any products or equipment</span></label>
-        {sponsored && <label className="field"><span>One per line</span><textarea name="included" defaultValue={initial.included} rows={6} maxLength={3000} /></label>}
-        {!sponsored && <input type="hidden" name="included" value={initial.included} />}
+        {sponsored && <label className="field"><span>Professionals see — one per line</span><textarea name="included" defaultValue={initial.included} rows={6} maxLength={3000} /></label>}
+        {sponsored && <label className="field"><span>Students see — one per line</span><textarea name="studentIncluded" defaultValue={initial.studentIncluded} rows={4} maxLength={3000} /></label>}
+        {!sponsored && <><input type="hidden" name="included" value={initial.included} /><input type="hidden" name="studentIncluded" value={initial.studentIncluded} /></>}
       </div>
 
       <div className="card" style={{ gap: 10 }}>

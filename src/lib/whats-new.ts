@@ -222,6 +222,13 @@ export const UPDATES: Update[] = [
       admin: { title: "Set up any free class", body: "Admin → Free classes → + New free class: everything on one screen, as many dates as you want, its own link on save, Preview as a student or pro, then Publish live. Waivers and check-in are on each date's roster.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-25-class-model-call-names", date: "2026-12-25",
+    audience: {
+      student: { title: "Complimentary model calls have their own page", body: "Free class model calls now show their own name (like Signature Fluffy Ponytail), what's included for you, About this model call and What to bring.", href: "/guide" },
+      admin: { title: "Free classes: a separate name and lists for students", body: "Each free class now has a model call name students see (must differ from the class name), its own What's included list and What to bring for students.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

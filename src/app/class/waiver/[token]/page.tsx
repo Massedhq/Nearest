@@ -17,11 +17,11 @@ export default async function GuardianWaiverPage({ params }: { params: Promise<{
         {!found ? (
           <div className="card warn"><span className="b">This waiver link isn&apos;t valid.</span><span className="small muted">Ask your student to send it again from the class page.</span></div>
         ) : found.w.signedAt ? (
-          <div className="card ok" style={{ gap: 6 }}><span className="b">The waiver is signed.</span><span className="small muted">Signed by {found.w.signerName} on {found.w.signedAt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" })}. {found.first} is officially signed up for {found.s.title}.</span></div>
+          <div className="card ok" style={{ gap: 6 }}><span className="b">The waiver is signed.</span><span className="small muted">Signed by {found.w.signerName} on {found.w.signedAt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" })}. {found.first} is officially signed up for {found.s.studentTitle?.trim() || found.s.title}.</span></div>
         ) : (
           <>
             <span className="eyebrow">Nearest · Class waiver</span>
-            <h1 className="disp h1" style={{ margin: 0 }}>{found.first}&apos;s waiver for {found.s.title}</h1>
+            <h1 className="disp h1" style={{ margin: 0 }}>{found.first}&apos;s waiver for {found.s.studentTitle?.trim() || found.s.title}</h1>
             <div className="card" style={{ gap: 4 }}>
               <span className="b">{longDay(found.d.startsAt)}</span>
               {scheduleLines(found.d).map((l) => <span key={l} className="small">{l}</span>)}

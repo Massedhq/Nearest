@@ -41,6 +41,7 @@ export default async function FreeClassAdmin({ params, searchParams }: { params:
   return (
     <>
       <AdminHead eyebrow="Free classes" title={s.title} />
+      <span className="small muted">Students see it as <b>{s.studentTitle?.trim() || "— add a model call name below"}</b></span>
       {q.saved === "new" && <div className="card ok small"><span className="b">Class saved — its link is ready.</span><span>Preview it, then tap Publish live when you&apos;re happy.</span></div>}
       {q.live && <div className="card ok small"><span className="b">It&apos;s live.</span><span>It shows under Model Calls and anyone can register from its link.</span></div>}
       {q.err && <div className="card bad small"><span>{q.err}</span></div>}

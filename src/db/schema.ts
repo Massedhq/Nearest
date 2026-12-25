@@ -2354,6 +2354,7 @@ export const classSeries = pgTable("class_series", {
   id: uuid("id").primaryKey().defaultRandom(),
   slug: text("slug").notNull(),
   title: text("title").notNull(),
+  studentTitle: text("student_title"), // the name students (models) see — never the same as the class name (null = class name)
   description: text("description"),
   photos: jsonb("photos").$type<string[]>().notNull().default([]),
   videoUrl: text("video_url"),
@@ -2365,9 +2366,11 @@ export const classSeries = pgTable("class_series", {
   learn: text("learn"), // What you'll learn (professionals)
   modelGets: text("model_gets"), // What the model gets (students)
   beforeNote: text("before_note"), // Before you come
-  bringNote: text("bring_note"), // What to bring
+  bringNote: text("bring_note"), // What to bring (professionals)
+  studentBring: text("student_bring"), // What to bring (students / models)
   sponsored: boolean("sponsored").notNull().default(true), // Fully sponsored class → "What's included"
-  included: jsonb("included").$type<string[]>().notNull().default([]),
+  included: jsonb("included").$type<string[]>().notNull().default([]), // What's included — professionals
+  studentIncluded: jsonb("student_included").$type<string[]>(), // What's included — students (null = STUDENT_INCLUDED)
   afterClass: text("after_class"), // what happens after class (photos, lineup, video)
   waiverOn: boolean("waiver_on").notNull().default(true), // every model signs a waiver (a parent/guardian for under 18)
   publishedAt: ts("published_at"),

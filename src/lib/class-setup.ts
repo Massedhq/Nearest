@@ -1,7 +1,7 @@
 import "server-only";
 import { asc, eq, inArray } from "drizzle-orm";
 import { db, categories, cities, classDates } from "@/db";
-import { dateCounts, DEFAULT_INCLUDED, DEFAULT_AFTER, type Series } from "./class-series";
+import { dateCounts, DEFAULT_INCLUDED, STUDENT_INCLUDED, DEFAULT_STUDENT_BRING, DEFAULT_AFTER, type Series } from "./class-series";
 import { TZ } from "./time";
 
 const hm = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: TZ });
@@ -14,14 +14,14 @@ export async function activeCategories() {
 /** The setup form's starting values (empty for a new class). */
 export async function setupInitial(s: Series | null) {
   if (!s) {
-    return { title: "", description: "", educatorName: "", educatorTitle: "", learn: "", modelGets: "", beforeNote: "", bringNote: "", categoryIds: [], categoryId: null, cityMode: "all" as const, cities: "",
+    return { title: "", studentTitle: "", studentBring: DEFAULT_STUDENT_BRING, studentIncluded: STUDENT_INCLUDED.join("\n"), description: "", educatorName: "", educatorTitle: "", learn: "", modelGets: "", beforeNote: "", bringNote: "", categoryIds: [], categoryId: null, cityMode: "all" as const, cities: "",
       photos: [], videoUrl: "", sponsored: true, included: DEFAULT_INCLUDED.join("\n"), afterClass: DEFAULT_AFTER, waiverOn: true, showInModelCalls: true, bagItems: [], bagPrice: "", bagCount: "", bagOn: false, dates: [] };
   }
   const ds = await db.select({ d: classDates, city: cities.name }).from(classDates).leftJoin(cities, eq(cities.id, classDates.cityId)).where(eq(classDates.seriesId, s.id)).orderBy(asc(classDates.startsAt));
   const k = await dateCounts(ds.map((x) => x.d.id));
   const cityNames = s.cityIds?.length ? (await db.select({ name: cities.name }).from(cities).where(inArray(cities.id, s.cityIds))).map((c) => c.name).join(", ") : "";
   return {
-    id: s.id, title: s.title, description: s.description ?? "", educatorName: s.educatorName ?? "", educatorTitle: s.educatorTitle ?? "", learn: s.learn ?? "", modelGets: s.modelGets ?? "",
+    id: s.id, title: s.title, studentTitle: s.studentTitle ?? "", studentBring: s.studentBring ?? DEFAULT_STUDENT_BRING, studentIncluded: (s.studentIncluded ?? STUDENT_INCLUDED).join("\n"), description: s.description ?? "", educatorName: s.educatorName ?? "", educatorTitle: s.educatorTitle ?? "", learn: s.learn ?? "", modelGets: s.modelGets ?? "",
     beforeNote: s.beforeNote ?? "", bringNote: s.bringNote ?? "", categoryIds: s.categoryIds, categoryId: s.categoryId, cityMode: (s.cityIds ? "some" : "all") as "all" | "some", cities: cityNames,
     photos: s.photos, videoUrl: s.videoUrl ?? "", sponsored: s.sponsored, included: (s.included.length ? s.included : DEFAULT_INCLUDED).join("\n"), afterClass: s.afterClass ?? DEFAULT_AFTER,
     waiverOn: s.waiverOn, showInModelCalls: s.showInModelCalls, bagItems: s.bagItems, bagPrice: s.bagPriceCents ? (s.bagPriceCents / 100).toFixed(2) : "", bagCount: s.bagCount != null ? String(s.bagCount) : "", bagOn: s.bagOn,

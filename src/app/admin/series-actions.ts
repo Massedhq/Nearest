@@ -8,7 +8,7 @@ import { logActivity } from "@/lib/log";
 import { chicagoToUtc } from "@/lib/time";
 import { sendEmail } from "@/lib/email";
 import { abs } from "@/lib/public/site";
-import { seriesById, slugFor, publishProblems, cancelDate, refundBag, dateCounts, checkIn, sendGuardianWaiver, classPath, scheduleLines, longDay, DEFAULT_INCLUDED, DEFAULT_AFTER } from "@/lib/class-series";
+import { seriesById, slugFor, publishProblems, cancelDate, refundBag, dateCounts, checkIn, sendGuardianWaiver, classPath, scheduleLines, longDay, DEFAULT_INCLUDED, STUDENT_INCLUDED, DEFAULT_AFTER } from "@/lib/class-series";
 
 /** Free classes — the main owner's (2026-12-25). Any number of classes, each with its own link. Every change is logged. */
 type FormState = { error?: string; ok?: string };
@@ -40,6 +40,9 @@ export async function saveClass(_: FormState, form: FormData): Promise<FormState
   if (id && !before) return { error: "That class wasn't found." };
   const title = s(form, "title", 120);
   if (!title) return { error: "Give the class a name." };
+  const studentTitle = s(form, "studentTitle", 120);
+  if (!studentTitle) return { error: "Give the model call a name for students." };
+  if (studentTitle.toLowerCase() === title.toLowerCase()) return { error: "Students and professionals can't see the same name — give the model call its own name." };
 
   const photos = json<string[]>(s(form, "photos", 20000), []).filter((u) => typeof u === "string" && (ownUrl(u, user.id, "class-series") || before?.photos.includes(u))).slice(0, 8);
   const video = s(form, "video", 600);
@@ -61,6 +64,7 @@ export async function saveClass(_: FormState, form: FormData): Promise<FormState
     if (!cityIds.length) return { error: "Type at least one city, or choose All cities." };
   }
 
+  const studentIncluded = s(form, "studentIncluded", 3000).split("\n").map((x) => x.trim().slice(0, 80)).filter(Boolean).slice(0, 12);
   const included = s(form, "included", 3000).split("\n").map((x) => x.trim().slice(0, 80)).filter(Boolean).slice(0, 12);
   const bagItems = json<{ name: string; qty: number }[]>(s(form, "bagItems", 5000), []).map((b) => ({ name: String(b.name ?? "").trim().slice(0, 80), qty: Math.min(99, Math.max(1, int(b.qty) || 1)) })).filter((b) => b.name).slice(0, 15);
   const priceRaw = s(form, "bagPrice", 20), countRaw = s(form, "bagCount", 10);
@@ -72,7 +76,7 @@ export async function saveClass(_: FormState, form: FormData): Promise<FormState
   if (bagOn && (!bagItems.length || !bagPriceCents)) return { error: "Add at least one bag item and a price before showing the bag." };
 
   const values = {
-    title, description: s(form, "description", 3000) || null, educatorName: s(form, "educatorName", 100) || null, educatorTitle: s(form, "educatorTitle", 100) || null,
+    title, studentTitle, studentBring: s(form, "studentBring", 2000) || null, studentIncluded: studentIncluded.length ? studentIncluded : STUDENT_INCLUDED, description: s(form, "description", 3000) || null, educatorName: s(form, "educatorName", 100) || null, educatorTitle: s(form, "educatorTitle", 100) || null,
     learn: s(form, "learn", 3000) || null, modelGets: s(form, "modelGets", 3000) || null, beforeNote: s(form, "beforeNote", 2000) || null, bringNote: s(form, "bringNote", 2000) || null,
     categoryIds, categoryId: Number.isFinite(categoryId) ? categoryId : null, cityIds,
     photos, videoUrl, sponsored: form.get("sponsored") === "on", included: included.length ? included : DEFAULT_INCLUDED,

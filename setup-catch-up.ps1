@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Free classes - set up any class, own link on save, preview + Publish live, check-in times, waivers, whats included"
+git commit -m "Free class student side - model call name, student whats included and what to bring, About this model call"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""

@@ -27,11 +27,20 @@ export const ACTIVE = ["held", "ready", "waiver", "signed"] as const;
 const ACTIVE_SQL = sql.raw(`('held','ready','waiver','signed')`);
 export const DEFAULT_INCLUDED = ["Complimentary class admission", "Complimentary model service", "Hair included", "Products included", "Tools provided during class", "Portfolio content included"];
 export const NO_PURCHASE = "Professionals and models are not required to purchase any products or equipment to participate.";
+/** What students (models) see as included — never the class-only items (admission, model service, tools). */
+export const STUDENT_INCLUDED = ["Hair included", "Products included", "Portfolio content included"];
+export const STUDENT_NO_PURCHASE = "This model call is complimentary — you don't need to buy any products or hair to take part.";
+export const DEFAULT_STUDENT_BRING = "Nothing to buy — this model call is complimentary. Just bring yourself and arrive on time for check-in and before photos.";
 export const DEFAULT_AFTER = "Finished-look photography, synchronized model lineup and video recordings for consenting participants.";
 export const classPath = (s: { slug: string }) => `/class/${s.slug}`;
 export const CLASS_COOKIE = "nearest_class";
 
 export type Series = typeof classSeries.$inferSelect;
+type SideRow = { title: string; studentTitle?: string | null };
+/** The name each side sees: students see the model call name (studentTitle), pros the class name. */
+export const titleFor = (s: SideRow, side?: string | null) => (side === "student" && s.studentTitle?.trim() ? s.studentTitle.trim() : s.title);
+export const includedFor = (s: Series, side?: string | null) => (side === "student" ? (s.studentIncluded ?? STUDENT_INCLUDED) : s.included);
+export const bringFor = (s: Series, side?: string | null) => (side === "student" ? (s.studentBring?.trim() || DEFAULT_STUDENT_BRING) : s.bringNote);
 export type ClassDate = typeof classDates.$inferSelect;
 export type Hold = typeof classHolds.$inferSelect;
 export type Side = "pro" | "student";
@@ -54,6 +63,10 @@ export async function ensureSeries(slug = SERIES_SLUG) {
   if (!found.included.length && found.sponsored && !found.afterClass) {
     const hair = found.categoryId ?? (await hairCategoryId());
     const [upd] = await db.update(classSeries).set({ included: DEFAULT_INCLUDED, afterClass: DEFAULT_AFTER, categoryIds: found.categoryIds.length ? found.categoryIds : hair ? [hair] : [] }).where(eq(classSeries.id, found.id)).returning();
+    found = upd ?? found;
+  }
+  if (slug === SERIES_SLUG && found.studentTitle == null) {
+    const [upd] = await db.update(classSeries).set({ studentTitle: "Signature Fluffy Ponytail" }).where(and(eq(classSeries.id, found.id), sql`${classSeries.studentTitle} is null`)).returning();
     found = upd ?? found;
   }
   return found;
@@ -287,7 +300,7 @@ export async function createHold(o: { userId: string; side: Side; dateId: string
     if ((o.side === "pro" ? k.pro : k.student) >= seats) return { error: `${dayLabel(d.startsAt)} is full for ${o.side === "pro" ? "professionals" : "students"}. Pick another Sunday.`, full: "date" };
     return { error: "Your city just filled up for this class. Join the waitlist and we'll email you if a spot opens.", full: "city", city: cityId ? { id: cityId, name: (await db.query.cities.findFirst({ where: eq(cities.id, cityId) }))?.name ?? "your city" } : undefined };
   }
-  const title = series.title;
+  const title = titleFor(series, o.side);
   if (status === "signed") await announceSigned(row.id);
   else if (status === "held") await inbox(o.userId, { kind: "class", title: `Your ${title} spot is being held`, body: "We'll email you when you're verified. Then you'll have 24 hours to sign up.", href: classPath(series) });
   return { ok: true, holdId: row.id, status: row.status };
@@ -308,10 +321,11 @@ export async function promoteHolds(userId?: string) {
     const u = await db.query.users.findFirst({ where: eq(users.id, r.h.userId) });
     const word = r.h.side === "pro" ? "approved" : "verified";
     const link = abs(classPath(r.s));
-    await inbox(r.h.userId, { kind: "class", title: `You can now sign up for ${r.s.title}`, body: `You're ${word}. Your spot is held for 24 hours.`, href: classPath(r.s) });
+    const nm = titleFor(r.s, r.h.side);
+    await inbox(r.h.userId, { kind: "class", title: `You can now sign up for ${nm}`, body: `You're ${word}. Your spot is held for 24 hours.`, href: classPath(r.s) });
     try {
-      await sendEmail({ to: u?.email, subject: `You can now sign up for ${r.s.title}`, eyebrow: "Nearest · Free class", heading: `You're ${word}${u?.firstName ? `, ${u.firstName}` : ""}!`,
-        lines: [`Your spot in ${r.s.title} on ${longDay(r.d.startsAt)} is being held for you.`, `You have 24 hours (until ${fmtDate(deadline, { weekday: "short", month: "short", day: "numeric" })} at ${fmtTime(deadline)}) to sign up. If you don't, your spot is released.`, "Can't go? Just ignore this email and your spot goes to someone else."],
+      await sendEmail({ to: u?.email, subject: `You can now sign up for ${nm}`, eyebrow: "Nearest · Free class", heading: `You're ${word}${u?.firstName ? `, ${u.firstName}` : ""}!`,
+        lines: [`Your spot in ${nm} on ${longDay(r.d.startsAt)} is being held for you.`, `You have 24 hours (until ${fmtDate(deadline, { weekday: "short", month: "short", day: "numeric" })} at ${fmtTime(deadline)}) to sign up. If you don't, your spot is released.`, "Can't go? Just ignore this email and your spot goes to someone else."],
         button: { label: "Sign up for the class", url: link } });
     } catch (e) { console.error("class ready email", e); }
   }
@@ -406,7 +420,7 @@ export async function sendGuardianWaiver(holdId: string) {
   await db.insert(classWaivers).values({ holdId, userId: row.h.userId, signer: "guardian", tokenHash, sentTo: to, sentAt: new Date() })
     .onConflictDoUpdate({ target: classWaivers.holdId, set: { signer: "guardian", tokenHash, sentTo: to, sentAt: new Date() }, setWhere: sql`${classWaivers.signedAt} is null` });
   try {
-    await sendEmail({ to, subject: `Please sign ${u?.firstName ?? "your student"}'s class waiver — ${row.s.title}`, eyebrow: "Nearest · Free class", heading: `${u?.firstName ?? "Your student"} signed up for ${row.s.title}`,
+    await sendEmail({ to, subject: `Please sign ${u?.firstName ?? "your student"}'s model call waiver — ${titleFor(row.s, "student")}`, eyebrow: "Nearest · Free class", heading: `${u?.firstName ?? "Your student"} signed up for ${titleFor(row.s, "student")}`,
       lines: [`${longDay(row.d.startsAt)}. ${scheduleLines(row.d).join(" · ")}.`, "Because they're under 18, a parent or legal guardian needs to sign the class waiver before they can attend. It takes about two minutes and no account is needed.", "Their seat stays pending until it's signed."],
       button: { label: "Read and sign the waiver", url: abs(`/class/waiver/${token}`) } });
   } catch (e) { console.error("guardian waiver email", e); }
@@ -458,9 +472,10 @@ async function announceSigned(holdId: string) {
     .innerJoin(classSeries, eq(classSeries.id, classHolds.seriesId)).leftJoin(cities, eq(cities.id, classDates.cityId)).where(eq(classHolds.id, holdId)).limit(1))[0];
   if (!row) return;
   const u = await db.query.users.findFirst({ where: eq(users.id, row.h.userId) });
-  await inbox(row.h.userId, { kind: "class", title: `You're signed up for ${row.s.title}`, body: `${dayLabel(row.d.startsAt)} · check-in ${fmtTime(checkinOf(row.d))} · tap for the address`, href: classPath(row.s) });
+  const nm = titleFor(row.s, row.h.side);
+  await inbox(row.h.userId, { kind: "class", title: `You're signed up for ${nm}`, body: `${dayLabel(row.d.startsAt)} · check-in ${fmtTime(checkinOf(row.d))} · tap for the address`, href: classPath(row.s) });
   try {
-    await sendEmail({ to: u?.email, subject: `You're signed up — ${row.s.title}, ${dayLabel(row.d.startsAt)}`, eyebrow: "Nearest · Free class", heading: "You have officially been signed up for the class.",
+    await sendEmail({ to: u?.email, subject: `You're signed up — ${nm}, ${dayLabel(row.d.startsAt)}`, eyebrow: "Nearest · Free class", heading: row.h.side === "student" ? "You have officially been signed up for the model call." : "You have officially been signed up for the class.",
       lines: [`When: ${longDay(row.d.startsAt)}`, ...scheduleLines(row.d), `Where: ${row.d.place || row.city || "We'll email the address before class"}`, row.s.sponsored ? "Everything is provided — you don't need to buy any products or equipment." : "", "Can't make it? Give up your spot from the class page so someone else can come."].filter(Boolean),
       button: { label: "See my class", url: abs(classPath(row.s)) } });
   } catch (e) { console.error("class signed email", e); }
@@ -549,7 +564,7 @@ export async function cancelDate(dateId: string, reason: string) {
     const u = await db.query.users.findFirst({ where: eq(users.id, h.userId) });
     await inbox(h.userId, { kind: "class", title: `${dayLabel(d.startsAt)} was cancelled`, body: "Pick another Sunday — your account stays ready.", href: series ? classPath(series) : `/class/${SERIES_SLUG}` });
     try {
-      await sendEmail({ to: u?.email, subject: `Cancelled: ${series?.title ?? "class"} on ${dayLabel(d.startsAt)}`, eyebrow: "Nearest · Free class", heading: "This Sunday was cancelled",
+      await sendEmail({ to: u?.email, subject: `Cancelled: ${series ? titleFor(series, h.side) : "class"} on ${dayLabel(d.startsAt)}`, eyebrow: "Nearest · Free class", heading: "This Sunday was cancelled",
         lines: [`We're sorry — ${longDay(d.startsAt)} is cancelled.${reason ? ` ${reason}` : ""}`, "You can register for another Sunday.", ...(h.bagStatus === "paid" ? ["Your class bag is still yours — pick it up at the Sunday you choose, or reply and we'll refund it."] : [])],
         button: { label: "Register for another Sunday", url: abs(series ? classPath(series) : `/class/${SERIES_SLUG}`) } });
     } catch (e) { console.error("class cancel email", e); }
@@ -566,9 +581,9 @@ export async function runClassSeries() {
     .where(and(eq(classHolds.status, "ready"), sql`${classHolds.deadlineAt} < now()`)).returning();
   for (const h of expired) {
     const [d, s, u] = await Promise.all([db.query.classDates.findFirst({ where: eq(classDates.id, h.dateId) }), db.query.classSeries.findFirst({ where: eq(classSeries.id, h.seriesId) }), db.query.users.findFirst({ where: eq(users.id, h.userId) })]);
-    await inbox(h.userId, { kind: "class", title: `Your ${s?.title ?? "class"} spot was released`, body: "You didn't sign up within 24 hours. You can register again if a spot is open.", href: s ? classPath(s) : `/class/${SERIES_SLUG}` });
+    await inbox(h.userId, { kind: "class", title: `Your ${s ? titleFor(s, h.side) : "class"} spot was released`, body: "You didn't sign up within 24 hours. You can register again if a spot is open.", href: s ? classPath(s) : `/class/${SERIES_SLUG}` });
     try {
-      await sendEmail({ to: u?.email, subject: `Your ${s?.title ?? "class"} spot was released`, eyebrow: "Nearest · Free class", heading: "Your spot was released.",
+      await sendEmail({ to: u?.email, subject: `Your ${s ? titleFor(s, h.side) : "class"} spot was released`, eyebrow: "Nearest · Free class", heading: "Your spot was released.",
         lines: [`You didn't sign up within 24 hours, so your spot for ${d ? longDay(d.startsAt) : "that Sunday"} went back to the class.`, "You can still register again if a spot is open."], button: { label: "Register again", url: abs(s ? classPath(s) : `/class/${SERIES_SLUG}`) } });
     } catch (e) { console.error("class released email", e); }
   }
@@ -585,7 +600,7 @@ export async function runClassSeries() {
     if (!upd) continue;
     const u = await db.query.users.findFirst({ where: eq(users.id, r.h.userId) });
     try {
-      await sendEmail({ to: u?.email, subject: `Tomorrow: ${r.s.title} — check-in ${fmtTime(checkinOf(r.d))}`, eyebrow: "Nearest · Free class", heading: `See you tomorrow${u?.firstName ? `, ${u.firstName}` : ""}.`,
+      await sendEmail({ to: u?.email, subject: `Tomorrow: ${titleFor(r.s, r.h.side)} — check-in ${fmtTime(checkinOf(r.d))}`, eyebrow: "Nearest · Free class", heading: `See you tomorrow${u?.firstName ? `, ${u.firstName}` : ""}.`,
         lines: [longDay(r.d.startsAt), ...scheduleLines(r.d), r.d.place || r.city || "", "Can't make it anymore? Give up your spot so someone else can come."].filter(Boolean),
         button: { label: "See my class", url: abs(classPath(r.s)) } });
     } catch (e) { console.error("class reminder", e); }
