@@ -8,7 +8,7 @@ import { logActivity } from "@/lib/log";
 import { chicagoToUtc } from "@/lib/time";
 import { sendEmail } from "@/lib/email";
 import { abs } from "@/lib/public/site";
-import { seriesById, slugFor, publishProblems, cancelDate, refundBag, dateCounts, checkIn, sendGuardianWaiver, classPath, scheduleLines, longDay, DEFAULT_INCLUDED, STUDENT_INCLUDED, DEFAULT_AFTER } from "@/lib/class-series";
+import { seriesById, slugFor, studentSlugFor, publishProblems, cancelDate, refundBag, dateCounts, checkIn, sendGuardianWaiver, classPath, scheduleLines, longDay, DEFAULT_INCLUDED, STUDENT_INCLUDED, DEFAULT_AFTER } from "@/lib/class-series";
 
 /** Free classes — the main owner's (2026-12-25). Any number of classes, each with its own link. Every change is logged. */
 type FormState = { error?: string; ok?: string };
@@ -115,10 +115,10 @@ export async function saveClass(_: FormState, form: FormData): Promise<FormState
   let series = before;
   if (!series) {
     const slug = await slugFor(title);
-    [series] = await db.insert(classSeries).values({ slug, ...values }).returning();
+    [series] = await db.insert(classSeries).values({ slug, studentSlug: await studentSlugFor(studentTitle), ...values }).returning();
   } else {
     if (before!.status === "published" && !photos.length) return { error: "A live class needs at least one photo." };
-    [series] = await db.update(classSeries).set(values).where(eq(classSeries.id, before!.id)).returning();
+    [series] = await db.update(classSeries).set({ ...values, ...(before!.studentSlug ? {} : { studentSlug: await studentSlugFor(studentTitle, before!.id) }) }).where(eq(classSeries.id, before!.id)).returning();
   }
   const addedPlaces: { dateId: string; place: string }[] = [];
   for (const p of plan) {

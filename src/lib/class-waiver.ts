@@ -1,11 +1,10 @@
 /**
  * Free class waiver (2026-12-25, owner). Every model signs it before class — the model (18+) or a parent / legal
- * guardian (under 18). DRAFT WORDING: the owner is having a Texas attorney review it; change WAIVER_VERSION whenever
+ * guardian (under 18). This is the owner's final waiver; change WAIVER_VERSION whenever
  * the text changes (each signed waiver keeps the version it was signed under).
  */
-export const WAIVER_VERSION = "2026-12-25-draft";
+export const WAIVER_VERSION = "2026-12-25"; // photo/video/promotional consent is required to take part
 
-export const WAIVER_DRAFT_NOTE = "Draft wording — to be reviewed by a Texas attorney before final use. Parental consent does not automatically waive every liability or replace licensing requirements.";
 
 export const WAIVER_SECTIONS = {
   service: {
@@ -15,7 +14,7 @@ export const WAIVER_SECTIONS = {
   },
   participation: {
     title: "Hands-on educational environment",
-    text: (who: string) => `I understand this is a hands-on class where professionals practice the look. Results may differ from a standard salon service, the class may take the full scheduled time, and ${who === "me" ? "I" : `${who}`} may be photographed before and after only as chosen below.`,
+    text: (who: string) => `I understand this is a hands-on class where professionals practice the look. Results may differ from a standard salon service, the class may take the full scheduled time, and ${who === "me" ? "I" : `${who}`} will be photographed and recorded before, during and after the class.`,
     box: () => "I acknowledge this is a hands-on educational class and results may differ from a standard service.",
   },
   allergies: {
@@ -23,11 +22,11 @@ export const WAIVER_SECTIONS = {
     text: () => "Tell us about any allergies (for example to hair products, adhesives, fibers or fragrance), scalp sensitivities, recent chemical services, or scalp conditions so the professional can avoid them.",
   },
   media: {
-    title: "Photography, video and promotional media (separate consent)",
-    text: () => "This is separate from the service consent. You can say no to any of these and still attend. Finished-look photos, the model lineup and video recordings include only people who say yes.",
-    photo: "Photos of the finished look",
-    video: "Video recordings (including the model lineup)",
-    promo: "Nearest may use these photos and videos in its promotions and on social media",
+    title: "Photography, video and promotional media (required)",
+    text: () => "This class helps professionals build their portfolios, so every model is photographed and recorded. Agreeing to all three is required to sign up — if you don't agree, you can't take part in this class.",
+    photo: "I agree to photos of the finished look",
+    video: "I agree to video recordings, including the model lineup",
+    promo: "I agree that Nearest and the professionals may use these photos and videos in their portfolios, promotions and on social media",
   },
 } as const;
 

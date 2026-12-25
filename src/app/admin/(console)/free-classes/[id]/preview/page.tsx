@@ -42,7 +42,7 @@ export default async function ClassPreview({ params, searchParams }: { params: P
         <div className="col" style={{ gap: 8 }}>
           <span className="eyebrow">The class page (its own link)</span>
           <div style={{ maxWidth: 420, width: "100%", border: "1px solid rgba(255,255,255,.12)", borderRadius: 18, overflow: "hidden" }}>
-            <ClassPage series={s} q={{}} preview={as} />
+            <ClassPage series={s} q={{}} preview={as} door={as} />
           </div>
         </div>
       </div>

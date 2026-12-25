@@ -13,10 +13,10 @@ export const dynamic = "force-dynamic";
 export async function GET(_: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const series = /^[a-z0-9-]{1,60}$/.test(slug) ? await getSeries(slug) : null;
-  const page = series ? classPath(series) : "/";
-  const go = (q = "") => NextResponse.redirect(abs(`${page}${q}`));
   const viewer = await getViewer();
   const c = await readClassCookie();
+  const page = series ? classPath(series, c?.s ?? (viewer?.user?.accountType === "student" ? "student" : null)) : "/";
+  const go = (q = "") => NextResponse.redirect(abs(`${page}${q}`));
   if (!viewer?.user || !c || !series) return go();
   const jar = await cookies();
   jar.delete(CLASS_COOKIE);

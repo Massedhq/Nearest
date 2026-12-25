@@ -2355,6 +2355,7 @@ export const classSeries = pgTable("class_series", {
   slug: text("slug").notNull(),
   title: text("title").notNull(),
   studentTitle: text("student_title"), // the name students (models) see — never the same as the class name (null = class name)
+  studentSlug: text("student_slug"), // students' own link: /model-call/<student_slug> (pros use /class/<slug>)
   description: text("description"),
   photos: jsonb("photos").$type<string[]>().notNull().default([]),
   videoUrl: text("video_url"),
@@ -2382,7 +2383,7 @@ export const classSeries = pgTable("class_series", {
   status: text("status").notNull().default("draft"), // draft | published
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-}, (t) => [uniqueIndex("class_series_slug_idx").on(t.slug)]);
+}, (t) => [uniqueIndex("class_series_slug_idx").on(t.slug), uniqueIndex("class_series_student_slug_idx").on(t.studentSlug)]);
 
 /** One Sunday of a series: time, private address and seats for each side. */
 export const classDates = pgTable("class_dates", {

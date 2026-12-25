@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, cities, studentProfiles } from "@/db";
 import { TopBar } from "@/components/TopBar";
@@ -23,21 +24,27 @@ export type ClassQuery = { err?: string; held?: string; done?: string; waitlist?
  * waiver (or a parent/guardian does, under 18) before they're officially signed up. `preview` = what a student or a pro
  * sees, for the owner, without registering anyone.
  */
-export async function ClassPage({ series, q, preview }: { series: Series; q: ClassQuery; preview?: Side }) {
+export async function ClassPage({ series, q, preview, door }: { series: Series; q: ClassQuery; preview?: Side; door: Side }) {
   const viewer = preview ? null : await getViewer();
   const user = viewer?.user ?? null;
   const owner = viewer?.admin?.role === "OWNER";
   if (!preview && q.bag === "done" && q.session_id && /^cs_[A-Za-z0-9_]+$/.test(q.session_id)) await (confirmBag(q.session_id).catch(() => false));
 
-  const side: Side | null = preview ?? (user?.accountType === "student" ? "student" : user?.accountType === "professional" ? "pro" : null);
-  if (user && side) await promoteHolds(user.id);
+  // Each side has its own link (pros /class/<slug>, students /model-call/<studentSlug>); someone on the other side's link is sent to theirs.
+  const mine: Side | null = preview ? null : user?.accountType === "student" ? "student" : user?.accountType === "professional" ? "pro" : null;
+  if (mine && mine !== door) {
+    const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => typeof v === "string") as [string, string][]).toString();
+    redirect(`${classPath(series, mine)}${qs ? `?${qs}` : ""}`);
+  }
+  const side: Side = preview ?? door;
+  if (user && mine) await promoteHolds(user.id);
   const [dates, hold] = await Promise.all([upcomingDates(series.id), user ? myHold(user.id, series.id) : null]);
   const next = dates[0] ?? null;
   const open = series.status === "published" || Boolean(preview);
-  const ready = user && side ? await readyFor(user.id, side) : false;
+  const ready = user && mine ? await readyFor(user.id, side) : false;
   const bag = (await bagAvailable(series)) ? { items: series.bagItems, price: money(series.bagPriceCents ?? 0) } : null;
   let knownCity: { id: number; name: string; left: number; cap: number; mine: boolean } | null = null;
-  if (user && side === "pro") {
+  if (user && mine === "pro") {
     const cityId = await proCityId(user.id);
     const cat = series.categoryId ?? series.categoryIds[0] ?? (await hairCategoryId());
     if (cityId && cat) { const s = await citySpots(cityId, cat, user.id); knownCity = { id: cityId, name: s.city, left: s.left, cap: s.cap, mine: s.mine }; }
@@ -47,7 +54,7 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
   const dateList = dates.map((d) => ({ id: d.id, label: dayLabel(d.startsAt).replace(/^\w+, /, ""), proLeft: d.proLeft, studentLeft: d.studentLeft }));
   const waiver = active && active.h.side === "student" ? await waiverFor(active.h.id) : null;
   let minor = false, guardianEmail: string | null = null;
-  if (user && side === "student" && series.waiverOn) {
+  if (user && mine === "student" && series.waiverOn) {
     const { needsGuardian } = await import("@/lib/guardian");
     minor = needsGuardian(user);
     if (minor) guardianEmail = (await db.query.studentProfiles.findFirst({ where: eq(studentProfiles.userId, user.id) }))?.guardianEmail ?? null;
@@ -116,10 +123,10 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
 
         {!open && !owner && <div className="card warn"><span className="b">Registration opens soon.</span><span className="small muted">Check back here — the class link stays the same.</span></div>}
         {!open && owner && <div className="card warn small"><span className="b">Not live yet.</span><Link className="link" href={`/admin/free-classes/${series.id}`}>Open it in admin →</Link></div>}
-        {open && user && !side && !owner && <div className="card warn small"><span>This class is for Nearest students and professionals.</span></div>}
-        {open && owner && !side && !preview && <div className="card small"><span>You&apos;re signed in as an owner. <Link className="link" href={`/admin/free-classes/${series.id}`}>Manage this class</Link> or open its preview there.</span></div>}
+        {open && user && !mine && !owner && <div className="card warn small"><span>This is for Nearest {door === "student" ? "students" : "professionals"}.</span></div>}
+        {open && owner && !mine && !preview && <div className="card small"><span>You&apos;re signed in as an owner. <Link className="link" href={`/admin/free-classes/${series.id}`}>Manage this class</Link> or open its preview there.</span></div>}
 
-        {open && active?.h.status === "held" && side && user && <Held holdId={active.h.id} userId={user.id} side={side} day={dayLabel(active.d.startsAt)} email={user.email ?? ""} title={nm} />}
+        {open && active?.h.status === "held" && mine && user && <Held holdId={active.h.id} userId={user.id} side={side} day={dayLabel(active.d.startsAt)} email={user.email ?? ""} title={nm} />}
         {open && active?.h.status === "ready" && (
           <div className="col" style={{ gap: 12 }}>
             <span className="eyebrow">{nm} · {dayLabel(active.d.startsAt)}</span>
@@ -179,7 +186,7 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
           <div className="card bad" style={{ gap: 6 }}><span className="b">{dayLabel(hold.d.startsAt)} was cancelled</span><span className="small muted">We&apos;re sorry. Pick another date — your account stays ready.</span></div>
         )}
 
-        {open && !active && (!user || side) && (
+        {open && !active && (!user || mine) && (
           dates.length === 0
             ? <div className="card"><span className="b">No dates are open right now.</span><span className="small muted">Check back soon.</span></div>
             : <div className="card" style={{ gap: 12 }}>
@@ -187,7 +194,7 @@ export async function ClassPage({ series, q, preview }: { series: Series; q: Cla
                 <RegisterForm seriesId={series.id} dates={dateList} signedIn={Boolean(user)} fixedSide={side} ready={Boolean(ready)} knownCity={knownCity} bag={bag} again={Boolean(hold)} preview={Boolean(preview)} />
               </div>
         )}
-        {!preview && <span className="xs muted" style={{ textAlign: "center" }}>Class link: usenearest.com{classPath(series)}</span>}
+        {!preview && <span className="xs muted" style={{ textAlign: "center" }}>{stu ? "Model call link" : "Class link"}: usenearest.com{classPath(series, side)}</span>}
       </div>
     </div>
   );

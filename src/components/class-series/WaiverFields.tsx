@@ -2,8 +2,8 @@ import { WAIVER_SECTIONS, whoFor } from "@/lib/class-waiver";
 
 /**
  * The class waiver fields (models 18+ sign their own; a parent/guardian signs for under 18). Plain inputs read by
- * readWaiver() in src/app/class-series-actions.ts. The photo/video/promotional consent is separate from the service
- * consent and every part of it can be answered No.
+ * readWaiver() in src/app/class-series-actions.ts. The photo/video/promotional consent is REQUIRED (owner rule:
+ * the class builds professionals' portfolios) — without all three boxes nobody can sign up.
  */
 export function WaiverFields({ signer, first }: { signer: "self" | "guardian"; first?: string | null }) {
   const who = whoFor(signer, first);
@@ -39,9 +39,9 @@ export function WaiverFields({ signer, first }: { signer: "self" | "guardian"; f
       <div className="card" style={{ gap: 8 }}>
         <span className="b">{S.media.title}</span>
         <span className="xs muted">{S.media.text()}</span>
-        <YesNo name="w_photo" label={S.media.photo} />
-        <YesNo name="w_video" label={S.media.video} />
-        <YesNo name="w_promo" label={S.media.promo} />
+        <label className="check"><input type="checkbox" name="w_photo" value="yes" required /> <span>{S.media.photo}</span></label>
+        <label className="check"><input type="checkbox" name="w_video" value="yes" required /> <span>{S.media.video}</span></label>
+        <label className="check"><input type="checkbox" name="w_promo" value="yes" required /> <span>{S.media.promo}</span></label>
       </div>
       <label className="field"><span>Signature — type your full name</span><input name="w_signature" required maxLength={120} autoComplete="name" /></label>
       <span className="xs muted">Signed electronically today, {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" })}. Your name, the date and time are saved with the waiver.</span>

@@ -13,7 +13,7 @@ function repNext(raw: string | undefined) {
   if (raw && /^\/book\/class\/[0-9a-f-]{36}$/.test(raw)) return raw; // Model Call Class share link (/mc/<id>)
   if (raw && /^\/bookings\/[0-9a-f-]{36}(\/finish)?$/.test(raw)) return raw; // "View appointment" / "Finish now" email links (2026-12-13)
   if (raw === "/calls") return raw; // non-students' Model Calls (2026-12-23)
-  if (raw && /^\/class\/[a-z0-9-]{1,60}(\/hold)?$/.test(raw)) return raw; // free classes: back to hold their seat (2026-12-25)
+  if (raw && /^\/(class|model-call)\/[a-z0-9-]{1,60}(\/hold)?$/.test(raw)) return raw; // free classes: back to hold their seat (2026-12-25)
   if (raw && /^\/book\/custom\/[0-9a-f]{32}$/.test(raw)) return raw; // a professional's custom booking link (/o/<token>, 2026-12-12)
   return raw && /^\/(cards$|rep(\/|$|\?)|api\/rep\/accept\?token=[0-9a-f]{48}$|leads$|api\/leads\/accept\?token=[0-9a-f]{48}$|pro\/assistant$|api\/assistant\/accept\?token=[0-9a-f]{48}$|outreach$|api\/team\/accept\?token=[0-9a-f]{48}$)/.test(raw) ? raw : "/go";
 }

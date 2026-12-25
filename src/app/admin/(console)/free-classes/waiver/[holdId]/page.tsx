@@ -6,7 +6,7 @@ import { AdminHead } from "@/components/AdminHead";
 import { requireMainOwner } from "@/lib/admin";
 import { logActivity } from "@/lib/log";
 import { waiverFor, seriesById, dayLabel } from "@/lib/class-series";
-import { WAIVER_SECTIONS, WAIVER_DRAFT_NOTE } from "@/lib/class-waiver";
+import { WAIVER_SECTIONS } from "@/lib/class-waiver";
 import { fmtTime } from "@/lib/time";
 
 export const metadata = { title: "Class waiver" };
@@ -42,7 +42,6 @@ export default async function WaiverView({ params }: { params: Promise<{ holdId:
         <Row k="IP / device" v={`${w.ip ?? "—"} · ${(w.userAgent ?? "—").slice(0, 60)}`} />
         <Row k="Waiver version" v={w.version ?? "—"} />
       </div>
-      <span className="xs muted">{WAIVER_DRAFT_NOTE}</span>
     </>
   );
 }

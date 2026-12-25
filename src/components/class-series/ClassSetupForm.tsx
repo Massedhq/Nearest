@@ -190,7 +190,6 @@ export function ClassSetupForm({ userId, initial, categories }: { userId: string
       <div className="card" style={{ gap: 10 }}>
         <span className="eyebrow">Waiver</span>
         <label className="check"><input type="checkbox" name="waiverOn" defaultChecked={initial.waiverOn} /> <span>Every model signs the class waiver before attending — models 18+ sign their own; a parent or legal guardian signs for models under 18. Registration stays pending until it&apos;s signed, and nobody checks in without it.</span></label>
-        <span className="xs muted">The waiver wording is a draft — have a Texas attorney review it.</span>
       </div>
 
       <div className="card" style={{ gap: 10 }}>
@@ -212,7 +211,7 @@ export function ClassSetupForm({ userId, initial, categories }: { userId: string
 
       {state.error && <p className="err" role="alert">{state.error}</p>}
       {state.ok && <p className="ok" role="status">{state.ok}</p>}
-      <button className="btn" disabled={pending || !!busy}>{pending ? "Saving…" : initial.id ? "Save changes" : "Save class & make its link"}</button>
+      <button className="btn" disabled={pending || !!busy}>{pending ? "Saving…" : initial.id ? "Save changes" : "Save class & make its links"}</button>
       <span className="xs muted">Saving keeps it as a draft. Use Preview to see it as students and pros will, then Publish live.</span>
     </form>
   );

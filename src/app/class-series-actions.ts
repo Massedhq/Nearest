@@ -37,7 +37,7 @@ export async function registerForClass(_: RegisterState, form: FormData): Promis
   if (!found?.s) return { error: "Pick your date." };
   const series = found.s;
   if (series.status !== "published") return { error: "Registration isn't open yet." };
-  const page = classPath(series);
+  const page = classPath(series, side);
   const zip = String(form.get("zip") ?? "").trim();
   const viewer = await getViewer();
 
@@ -106,7 +106,7 @@ export async function signUpForClass(_: RegisterState, form: FormData): Promise<
   const r = await signUp({ holdId, userId: viewer.user.id, consent: form.get("consent") === "on", bag: form.get("bag") === "on", waiver });
   if ("error" in r) return { error: r.error };
   if (r.checkout) redirect(r.checkout);
-  const page = series ? classPath(series) : "/";
+  const page = series ? classPath(series, hold?.side) : "/";
   revalidatePath(page);
   redirect(`${page}?done=1`);
 }
@@ -128,7 +128,7 @@ export async function giveUpSpot(form: FormData) {
   const holdId = String(form.get("holdId") ?? "");
   const h = UUID.test(holdId) ? await db.query.classHolds.findFirst({ where: eq(classHolds.id, holdId) }) : null;
   const s = h ? await seriesById(h.seriesId) : null;
-  const page = s ? classPath(s) : "/";
+  const page = s ? classPath(s, h?.side) : "/";
   if (viewer?.user && h && form.get("confirm") === "yes") await giveUp(holdId, viewer.user.id);
   revalidatePath(page);
   redirect(form.get("confirm") === "yes" ? `${page}?gaveup=1` : page);
@@ -140,7 +140,7 @@ export async function resendGuardianWaiver(form: FormData) {
   const holdId = String(form.get("holdId") ?? "");
   const h = UUID.test(holdId) ? await db.query.classHolds.findFirst({ where: eq(classHolds.id, holdId) }) : null;
   const s = h ? await seriesById(h.seriesId) : null;
-  const page = s ? classPath(s) : "/";
+  const page = s ? classPath(s, "student") : "/";
   if (!viewer?.user || !h || h.userId !== viewer.user.id) redirect(page);
   const w = await (await import("@/lib/class-series")).waiverFor(holdId);
   if (w?.sentAt && Date.now() - w.sentAt.getTime() < 5 * 60_000) redirect(`${page}?resent=wait`);
@@ -189,6 +189,6 @@ export async function signWaiverAsGuardian(_: RegisterState, form: FormData): Pr
   if ("error" in r) return { error: r.error };
   const found = await guardianWaiverByToken(token);
   revalidatePath(`/class/waiver/${token}`);
-  if (found) revalidatePath(classPath(found.s));
+  if (found) revalidatePath(classPath(found.s, "student"));
   return { ok: "Thank you — the waiver is signed. Your student is officially signed up for the class." };
 }

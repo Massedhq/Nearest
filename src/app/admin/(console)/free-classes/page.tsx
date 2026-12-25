@@ -30,7 +30,10 @@ export default async function FreeClassesList() {
           <span className="xs muted">Students see: {s.studentTitle?.trim() || "— add a model call name"}</span>
           <span className="small muted">{dates[i].length ? `${dates[i].length} upcoming date${dates[i].length === 1 ? "" : "s"} · next ${dayLabel(dates[i][0].startsAt)}` : "No upcoming dates"}</span>
           <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <span className="small">{host}{classPath(s)}</span><CopyText text={`${SITE_URL}${classPath(s)}`} label="Copy link" />
+            <span className="small">Professionals: {host}{classPath(s, "pro")}</span><CopyText text={`${SITE_URL}${classPath(s, "pro")}`} label="Copy" />
+          </div>
+          <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <span className="small">Students: {host}{classPath(s, "student")}</span><CopyText text={`${SITE_URL}${classPath(s, "student")}`} label="Copy" />
           </div>
           <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
             <Link className="link small" href={`/admin/free-classes/${s.id}`}>Edit &amp; roster</Link>

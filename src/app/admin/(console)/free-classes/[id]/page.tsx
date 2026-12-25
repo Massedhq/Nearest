@@ -35,15 +35,16 @@ export default async function FreeClassAdmin({ params, searchParams }: { params:
   const cityRows = cat ? await citiesFilling(cat) : [];
   const sold = await bagsSold(s.id);
   const problems = await publishProblems(s);
-  const link = `${SITE_URL}${classPath(s)}`;
+  const link = `${SITE_URL}${classPath(s, "pro")}`;
+  const stuLink = `${SITE_URL}${classPath(s, "student")}`;
   const live = s.status === "published";
 
   return (
     <>
       <AdminHead eyebrow="Free classes" title={s.title} />
       <span className="small muted">Students see it as <b>{s.studentTitle?.trim() || "— add a model call name below"}</b></span>
-      {q.saved === "new" && <div className="card ok small"><span className="b">Class saved — its link is ready.</span><span>Preview it, then tap Publish live when you&apos;re happy.</span></div>}
-      {q.live && <div className="card ok small"><span className="b">It&apos;s live.</span><span>It shows under Model Calls and anyone can register from its link.</span></div>}
+      {q.saved === "new" && <div className="card ok small"><span className="b">Class saved — its two links are ready.</span><span>Preview it, then tap Publish live when you&apos;re happy.</span></div>}
+      {q.live && <div className="card ok small"><span className="b">It&apos;s live.</span><span>It shows under Model Calls and professionals and students can register from their own links.</span></div>}
       {q.err && <div className="card bad small"><span>{q.err}</span></div>}
 
       <div className="card" style={{ gap: 10 }}>
@@ -52,9 +53,14 @@ export default async function FreeClassAdmin({ params, searchParams }: { params:
           <span className="small muted">{upcoming.length} upcoming date{upcoming.length === 1 ? "" : "s"}</span>
         </div>
         <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span className="small">Class link: <b>{link.replace(/^https?:\/\//, "")}</b></span>
+          <span className="small">Professionals&apos; link: <b>{link.replace(/^https?:\/\//, "")}</b></span>
           <CopyText text={link} label="Copy link" />
-          <Link className="link small" href={classPath(s)} target="_blank">Open</Link>
+          <Link className="link small" href={classPath(s, "pro")} target="_blank">Open</Link>
+        </div>
+        <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span className="small">Students&apos; link: <b>{stuLink.replace(/^https?:\/\//, "")}</b></span>
+          <CopyText text={stuLink} label="Copy link" />
+          <Link className="link small" href={classPath(s, "student")} target="_blank">Open</Link>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <Link className="btn ghost sm" style={{ width: "auto" }} href={`/admin/free-classes/${s.id}/preview?as=student`}>Preview as a student</Link>

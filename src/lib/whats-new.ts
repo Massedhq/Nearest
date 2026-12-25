@@ -229,6 +229,19 @@ export const UPDATES: Update[] = [
       admin: { title: "Free classes: a separate name and lists for students", body: "Each free class now has a model call name students see (must differ from the class name), its own What's included list and What to bring for students.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-25-class-media-required", date: "2026-12-25",
+    audience: {
+      student: { title: "Free model calls: photos and video are part of it", body: "These model calls help professionals build their portfolios, so agreeing to photos, video and promotional use is now required to sign up.", href: "/guide" },
+      admin: { title: "Class waiver: media consent is required", body: "Models must agree to photos, video and promotional use to sign up for a free class — there's no No option anymore.", href: "/admin/guide" },
+    },
+  },
+  {
+    id: "2026-12-25-class-two-links", date: "2026-12-25",
+    audience: {
+      admin: { title: "Free classes: separate student and pro links", body: "Each free class now has a professionals' link (/class/…) and its own students' link (/model-call/…), both with Copy on Admin → Free classes.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

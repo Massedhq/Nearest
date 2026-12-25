@@ -77,7 +77,12 @@ async function OneCard({ s, audience, userId, buttonLabel, preview }: { s: Serie
           {s.sponsored && <span className="tag">{audience === "student" ? "Complimentary · hair & products included" : "Fully sponsored · everything provided"}</span>}
         </div>
         {preview ? <span className="btn sm" style={{ width: "100%", opacity: 0.8 }}>{buttonLabel ?? "See the class"}</span>
-          : <Link className="btn sm" href={classPath(s)} style={{ width: "100%" }}>{status ? "See my class" : buttonLabel ?? "See the class"}</Link>}
+          : audience === "both" && !status
+            ? <div className="row" style={{ gap: 8 }}>
+                <Link className="btn sm" href={classPath(s, "student")} style={{ flex: 1 }}>I&apos;m a student</Link>
+                <Link className="btn sm ghost" href={classPath(s, "pro")} style={{ flex: 1 }}>I&apos;m a professional</Link>
+              </div>
+            : <Link className="btn sm" href={classPath(s, hold?.h.side ?? (audience === "student" ? "student" : "pro"))} style={{ width: "100%" }}>{status ? "See my class" : buttonLabel ?? "See the class"}</Link>}
       </div>
     </div>
   );
@@ -90,7 +95,7 @@ export async function MyClass({ userId }: { userId: string }) {
   return (
     <>
       {rows.map((h) => (
-        <Link key={h.h.id} className={`card${h.h.status === "signed" ? " ok" : h.h.status === "ready" || h.h.status === "waiver" ? " warn" : ""}`} href={classPath(h.s)} style={{ textDecoration: "none", color: "inherit", gap: 4 }}>
+        <Link key={h.h.id} className={`card${h.h.status === "signed" ? " ok" : h.h.status === "ready" || h.h.status === "waiver" ? " warn" : ""}`} href={classPath(h.s, h.h.side)} style={{ textDecoration: "none", color: "inherit", gap: 4 }}>
           <span className="eyebrow">My classes · {STATUS[h.h.status]}</span>
           <span className="b">{titleFor(h.s, h.h.side)}</span>
           <span className="xs muted">{h.d.startsAt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" })} · check-in {fmtTime(checkinOf(h.d))}</span>
