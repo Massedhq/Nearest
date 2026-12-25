@@ -7,8 +7,7 @@ import { db, classDates, classHolds } from "@/db";
 import { getViewer } from "@/lib/viewer";
 import {
   CLASS_COOKIE, createHold, signUp, giveUp, bagCheckout, readyFor, citySpots, cityFromZip, proCityId, hairCategoryId, seriesById, classPath,
-  sendGuardianWaiver, signGuardianWaiver, guardianWaiverByToken, type Side, type WaiverInput, type Series,
-} from "@/lib/class-series";
+  sendGuardianWaiver, signGuardianWaiver, guardianWaiverByToken, type Side, type WaiverInput, type Series, eligibilityOf, modelProblem } from "@/lib/class-series";
 
 export type RegisterState = { error?: string; full?: "city" | "date"; cityId?: number; cityName?: string; ok?: string };
 
@@ -60,11 +59,15 @@ export async function registerForClass(_: RegisterState, form: FormData): Promis
     if (form.get("agree") !== "on") return { error: "Tick the box to show you understand how your spot is held." };
     await remember({ d: dateId, s: side, c: cityId, slug: series.slug });
     if (String(form.get("go") ?? "signup") === "signin") redirect(`/sign-in?redirect_url=${encodeURIComponent(`${page}/hold`)}`);
-    redirect(side === "pro" ? "/pro/sign-up" : "/sign-up");
+    if (side === "pro") redirect("/pro/sign-up");
+    // Models: students sign up as students; non-students make the 18+ account (/join) and come straight back to hold.
+    const e = eligibilityOf(series);
+    const nonStudent = e === "nonstudents" || (e === "everyone" && String(form.get("go")) === "join");
+    redirect(nonStudent ? `/join?next=${encodeURIComponent(`${page}/hold`)}` : "/sign-up");
   }
 
   const type = viewer.user.accountType;
-  if (side === "student" && type !== "student") return { error: type === "professional" ? "You're signed in as a professional — choose Professional." : "This class is for Nearest students and professionals." };
+  if (side === "student") { const why = modelProblem(series, type); if (why) return { error: why }; }
   if (side === "pro" && type !== "professional") return { error: type === "student" ? "You're signed in as a student — choose Student." : "This class is for Nearest students and professionals." };
 
   const ready = await readyFor(viewer.user.id, side);

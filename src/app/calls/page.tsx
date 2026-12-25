@@ -8,6 +8,7 @@ import { PARTNER_SIDE_SQL } from "@/lib/model-calls";
 import { partnerName } from "@/lib/partner-booking";
 import { partnerPagePath } from "@/lib/partners";
 import { ModelCallCard } from "@/components/ModelCallCard";
+import { ClassSeriesCard } from "@/components/class-series/ClassSeriesCard";
 import { TopBar } from "@/components/TopBar";
 import { Tabs } from "@/components/Tabs";
 
@@ -54,6 +55,8 @@ export default async function PublicModelCalls() {
           const base = partnerPagePath(r.p.slug!);
           return <ModelCallCard key={r.call.id} side="partner" c={{ call: r.call, businessName: partnerName(r), city: r.city }} href={`${base}/model-calls/${r.call.id}`} proHref={base} />;
         })}
+        {/* Free class model calls open to non-students (eligibility "Non-students only" / "Open to everyone"). */}
+        <ClassSeriesCard audience="student" seer="nonstudent" userId={viewer?.user?.id ?? null} buttonLabel="See the model call & register" />
       </div>
       {customer && <Tabs kind="customer" active="Model Calls" />}
     </div>

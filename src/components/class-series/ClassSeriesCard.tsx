@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { Icon } from "@/components/Icon";
 import { ModelCallGallery } from "@/components/ModelCallGallery";
-import { publishedSeries, seriesById, upcomingDates, citySpots, proCityId, myHold, myActiveHolds, hairCategoryId, classPath, checkinOf, titleFor, type Series } from "@/lib/class-series";
+import { publishedSeries, seriesById, upcomingDates, citySpots, proCityId, myHold, myActiveHolds, hairCategoryId, classPath, checkinOf, titleFor, shownTo, type Series } from "@/lib/class-series";
 import { fmtTime } from "@/lib/time";
 
 const STATUS: Record<string, string> = { held: "Your spot is held", ready: "You can sign up now", waiver: "Waiting for the waiver", signed: "You're signed up" };
@@ -27,10 +27,11 @@ async function proSees(s: Series, userId: string | null | undefined) {
  * one per published class. Whole photo + the small video tile (never cropped), seats left, and for a signed-in pro
  * their city's First In spots. `seriesId` = one class, for the owner's preview (shown even before it's live).
  */
-export async function ClassSeriesCard({ audience, userId, buttonLabel, seriesId }: { audience: "student" | "pro" | "both"; userId?: string | null; buttonLabel?: string; seriesId?: string }) {
+export async function ClassSeriesCard({ audience, userId, buttonLabel, seriesId, seer }: { audience: "student" | "pro" | "both"; userId?: string | null; buttonLabel?: string; seriesId?: string; seer?: "student" | "nonstudent" }) {
   const list = seriesId ? [await seriesById(seriesId)].filter((x): x is Series => Boolean(x)) : (await publishedSeries()).filter((s) => s.showInModelCalls);
   const shown: Series[] = [];
-  for (const s of list) if (seriesId || audience !== "pro" || (await proSees(s, userId))) shown.push(s);
+  // Browsing sections only list model calls open to that section (eligibility); pros see every class.
+  for (const s of list) if (seriesId || (audience === "pro" ? await proSees(s, userId) : !seer || shownTo(s, seer))) shown.push(s);
   if (!shown.length) return null;
   const cards = (await Promise.all(shown.map((s) => OneCard({ s, audience, userId, buttonLabel, preview: Boolean(seriesId) })))).filter(Boolean);
   if (!cards.length) return null;
@@ -79,7 +80,7 @@ async function OneCard({ s, audience, userId, buttonLabel, preview }: { s: Serie
         {preview ? <span className="btn sm" style={{ width: "100%", opacity: 0.8 }}>{buttonLabel ?? "See the class"}</span>
           : audience === "both" && !status
             ? <div className="row" style={{ gap: 8 }}>
-                <Link className="btn sm" href={classPath(s, "student")} style={{ flex: 1 }}>I&apos;m a student</Link>
+                <Link className="btn sm" href={classPath(s, "student")} style={{ flex: 1 }}>Be a model</Link>
                 <Link className="btn sm ghost" href={classPath(s, "pro")} style={{ flex: 1 }}>I&apos;m a professional</Link>
               </div>
             : <Link className="btn sm" href={classPath(s, hold?.h.side ?? (audience === "student" ? "student" : "pro"))} style={{ width: "100%" }}>{status ? "See my class" : buttonLabel ?? "See the class"}</Link>}

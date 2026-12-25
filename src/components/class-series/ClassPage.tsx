@@ -14,7 +14,7 @@ import { giveUpSpot, payForBag, resendGuardianWaiver } from "@/app/class-series-
 import { getViewer } from "@/lib/viewer";
 import {
   upcomingDates, myHold, promoteHolds, readyFor, whatsLeft, citySpots, proCityId, hairCategoryId, bagAvailable, confirmBag, waiverFor,
-  dayLabel, longDay, checkinOf, calendarLink, classPath, NO_PURCHASE, STUDENT_NO_PURCHASE, DEFAULT_AFTER, titleFor, includedFor, bringFor, expectFor, type Series, type Side,
+  dayLabel, longDay, checkinOf, calendarLink, classPath, NO_PURCHASE, STUDENT_NO_PURCHASE, DEFAULT_AFTER, titleFor, includedFor, bringFor, expectFor, modelProblem, eligibilityOf, type Series, type Side,
 } from "@/lib/class-series";
 import { fmtTime, money } from "@/lib/time";
 
@@ -33,7 +33,7 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
   if (!preview && q.bag === "done" && q.session_id && /^cs_[A-Za-z0-9_]+$/.test(q.session_id)) await (confirmBag(q.session_id).catch(() => false));
 
   // Each side has its own link (pros /class/<slug>, students /model-call/<studentSlug>); someone on the other side's link is sent to theirs.
-  const mine: Side | null = preview ? null : user?.accountType === "student" ? "student" : user?.accountType === "professional" ? "pro" : null;
+  const mine: Side | null = preview ? null : user?.accountType === "student" || user?.accountType === "customer" ? "student" : user?.accountType === "professional" ? "pro" : null;
   if (mine && mine !== door) {
     const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => typeof v === "string") as [string, string][]).toString();
     redirect(`${classPath(series, mine)}${qs ? `?${qs}` : ""}`);
@@ -187,12 +187,15 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
           <div className="card bad" style={{ gap: 6 }}><span className="b">{dayLabel(hold.d.startsAt)} was cancelled</span><span className="small muted">We&apos;re sorry. Pick another date — your account stays ready.</span></div>
         )}
 
-        {open && !active && (!user || mine) && (
+        {open && !active && user && mine === "student" && modelProblem(series, user.accountType) && (
+          <div className="card warn small"><span>{modelProblem(series, user.accountType)}</span></div>
+        )}
+        {open && !active && (!user || mine) && !(user && mine === "student" && modelProblem(series, user.accountType)) && (
           dates.length === 0
             ? <div className="card"><span className="b">No dates are open right now.</span><span className="small muted">Check back soon.</span></div>
             : <div className="card" style={{ gap: 12 }}>
                 {user && ready && <div className="card ok small" style={{ gap: 2 }}><span className="b">You&apos;re already {side === "pro" ? "approved" : "verified"}</span><span className="muted">No waiting — you can sign up right now.</span></div>}
-                <RegisterForm seriesId={series.id} dates={dateList} signedIn={Boolean(user)} fixedSide={side} ready={Boolean(ready)} knownCity={knownCity} bag={bag} again={Boolean(hold)} preview={Boolean(preview)} />
+                <RegisterForm seriesId={series.id} dates={dateList} signedIn={Boolean(user)} fixedSide={side} ready={Boolean(ready)} knownCity={knownCity} bag={bag} again={Boolean(hold)} preview={Boolean(preview)} eligibility={eligibilityOf(series)} />
               </div>
         )}
         {!preview && <span className="xs muted" style={{ textAlign: "center" }}>{stu ? "Model call link" : "Class link"}: usenearest.com{classPath(series, side)}</span>}

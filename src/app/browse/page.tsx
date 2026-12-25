@@ -63,7 +63,10 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
         )}
 
         {/* Free class (2026-12-25, owner): sits under the Model Calls — never on the front page. */}
-        <ClassSeriesCard audience="both" buttonLabel="See the class & register" />
+        {/* I'm a student → only the students' model call. I'm not a student → both doors (I'm a student / I'm a professional). */}
+        {who === "student"
+          ? <ClassSeriesCard audience="student" seer="student" buttonLabel="See the model call & register" />
+          : <ClassSeriesCard audience="both" seer="nonstudent" buttonLabel="See the class & register" />}
 
         <h2 className="disp h2" style={{ marginTop: 6 }}>Professionals</h2>
         {pros.length === 0 && <p className="small muted p">No professionals to show here yet. Check back soon.</p>}

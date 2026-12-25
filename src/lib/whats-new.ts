@@ -257,6 +257,19 @@ export const UPDATES: Update[] = [
       admin: { title: "Free classes: invite buttons on every class page", body: "Everyone sees both counters for the picked date plus Invite a professional / Invite a student share buttons with their own messages and links.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-25-browse-model-call", date: "2026-12-25",
+    audience: {
+      admin: { title: "Browse page: students see the model call only", body: "On usenearest.com → I'm a student, the free class now shows as the students' model call with one button to the student link — no professional button there. The not-a-student side still shows both buttons.", href: "/admin/guide" },
+    },
+  },
+  {
+    id: "2026-12-25-class-eligibility", date: "2026-12-25",
+    audience: {
+      student: { title: "Free model calls: who can join", body: "Some free model calls are for students only, some are open to everyone. You can share any of them — even ones you can't join.", href: "/guide" },
+      admin: { title: "Free classes: Who can be a model", body: "New setting when you set up a free class — Students only, Non-students only or Open to everyone. It decides which browsing section lists it and who can register as a model.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

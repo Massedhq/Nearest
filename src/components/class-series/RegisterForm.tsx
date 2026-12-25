@@ -7,9 +7,9 @@ type D = { id: string; label: string; proLeft: number; studentLeft: number; proS
 type Bag = { items: { name: string; qty: number }[]; price: string } | null;
 
 /** Pick professional or student, a Sunday (and a ZIP for professionals), then sign up / sign in — or hold right away. */
-export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, knownCity, bag, again, preview }: {
+export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, knownCity, bag, again, preview, eligibility = "students" }: {
   seriesId: string; dates: D[]; signedIn: boolean; fixedSide?: "pro" | "student" | null; ready: boolean;
-  knownCity?: { id: number; name: string; left: number; cap: number; mine: boolean } | null; bag: Bag; again?: boolean; preview?: boolean;
+  knownCity?: { id: number; name: string; left: number; cap: number; mine: boolean } | null; bag: Bag; again?: boolean; preview?: boolean; eligibility?: "students" | "nonstudents" | "everyone";
 }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerForClass, {});
   const [side, setSide] = useState<"pro" | "student">(fixedSide ?? "student");
@@ -90,7 +90,7 @@ export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, know
             {ready && side === "pro" ? (
               <label className="check"><input type="checkbox" name="consent" required /> <span>I agree to the class rules.</span></label>
             ) : ready ? null : (
-              <label className="check"><input type="checkbox" name="agree" required /> <span>I understand my spot is held until I&apos;m {word}. Once I&apos;m {word} I have <b>24 hours</b> to come back and sign up, or I lose my spot.</span></label>
+              <label className="check"><input type="checkbox" name="agree" required /> <span>{side === "student" && eligibility === "nonstudents" ? "I understand I need a Nearest account to hold my spot, then I finish signing up for the model call." : <>I understand my spot is held until I&apos;m {word}. Once I&apos;m {word} I have <b>24 hours</b> to come back and sign up, or I lose my spot.</>}</span></label>
             )}
             {state.error && !state.full && <p className="err" role="alert">{state.error}</p>}
             {state.error && state.full === "date" && <p className="err" role="alert">{state.error}</p>}
@@ -98,7 +98,15 @@ export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, know
               <button className="btn" disabled={pending || !chosenOpen || preview}>{pending ? "Saving…" : ready && side === "pro" ? "Sign up for the class" : ready ? "Continue to sign up" : "Hold my spot"}</button>
             ) : (
               <>
-                <button className="btn" name="go" value="signup" disabled={pending || !chosenOpen || preview}>{pending ? "One moment…" : "Create my Nearest account"}</button>
+                {side === "student" && eligibility === "everyone" ? (
+                  <>
+                    <button className="btn" name="go" value="signup" disabled={pending || !chosenOpen || preview}>{pending ? "One moment…" : "I'm a student — create my account"}</button>
+                    <button className="btn ghost" name="go" value="join" disabled={pending || !chosenOpen || preview}>I&apos;m not a student — create my account</button>
+                  </>
+                ) : (
+                  <button className="btn" name="go" value="signup" disabled={pending || !chosenOpen || preview}>{pending ? "One moment…" : side === "student" && eligibility === "students" ? "Create my student account" : "Create my Nearest account"}</button>
+                )}
+                {side === "student" && eligibility === "students" && <span className="xs muted" style={{ textAlign: "center" }}>Only verified Nearest students can register. Not a student? You can still share it with one.</span>}
                 <button className="link small" name="go" value="signin" disabled={pending || !chosenOpen || preview} style={{ background: "none", border: 0, textAlign: "center" }}>Already have an account? <u>Sign in</u></button>
               </>
             )}

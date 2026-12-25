@@ -2369,6 +2369,7 @@ export const classSeries = pgTable("class_series", {
   beforeNote: text("before_note"), // Before you come
   bringNote: text("bring_note"), // What to bring (professionals)
   studentBring: text("student_bring"), // What to bring (students / models)
+  eligibility: text("eligibility").notNull().default("students"), // who may be a model: students | nonstudents | everyone
   proExpect: text("pro_expect"), // What to expect from your student model (professionals only; null = DEFAULT_PRO_EXPECT)
   sponsored: boolean("sponsored").notNull().default(true), // Fully sponsored class → "What's included"
   included: jsonb("included").$type<string[]>().notNull().default([]), // What's included — professionals

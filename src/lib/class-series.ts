@@ -39,6 +39,28 @@ export const classPath = (s: { slug: string; studentSlug?: string | null }, side
 export const CLASS_COOKIE = "nearest_class";
 
 export type Series = typeof classSeries.$inferSelect;
+
+/** Who may be a model in a free class (owner, 2026-12-25). Decides the browsing sections and who can register. */
+export type Eligibility = "students" | "nonstudents" | "everyone";
+export const ELIGIBILITY: { id: Eligibility; label: string }[] = [
+  { id: "students", label: "Students only" },
+  { id: "nonstudents", label: "Non-students only" },
+  { id: "everyone", label: "Open to everyone" },
+];
+export const eligibilityOf = (s: { eligibility?: string | null }): Eligibility => (s.eligibility === "nonstudents" || s.eligibility === "everyone" ? s.eligibility : "students");
+/** Shown in this browsing section? seer "student" = I'm a student, "nonstudent" = I'm not a student. */
+export const shownTo = (s: { eligibility?: string | null }, seer: "student" | "nonstudent") => {
+  const e = eligibilityOf(s);
+  return e === "everyone" || (seer === "student" ? e === "students" : e === "nonstudents");
+};
+/** Why this account can't be a model in this class (null = it can). Anyone can still view and share the link. */
+export function modelProblem(s: { eligibility?: string | null }, accountType: string | null | undefined) {
+  const e = eligibilityOf(s);
+  if (accountType === "student") return e === "nonstudents" ? "This model call is for non-students only." : null;
+  if (accountType === "customer") return e === "students" ? "Only verified Nearest students can register for this model call. Share it with a student you know!" : null;
+  if (accountType === "professional") return "You're signed in as a professional — register on the professional class link.";
+  return "This model call is for Nearest members.";
+}
 type SideRow = { title: string; studentTitle?: string | null };
 /** The name each side sees: students see the model call name (studentTitle), pros the class name. */
 export const titleFor = (s: SideRow, side?: string | null) => (side === "student" && s.studentTitle?.trim() ? s.studentTitle.trim() : s.title);
@@ -175,6 +197,8 @@ export const scheduleLines = (d: Pick<ClassDate, "checkinAt" | "startsAt" | "end
 /** Students: verified (not just the temporary school-email access), and parent-approved when under 18. */
 export async function studentReady(userId: string) {
   const [u, p] = await Promise.all([db.query.users.findFirst({ where: eq(users.id, userId) }), db.query.studentProfiles.findFirst({ where: eq(studentProfiles.userId, userId) })]);
+  // Non-student models (classes open to non-students): the 18+ account with a confirmed email is all they need.
+  if (u?.accountType === "customer") return true;
   if (!u || u.accountType !== "student" || !p || p.verificationStatus !== "verified") return false;
   const { needsGuardian } = await import("./guardian");
   return !(needsGuardian(u) && p.guardianStatus !== "approved");
@@ -293,6 +317,11 @@ export async function createHold(o: { userId: string; side: Side; dateId: string
   if (other && (ACTIVE as readonly string[]).includes(other.h.status) && other.d.id !== d.id && other.d.status === "open") return { error: `You already have a spot on ${dayLabel(other.d.startsAt)}. Give that one up first if you'd like a different Sunday.` };
   if (other && other.d.id === d.id && (ACTIVE as readonly string[]).includes(other.h.status)) return { ok: true, holdId: other.h.id, status: other.h.status };
 
+  if (o.side === "student") {
+    const u = await db.query.users.findFirst({ where: eq(users.id, o.userId) });
+    const why = modelProblem(series, u?.accountType);
+    if (why) return { error: why };
+  }
   let cityId: number | null = null;
   let cityRoom = sql`true`;
   if (o.side === "pro") {

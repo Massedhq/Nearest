@@ -76,7 +76,7 @@ export async function saveClass(_: FormState, form: FormData): Promise<FormState
   if (bagOn && (!bagItems.length || !bagPriceCents)) return { error: "Add at least one bag item and a price before showing the bag." };
 
   const values = {
-    title, studentTitle, studentBring: s(form, "studentBring", 2000) || null, studentIncluded: studentIncluded.length ? studentIncluded : STUDENT_INCLUDED, description: s(form, "description", 3000) || null, educatorName: s(form, "educatorName", 100) || null, educatorTitle: s(form, "educatorTitle", 100) || null,
+    title, studentTitle, eligibility: (["students", "nonstudents", "everyone"].includes(String(form.get("eligibility"))) ? String(form.get("eligibility")) : "students"), studentBring: s(form, "studentBring", 2000) || null, studentIncluded: studentIncluded.length ? studentIncluded : STUDENT_INCLUDED, description: s(form, "description", 3000) || null, educatorName: s(form, "educatorName", 100) || null, educatorTitle: s(form, "educatorTitle", 100) || null,
     learn: s(form, "learn", 3000) || null, modelGets: s(form, "modelGets", 3000) || null, beforeNote: s(form, "beforeNote", 2000) || null, proExpect: s(form, "proExpect", 2000) || null,
     categoryIds, categoryId: Number.isFinite(categoryId) ? categoryId : null, cityIds,
     photos, videoUrl, sponsored: form.get("sponsored") === "on", included: included.length ? included : DEFAULT_INCLUDED,

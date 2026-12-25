@@ -8,7 +8,7 @@ type DateRow = { id?: string; day: string; checkin: string; start: string; end: 
 type Initial = {
   id?: string; title: string; studentTitle: string; description: string; educatorName: string; educatorTitle: string; learn: string; modelGets: string; beforeNote: string; bringNote: string; studentBring: string; proExpect: string;
   categoryIds: number[]; categoryId: number | null; cityMode: "all" | "some"; cities: string; photos: string[]; videoUrl: string;
-  sponsored: boolean; included: string; studentIncluded: string; afterClass: string; waiverOn: boolean; showInModelCalls: boolean;
+  sponsored: boolean; included: string; studentIncluded: string; afterClass: string; waiverOn: boolean; showInModelCalls: boolean; eligibility: string;
   bagItems: { name: string; qty: number }[]; bagPrice: string; bagCount: string; bagOn: boolean; dates: DateRow[];
 };
 
@@ -143,6 +143,14 @@ export function ClassSetupForm({ userId, initial, categories }: { userId: string
           <label className="check"><input type="radio" name="cityMode" value="some" checked={cityMode === "some"} onChange={() => setCityMode("some")} /> <span>Only these cities</span></label>
         </div>
         {cityMode === "some" && <label className="field"><span>Cities (comma between each)</span><input name="cities" defaultValue={initial.cities} placeholder="Frisco, Plano, Grapevine" /></label>}
+        <label className="field"><span>Who can be a model</span>
+          <select name="eligibility" defaultValue={initial.eligibility}>
+            <option value="students">Students only</option>
+            <option value="nonstudents">Non-students only</option>
+            <option value="everyone">Open to everyone</option>
+          </select>
+        </label>
+        <span className="xs muted">Decides which browsing section lists it (I&apos;m a student / I&apos;m not a student) and who can register as a model. Anyone with the link can still view and share it.</span>
         <label className="check"><input type="checkbox" name="showInModelCalls" defaultChecked={initial.showInModelCalls} /> <span>Show it under Model Calls (students, the browse page, pro Model Calls)</span></label>
       </div>
 

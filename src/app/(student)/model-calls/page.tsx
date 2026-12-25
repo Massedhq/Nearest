@@ -29,7 +29,7 @@ export default async function ModelCallsPage({ searchParams }: { searchParams: P
         {classCalls.filter((x) => x.left > 0).map((x) => <ClassCallCard key={x.c.id} c={x.c} city={x.city} left={x.left} href={`/book/class/${x.c.id}`} />)}
         {calls.length === 0 && classCalls.length === 0 && <p className="small muted p">No open model calls right now. Check back soon.</p>}
         {calls.map((c) => <ModelCallCard key={c.call.id} c={c} />)}
-        <ClassSeriesCard audience="student" userId={user.id} />
+        <ClassSeriesCard audience="student" seer="student" userId={user.id} />
       </div>
       <Tabs kind="student" active="Explore" />
     </div>

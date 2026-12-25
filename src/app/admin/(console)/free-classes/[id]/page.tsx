@@ -7,7 +7,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { CopyText } from "@/components/CopyText";
 import { ClassSetupForm } from "@/components/class-series/ClassSetupForm";
 import { requireMainOwner } from "@/lib/admin";
-import { seriesById, dateCounts, roster, citiesFilling, bagsSold, hairCategoryId, dayLabel, classPath, publishProblems, checkinOf } from "@/lib/class-series";
+import { seriesById, dateCounts, roster, citiesFilling, bagsSold, hairCategoryId, dayLabel, classPath, publishProblems, checkinOf, ELIGIBILITY, eligibilityOf } from "@/lib/class-series";
 import { activeCategories, setupInitial } from "@/lib/class-setup";
 import { publishClass, unpublishClass, cancelClassDate, releaseHold, refundBagAction, emailSunday, checkInAction, resendWaiverAdmin } from "@/app/admin/series-actions";
 import { SITE_URL } from "@/lib/public/site";
@@ -42,6 +42,7 @@ export default async function FreeClassAdmin({ params, searchParams }: { params:
   return (
     <>
       <AdminHead eyebrow="Free classes" title={s.title} />
+      <span className="small muted">Models: <b>{ELIGIBILITY.find((e) => e.id === eligibilityOf(s))?.label}</b></span>
       <span className="small muted">Students see it as <b>{s.studentTitle?.trim() || "— add a model call name below"}</b></span>
       {q.saved === "new" && <div className="card ok small"><span className="b">Class saved — its two links are ready.</span><span>Preview it, then tap Publish live when you&apos;re happy.</span></div>}
       {q.live && <div className="card ok small"><span className="b">It&apos;s live.</span><span>It shows under Model Calls and professionals and students can register from their own links.</span></div>}
