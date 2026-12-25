@@ -7,9 +7,9 @@ type D = { id: string; label: string; proLeft: number; studentLeft: number };
 type Bag = { items: { name: string; qty: number }[]; price: string } | null;
 
 /** Pick professional or student, a Sunday (and a ZIP for professionals), then sign up / sign in — or hold right away. */
-export function RegisterForm({ dates, signedIn, fixedSide, ready, knownCity, bag, again }: {
-  dates: D[]; signedIn: boolean; fixedSide?: "pro" | "student" | null; ready: boolean;
-  knownCity?: { id: number; name: string; left: number; cap: number; mine: boolean } | null; bag: Bag; again?: boolean;
+export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, knownCity, bag, again, preview }: {
+  seriesId: string; dates: D[]; signedIn: boolean; fixedSide?: "pro" | "student" | null; ready: boolean;
+  knownCity?: { id: number; name: string; left: number; cap: number; mine: boolean } | null; bag: Bag; again?: boolean; preview?: boolean;
 }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerForClass, {});
   const [side, setSide] = useState<"pro" | "student">(fixedSide ?? "student");
@@ -24,7 +24,7 @@ export function RegisterForm({ dates, signedIn, fixedSide, ready, knownCity, bag
     const z = v.replace(/\D/g, "").slice(0, 5);
     setZip(z);
     setCity(null);
-    if (z.length === 5) setCity(await checkClassCity(z));
+    if (z.length === 5 && !preview) setCity(await checkClassCity(z, seriesId));
   }
   const cityInfo = knownCity ? { cityId: knownCity.id, city: knownCity.name, left: knownCity.left, cap: knownCity.cap, mine: knownCity.mine } : city;
   const cityFull = side === "pro" && cityInfo && !cityInfo.error && !cityInfo.mine && cityInfo.left !== undefined && cityInfo.left <= 0;
@@ -78,6 +78,7 @@ export function RegisterForm({ dates, signedIn, fixedSide, ready, knownCity, bag
               <span className="row small b"><Icon name="mail" size="s" /> Everything comes by email</span>
               <span className="xs muted">Your {side === "pro" ? "approval" : "verification"}, your sign-up and your class details are all sent to your email.</span>
             </div>
+            {preview && <p className="xs muted">Preview — the buttons work once the class is live.</p>}
             {bag && ready && side === "pro" && (
               <div className="card warn" style={{ gap: 6 }}>
                 <span className="eyebrow">Optional</span><span className="b">Add the class bag</span>
@@ -86,19 +87,19 @@ export function RegisterForm({ dates, signedIn, fixedSide, ready, knownCity, bag
                 <label className="check"><input type="checkbox" name="bag" /> <span>Add the bag · <b>{bag.price}</b></span></label>
               </div>
             )}
-            {ready ? (
-              <label className="check"><input type="checkbox" name="consent" required /> <span>I agree to the class rules and to photos of the finished look being taken.</span></label>
-            ) : (
+            {ready && side === "pro" ? (
+              <label className="check"><input type="checkbox" name="consent" required /> <span>I agree to the class rules.</span></label>
+            ) : ready ? null : (
               <label className="check"><input type="checkbox" name="agree" required /> <span>I understand my spot is held until I&apos;m {word}. Once I&apos;m {word} I have <b>24 hours</b> to come back and sign up, or I lose my spot.</span></label>
             )}
             {state.error && !state.full && <p className="err" role="alert">{state.error}</p>}
             {state.error && state.full === "date" && <p className="err" role="alert">{state.error}</p>}
             {signedIn ? (
-              <button className="btn" disabled={pending || !chosenOpen}>{pending ? "Saving…" : ready ? "Sign up for the class" : "Hold my spot"}</button>
+              <button className="btn" disabled={pending || !chosenOpen || preview}>{pending ? "Saving…" : ready && side === "pro" ? "Sign up for the class" : ready ? "Continue to sign up" : "Hold my spot"}</button>
             ) : (
               <>
-                <button className="btn" name="go" value="signup" disabled={pending || !chosenOpen}>{pending ? "One moment…" : "Create my Nearest account"}</button>
-                <button className="link small" name="go" value="signin" disabled={pending || !chosenOpen} style={{ background: "none", border: 0, textAlign: "center" }}>Already have an account? <u>Sign in</u></button>
+                <button className="btn" name="go" value="signup" disabled={pending || !chosenOpen || preview}>{pending ? "One moment…" : "Create my Nearest account"}</button>
+                <button className="link small" name="go" value="signin" disabled={pending || !chosenOpen || preview} style={{ background: "none", border: 0, textAlign: "center" }}>Already have an account? <u>Sign in</u></button>
               </>
             )}
           </>
@@ -108,6 +109,7 @@ export function RegisterForm({ dates, signedIn, fixedSide, ready, knownCity, bag
         <form action={joinCityWaitlist} className="col" style={{ gap: 6 }}>
           {state.full === "city" && state.error && <p className="err" role="alert">{state.error}</p>}
           <input type="hidden" name="cityId" value={state.cityId ?? cityInfo?.cityId ?? ""} />
+          <input type="hidden" name="seriesId" value={seriesId} />
           <button className="btn">Join the {state.cityName ?? cityInfo?.city ?? "city"} waitlist</button>
           <span className="xs muted" style={{ textAlign: "center" }}>We&apos;ll email you if a hair spot opens. Professionals who already have their spot in this city can still register.</span>
         </form>

@@ -2,20 +2,22 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { db, classSeries, classDates, classHolds, cities, users } from "@/db";
+import { db, classSeries, classDates, classHolds, cities, categories, users } from "@/db";
 import { requireMainOwner } from "@/lib/admin";
 import { logActivity } from "@/lib/log";
 import { chicagoToUtc } from "@/lib/time";
 import { sendEmail } from "@/lib/email";
 import { abs } from "@/lib/public/site";
-import { ensureSeries, cancelDate, refundBag, dateCounts, SERIES_SLUG } from "@/lib/class-series";
+import { seriesById, slugFor, publishProblems, cancelDate, refundBag, dateCounts, checkIn, sendGuardianWaiver, classPath, scheduleLines, longDay, DEFAULT_INCLUDED, DEFAULT_AFTER } from "@/lib/class-series";
 
-/** Free class series (The Fluffy Ponytail) — the main owner's (2026-12-25). Every change is logged. */
+/** Free classes — the main owner's (2026-12-25). Any number of classes, each with its own link. Every change is logged. */
 type FormState = { error?: string; ok?: string };
 const s = (f: FormData, k: string, max = 400) => String(f.get(k) ?? "").trim().slice(0, max);
-const int = (v: string) => { const n = Number(v); return Number.isInteger(n) ? n : NaN; };
+const int = (v: unknown) => { const n = Number(v); return Number.isInteger(n) ? n : NaN; };
 const cents = (v: string) => { const n = Number(v.replace(/[$,\s]/g, "")); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN; };
-const refresh = () => { revalidatePath("/admin/free-classes"); revalidatePath(`/${SERIES_SLUG}`); revalidatePath("/model-calls"); revalidatePath("/browse"); revalidatePath("/pro/model-calls"); };
+const refresh = (slug?: string) => { revalidatePath("/admin/free-classes", "layout"); if (slug) revalidatePath(`/class/${slug}`); revalidatePath("/model-calls"); revalidatePath("/browse"); revalidatePath("/pro/model-calls"); };
+const json = <T,>(v: string, fallback: T): T => { try { return JSON.parse(v) as T; } catch { return fallback; } };
+const ownUrl = (u: string, userId: string, folder: string) => { try { const x = new URL(u); return x.protocol === "https:" && x.hostname.endsWith(".public.blob.vercel-storage.com") && x.pathname.startsWith(`/students/${userId}/${folder}/`); } catch { return false; } };
 
 async function cityByName(name: string) {
   const n = name.replace(/,\s*[A-Za-z]{2}$/, "").trim();
@@ -24,98 +26,155 @@ async function cityByName(name: string) {
   return m?.id ?? null;
 }
 
-export async function saveSeriesPage(_: FormState, form: FormData): Promise<FormState> {
+type DateRow = { id?: string; day: string; checkin: string; start: string; end: string; city: string; place: string; pro: string | number; stu: string | number };
+
+/**
+ * Create or update a free class from the one setup form: details, who sees it, photos + video, what's included,
+ * schedule, waiver, class bag and its dates. A new class gets its own link (/class/<slug>) the moment it's saved.
+ * It stays a draft until the owner taps Publish live.
+ */
+export async function saveClass(_: FormState, form: FormData): Promise<FormState> {
   const { user } = await requireMainOwner();
-  const before = await ensureSeries();
+  const id = s(form, "id", 40);
+  const before = id ? await seriesById(id) : null;
+  if (id && !before) return { error: "That class wasn't found." };
   const title = s(form, "title", 120);
-  if (!title) return { error: "Give the class a title." };
-  const next = { title, description: s(form, "description", 2000) || null, showInModelCalls: form.get("showInModelCalls") === "on", status: form.get("published") === "on" ? "published" : "draft" };
-  if (next.status === "published" && !before.photos.length) return { error: "Add at least one photo of the finished look before opening registration." };
-  await db.update(classSeries).set({ ...next, updatedAt: new Date() }).where(eq(classSeries.id, before.id));
-  await logActivity({ actorUserId: user.id, action: "free_class.page", targetType: "class_series", targetId: before.slug, before: { title: before.title, description: before.description, showInModelCalls: before.showInModelCalls, status: before.status }, after: next });
-  refresh();
-  return { ok: next.status === "published" ? "Saved — registration is open." : "Saved — registration is closed (draft)." };
-}
+  if (!title) return { error: "Give the class a name." };
 
-const ownUrl = (u: string, userId: string, folder: string) => { try { const x = new URL(u); return x.protocol === "https:" && x.hostname.endsWith(".public.blob.vercel-storage.com") && x.pathname.startsWith(`/students/${userId}/${folder}/`); } catch { return false; } };
+  const photos = json<string[]>(s(form, "photos", 20000), []).filter((u) => typeof u === "string" && (ownUrl(u, user.id, "class-series") || before?.photos.includes(u))).slice(0, 8);
+  const video = s(form, "video", 600);
+  const videoUrl = video && (ownUrl(video, user.id, "class-video") || video === before?.videoUrl) ? video : null;
 
-export async function addSeriesPhotos(urls: string[]): Promise<{ error?: string }> {
-  const { user } = await requireMainOwner();
-  const c = await ensureSeries();
-  const ok = urls.filter((u) => ownUrl(u, user.id, "class-series"));
-  const photos = [...c.photos, ...ok].slice(0, 8);
-  await db.update(classSeries).set({ photos, updatedAt: new Date() }).where(eq(classSeries.id, c.id));
-  await logActivity({ actorUserId: user.id, action: "free_class.photos", targetType: "class_series", targetId: c.slug, before: c.photos, after: photos });
-  refresh();
-  return c.photos.length + ok.length > 8 ? { error: "Up to 8 photos — the first 8 were kept." } : {};
-}
+  const activeCats = (await db.select({ id: categories.id }).from(categories).where(eq(categories.active, true))).map((c) => c.id);
+  const categoryIds = json<number[]>(s(form, "categoryIds", 2000), []).map(Number).filter((c) => activeCats.includes(c));
+  let categoryId = int(s(form, "categoryId"));
+  if (!categoryIds.includes(categoryId)) categoryId = categoryIds[0] ?? NaN;
 
-export async function removeSeriesPhoto(form: FormData) {
-  const { user } = await requireMainOwner();
-  const c = await ensureSeries();
-  const photos = c.photos.filter((p) => p !== s(form, "url", 600));
-  await db.update(classSeries).set({ photos, updatedAt: new Date() }).where(eq(classSeries.id, c.id));
-  await logActivity({ actorUserId: user.id, action: "free_class.photos", targetType: "class_series", targetId: c.slug, before: c.photos, after: photos });
-  refresh();
-}
+  let cityIds: number[] | null = null;
+  if (form.get("cityMode") === "some") {
+    cityIds = [];
+    for (const name of s(form, "cities", 2000).split(/[,\n]/).map((x) => x.trim()).filter(Boolean)) {
+      const c = await cityByName(name);
+      if (!c) return { error: `We don't have a Texas city called ${name}. Check the spelling.` };
+      cityIds.push(c);
+    }
+    if (!cityIds.length) return { error: "Type at least one city, or choose All cities." };
+  }
 
-export async function setSeriesVideo(url: string): Promise<{ error?: string }> {
-  const { user } = await requireMainOwner();
-  const c = await ensureSeries();
-  if (!ownUrl(url, user.id, "class-video")) return { error: "That upload didn't work. Try again." };
-  await db.update(classSeries).set({ videoUrl: url, updatedAt: new Date() }).where(eq(classSeries.id, c.id));
-  await logActivity({ actorUserId: user.id, action: "free_class.video", targetType: "class_series", targetId: c.slug, before: c.videoUrl, after: url });
-  refresh();
-  return {};
-}
+  const included = s(form, "included", 3000).split("\n").map((x) => x.trim().slice(0, 80)).filter(Boolean).slice(0, 12);
+  const bagItems = json<{ name: string; qty: number }[]>(s(form, "bagItems", 5000), []).map((b) => ({ name: String(b.name ?? "").trim().slice(0, 80), qty: Math.min(99, Math.max(1, int(b.qty) || 1)) })).filter((b) => b.name).slice(0, 15);
+  const priceRaw = s(form, "bagPrice", 20), countRaw = s(form, "bagCount", 10);
+  const bagPriceCents = priceRaw ? cents(priceRaw) : null;
+  if (priceRaw && (!Number.isFinite(bagPriceCents) || (bagPriceCents ?? 0) < 100 || (bagPriceCents ?? 0) > 100000)) return { error: "Enter a bag price between $1 and $1,000." };
+  const bagCount = countRaw ? int(countRaw) : null;
+  if (countRaw && !((bagCount ?? -1) >= 0)) return { error: "Enter how many bags you have (a whole number)." };
+  const bagOn = form.get("bagOn") === "on";
+  if (bagOn && (!bagItems.length || !bagPriceCents)) return { error: "Add at least one bag item and a price before showing the bag." };
 
-export async function removeSeriesVideo() {
-  const { user } = await requireMainOwner();
-  const c = await ensureSeries();
-  await db.update(classSeries).set({ videoUrl: null, updatedAt: new Date() }).where(eq(classSeries.id, c.id));
-  await logActivity({ actorUserId: user.id, action: "free_class.video", targetType: "class_series", targetId: c.slug, before: c.videoUrl, after: null });
-  refresh();
-}
+  const values = {
+    title, description: s(form, "description", 3000) || null, educatorName: s(form, "educatorName", 100) || null, educatorTitle: s(form, "educatorTitle", 100) || null,
+    learn: s(form, "learn", 3000) || null, modelGets: s(form, "modelGets", 3000) || null, beforeNote: s(form, "beforeNote", 2000) || null, bringNote: s(form, "bringNote", 2000) || null,
+    categoryIds, categoryId: Number.isFinite(categoryId) ? categoryId : null, cityIds,
+    photos, videoUrl, sponsored: form.get("sponsored") === "on", included: included.length ? included : DEFAULT_INCLUDED,
+    afterClass: s(form, "afterClass", 600) || DEFAULT_AFTER, waiverOn: form.get("waiverOn") === "on", showInModelCalls: form.get("showInModelCalls") === "on",
+    bagItems, bagPriceCents, bagCount, bagOn, updatedAt: new Date(),
+  };
 
-/** Add a Sunday: date, time, private address, city and seats for each side. */
-export async function addClassDate(_: FormState, form: FormData): Promise<FormState> {
-  const { user } = await requireMainOwner();
-  const c = await ensureSeries();
-  const day = s(form, "day", 10), start = s(form, "start", 5), end = s(form, "end", 5);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return { error: "Enter the date, start time and end time." };
-  const startsAt = chicagoToUtc(day, start), endsAt = chicagoToUtc(day, end);
-  if (endsAt <= startsAt) return { error: "The end time must be after the start time." };
-  if (startsAt.getTime() <= Date.now()) return { error: "Pick a date in the future." };
-  const proSeats = int(s(form, "proSeats")), studentSeats = int(s(form, "studentSeats"));
-  if (!(proSeats >= 1 && proSeats <= 500) || !(studentSeats >= 1 && studentSeats <= 500)) return { error: "Seats must be between 1 and 500 for each side." };
-  const cityName = s(form, "city", 80);
-  const cityId = cityName ? await cityByName(cityName) : null;
-  if (cityName && !cityId) return { error: `We don't have a Texas city called ${cityName}. Check the spelling.` };
-  const [row] = await db.insert(classDates).values({ seriesId: c.id, startsAt, endsAt, cityId, place: s(form, "place", 200) || null, proSeats, studentSeats }).returning();
-  await logActivity({ actorUserId: user.id, action: "free_class.date_added", targetType: "class_date", targetId: row.id, after: { day, start, end, cityName, place: row.place, proSeats, studentSeats } });
-  refresh();
-  return { ok: "Sunday added." };
-}
+  // Dates: check every row before saving anything.
+  const rows = json<DateRow[]>(s(form, "dates", 20000), []);
+  const plan: { id?: string; v: { checkinAt: Date | null; startsAt: Date; endsAt: Date; cityId: number | null; place: string | null; proSeats: number; studentSeats: number } }[] = [];
+  for (const r of rows) {
+    if (!r.day && !r.start && !r.id) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.day) || !/^\d{2}:\d{2}$/.test(r.start) || !/^\d{2}:\d{2}$/.test(r.end)) return { error: "Each date needs a day, a class start time and an end time." };
+    const startsAt = chicagoToUtc(r.day, r.start), endsAt = chicagoToUtc(r.day, r.end);
+    const checkinAt = /^\d{2}:\d{2}$/.test(r.checkin) ? chicagoToUtc(r.day, r.checkin) : null;
+    if (endsAt <= startsAt) return { error: `The end time must be after the start time (${r.day}).` };
+    if (checkinAt && checkinAt > startsAt) return { error: `Check-in must be before the class starts (${r.day}).` };
+    const proSeats = int(r.pro), studentSeats = int(r.stu);
+    if (!(proSeats >= 1 && proSeats <= 500) || !(studentSeats >= 1 && studentSeats <= 500)) return { error: `Seats must be between 1 and 500 for each side (${r.day}).` };
+    const cityId = r.city?.trim() ? await cityByName(r.city) : null;
+    if (r.city?.trim() && !cityId) return { error: `We don't have a Texas city called ${r.city}. Check the spelling.` };
+    if (!r.id && startsAt.getTime() <= Date.now()) return { error: `Pick a future date (${r.day}).` };
+    plan.push({ id: r.id, v: { checkinAt, startsAt, endsAt, cityId, place: r.place?.trim().slice(0, 200) || null, proSeats, studentSeats } });
+  }
+  if (before) {
+    const ids = plan.map((p) => p.id).filter((x): x is string => Boolean(x));
+    const existing = ids.length ? await db.select().from(classDates).where(and(eq(classDates.seriesId, before.id), inArray(classDates.id, ids))) : [];
+    const k = await dateCounts(ids);
+    for (const p of plan.filter((x) => x.id)) {
+      const d = existing.find((e) => e.id === p.id);
+      if (!d) return { error: "One of the dates doesn't belong to this class." };
+      if (p.v.proSeats < k[d.id].pro || p.v.studentSeats < k[d.id].student) return { error: `Seats can't go below what's taken on ${p.v.startsAt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" })} (${k[d.id].pro} pros, ${k[d.id].student} students).` };
+    }
+  }
 
-/** Change a Sunday's seats or address. Seats can't go below the seats already taken. */
-export async function updateClassDate(_: FormState, form: FormData): Promise<FormState> {
-  const { user } = await requireMainOwner();
-  const id = s(form, "dateId", 40);
-  const d = await db.query.classDates.findFirst({ where: eq(classDates.id, id) });
-  if (!d || d.status !== "open") return { error: "That Sunday can't be changed." };
-  const k = (await dateCounts([d.id]))[d.id];
-  const proSeats = int(s(form, "proSeats")), studentSeats = int(s(form, "studentSeats"));
-  if (!(proSeats >= k.pro && proSeats <= 500) || !(studentSeats >= k.student && studentSeats <= 500)) return { error: `Seats can't go below what's taken (${k.pro} pros, ${k.student} students).` };
-  const next = { proSeats, studentSeats, place: s(form, "place", 200) || null };
-  await db.update(classDates).set(next).where(eq(classDates.id, d.id));
-  await logActivity({ actorUserId: user.id, action: "free_class.date_updated", targetType: "class_date", targetId: d.id, before: { proSeats: d.proSeats, studentSeats: d.studentSeats, place: d.place }, after: next });
-  refresh();
+  let series = before;
+  if (!series) {
+    const slug = await slugFor(title);
+    [series] = await db.insert(classSeries).values({ slug, ...values }).returning();
+  } else {
+    if (before!.status === "published" && !photos.length) return { error: "A live class needs at least one photo." };
+    [series] = await db.update(classSeries).set(values).where(eq(classSeries.id, before!.id)).returning();
+  }
+  const addedPlaces: { dateId: string; place: string }[] = [];
+  for (const p of plan) {
+    if (p.id) {
+      const old = await db.query.classDates.findFirst({ where: eq(classDates.id, p.id) });
+      if (!old || old.status !== "open") continue;
+      await db.update(classDates).set(p.v).where(eq(classDates.id, p.id));
+      if (!old.place && p.v.place) addedPlaces.push({ dateId: p.id, place: p.v.place });
+    } else {
+      await db.insert(classDates).values({ seriesId: series!.id, ...p.v });
+    }
+  }
+  // An address added later goes to everyone already signed up for that date.
+  for (const a of addedPlaces) await tellAddress(a.dateId, series!.title, series!.slug);
+  await logActivity({ actorUserId: user.id, action: before ? "free_class.updated" : "free_class.created", targetType: "class_series", targetId: series!.slug, before: before ?? undefined, after: { ...values, dates: plan.length } });
+  refresh(series!.slug);
+  if (!before) redirect(`/admin/free-classes/${series!.id}?saved=new`);
   return { ok: "Saved." };
 }
 
+async function tellAddress(dateId: string, title: string, slug: string) {
+  const d = await db.query.classDates.findFirst({ where: eq(classDates.id, dateId) });
+  if (!d?.place) return;
+  const rows = await db.select({ email: users.email, id: users.id }).from(classHolds).innerJoin(users, eq(users.id, classHolds.userId)).where(and(eq(classHolds.dateId, dateId), eq(classHolds.status, "signed")));
+  const { inbox } = await import("@/lib/inbox");
+  for (const r of rows) {
+    await inbox(r.id, { kind: "class", title: `Class address for ${title}`, body: d.place, href: `/class/${slug}` });
+    try { await sendEmail({ to: r.email, subject: `Class address — ${title}, ${longDay(d.startsAt)}`, eyebrow: "Nearest · Free class", heading: "Here's the class address", lines: [d.place, ...scheduleLines(d)], button: { label: "See my class", url: abs(`/class/${slug}`) } }); } catch (e) { console.error("class address email", e); }
+  }
+}
+
+/** Publish live: the class shows under Model Calls and anyone can register from its link. */
+export async function publishClass(form: FormData) {
+  const { user } = await requireMainOwner();
+  const c = await seriesById(s(form, "id", 40));
+  if (!c) redirect("/admin/free-classes");
+  const back = s(form, "back", 200).startsWith(`/admin/free-classes/${c.id}`) ? s(form, "back", 200) : `/admin/free-classes/${c.id}`;
+  const problems = await publishProblems(c);
+  if (problems.length) redirect(`${back}${back.includes("?") ? "&" : "?"}err=${encodeURIComponent(`Add ${problems.join(", ")} before publishing.`)}`);
+  await db.update(classSeries).set({ status: "published", publishedAt: c.publishedAt ?? new Date(), updatedAt: new Date() }).where(eq(classSeries.id, c.id));
+  await logActivity({ actorUserId: user.id, action: "free_class.published", targetType: "class_series", targetId: c.slug, before: c.status, after: "published" });
+  refresh(c.slug);
+  redirect(`/admin/free-classes/${c.id}?live=1`);
+}
+
+export async function unpublishClass(form: FormData) {
+  const { user } = await requireMainOwner();
+  const c = await seriesById(s(form, "id", 40));
+  if (!c) redirect("/admin/free-classes");
+  await db.update(classSeries).set({ status: "draft", updatedAt: new Date() }).where(eq(classSeries.id, c.id));
+  await logActivity({ actorUserId: user.id, action: "free_class.unpublished", targetType: "class_series", targetId: c.slug, before: c.status, after: "draft" });
+  refresh(c.slug);
+  redirect(`/admin/free-classes/${c.id}`);
+}
+
+const back = (seriesId: string, dateId?: string) => `/admin/free-classes/${seriesId}${dateId ? `?date=${dateId}` : ""}#roster`;
+
 export async function cancelClassDate(_: FormState, form: FormData): Promise<FormState> {
   const { user } = await requireMainOwner();
-  if (form.get("confirm") !== "on") return { error: "Tick the box to confirm — everyone on this Sunday is emailed." };
+  if (form.get("confirm") !== "on") return { error: "Tick the box to confirm — everyone on this date is emailed." };
   const id = s(form, "dateId", 40);
   const reason = s(form, "reason", 300);
   const n = await cancelDate(id, reason);
@@ -124,40 +183,39 @@ export async function cancelClassDate(_: FormState, form: FormData): Promise<For
   return { ok: `Cancelled. ${n} ${n === 1 ? "person was" : "people were"} emailed.` };
 }
 
-/** The class bag: items, price and how many bags there are. Nothing is preset. */
-export async function saveBag(_: FormState, form: FormData): Promise<FormState> {
-  const { user } = await requireMainOwner();
-  const c = await ensureSeries();
-  const items: { name: string; qty: number }[] = [];
-  for (let i = 0; i < 15; i++) {
-    const name = s(form, `item_${i}`, 80);
-    if (!name) continue;
-    const qty = int(s(form, `qty_${i}`) || "1");
-    items.push({ name, qty: qty >= 1 && qty <= 99 ? qty : 1 });
-  }
-  const priceRaw = s(form, "price", 20), countRaw = s(form, "count", 10);
-  const price = priceRaw ? cents(priceRaw) : null;
-  if (priceRaw && (!Number.isFinite(price) || (price ?? 0) < 100 || (price ?? 0) > 100000)) return { error: "Enter a bag price between $1 and $1,000." };
-  const count = countRaw ? int(countRaw) : null;
-  if (countRaw && !((count ?? -1) >= 0 && (count ?? 0) <= 10000)) return { error: "Enter how many bags you have (a whole number)." };
-  const on = form.get("bagOn") === "on";
-  if (on && (!items.length || !price)) return { error: "Add at least one item and a price before showing the bag on registration." };
-  const next = { bagItems: items, bagPriceCents: price, bagCount: count, bagOn: on };
-  await db.update(classSeries).set({ ...next, updatedAt: new Date() }).where(eq(classSeries.id, c.id));
-  await logActivity({ actorUserId: user.id, action: "free_class.bag", targetType: "class_series", targetId: c.slug, before: { bagItems: c.bagItems, bagPriceCents: c.bagPriceCents, bagCount: c.bagCount, bagOn: c.bagOn }, after: next });
-  refresh();
-  return { ok: "Bag saved." };
-}
-
-/** Owner releases someone's seat (held, ready or signed). */
+/** Owner releases someone's seat. */
 export async function releaseHold(form: FormData) {
   const { user } = await requireMainOwner();
   const id = s(form, "holdId", 40);
   const [row] = await db.update(classHolds).set({ status: "released", releasedAt: new Date(), releaseReason: "Released by Nearest" })
-    .where(and(eq(classHolds.id, id), inArray(classHolds.status, ["held", "ready", "signed"]))).returning();
+    .where(and(eq(classHolds.id, id), inArray(classHolds.status, ["held", "ready", "waiver", "signed"]))).returning();
   if (row) await logActivity({ actorUserId: user.id, action: "free_class.released", targetType: "class_hold", targetId: id, before: "active", after: "released" });
   refresh();
-  redirect(`/admin/free-classes?date=${row?.dateId ?? ""}#roster`);
+  redirect(row ? back(row.seriesId, row.dateId) : "/admin/free-classes");
+}
+
+/** Check-in at class. Models without a signed waiver can't be checked in. */
+export async function checkInAction(form: FormData) {
+  const { user } = await requireMainOwner();
+  const id = s(form, "holdId", 40);
+  const h = await db.query.classHolds.findFirst({ where: eq(classHolds.id, id) });
+  if (!h) redirect("/admin/free-classes");
+  const r = await checkIn(id);
+  if ("ok" in r) await logActivity({ actorUserId: user.id, action: "free_class.checked_in", targetType: "class_hold", targetId: id, after: "checked in" });
+  refresh();
+  const err = "error" in r ? String(r.error ?? "") : "";
+  redirect(`${back(h.seriesId, h.dateId).replace("#roster", "")}${err ? `&err=${encodeURIComponent(err)}` : ""}#roster`);
+}
+
+/** Send the parent/guardian waiver email again. */
+export async function resendWaiverAdmin(form: FormData) {
+  const { user } = await requireMainOwner();
+  const id = s(form, "holdId", 40);
+  const h = await db.query.classHolds.findFirst({ where: eq(classHolds.id, id) });
+  if (!h) redirect("/admin/free-classes");
+  const r = await sendGuardianWaiver(id);
+  if ("ok" in r) await logActivity({ actorUserId: user.id, action: "free_class.waiver_resent", targetType: "class_hold", targetId: id, after: r.to });
+  redirect(back(h.seriesId, h.dateId));
 }
 
 export async function refundBagAction(form: FormData) {
@@ -168,17 +226,19 @@ export async function refundBagAction(form: FormData) {
   refresh();
 }
 
-/** Email everyone signed up for one Sunday. */
+/** Email everyone signed up for one date. */
 export async function emailSunday(_: FormState, form: FormData): Promise<FormState> {
   const { user } = await requireMainOwner();
   const id = s(form, "dateId", 40);
   const subject = s(form, "subject", 120), body = s(form, "body", 3000);
   if (!subject || !body) return { error: "Write a subject and a message." };
-  const c = await ensureSeries();
-  const rows = await db.select({ email: users.email }).from(classHolds).innerJoin(users, eq(users.id, classHolds.userId)).where(and(eq(classHolds.dateId, id), eq(classHolds.status, "signed")));
+  const d = await db.query.classDates.findFirst({ where: eq(classDates.id, id) });
+  const c = d ? await seriesById(d.seriesId) : null;
+  if (!d || !c) return { error: "That date wasn't found." };
+  const rows = await db.select({ email: users.email }).from(classHolds).innerJoin(users, eq(users.id, classHolds.userId)).where(and(eq(classHolds.dateId, id), inArray(classHolds.status, ["signed", "waiver"])));
   let sent = 0;
   for (const r of rows) {
-    try { const x = await sendEmail({ to: r.email, subject, eyebrow: `Nearest · ${c.title}`, heading: subject, lines: body.split(/\n+/).filter(Boolean), button: { label: "See my class", url: abs(`/${c.slug}`) } }); if (x.sent) sent++; } catch (e) { console.error("class email", e); }
+    try { const x = await sendEmail({ to: r.email, subject, eyebrow: `Nearest · ${c.title}`, heading: subject, lines: body.split(/\n+/).filter(Boolean), button: { label: "See my class", url: abs(classPath(c)) } }); if (x.sent) sent++; } catch (e) { console.error("class email", e); }
   }
   await logActivity({ actorUserId: user.id, action: "free_class.emailed", targetType: "class_date", targetId: id, after: { subject, people: rows.length } });
   return { ok: `Sent to ${sent} of ${rows.length} signed-up ${rows.length === 1 ? "person" : "people"}.` };

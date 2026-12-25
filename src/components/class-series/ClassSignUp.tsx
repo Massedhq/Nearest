@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useEffect, useState } from "react";
 import { signUpForClass, type RegisterState } from "@/app/class-series-actions";
+import type { ReactNode } from "react";
 
 /** Time left to sign up, e.g. "23h 41m". */
 export function Countdown({ until }: { until: string }) {
@@ -13,7 +14,7 @@ export function Countdown({ until }: { until: string }) {
 }
 
 /** The official sign-up after the "You can now sign up" email — plus the optional bag for professionals. */
-export function ClassSignUp({ holdId, bag }: { holdId: string; bag: { items: { name: string; qty: number }[]; price: string } | null }) {
+export function ClassSignUp({ holdId, bag, waiver, guardianEmail, preview }: { holdId: string; bag: { items: { name: string; qty: number }[]; price: string } | null; waiver?: ReactNode; guardianEmail?: string | null; preview?: boolean }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(signUpForClass, {});
   const [withBag, setWithBag] = useState(false);
   return (
@@ -27,9 +28,11 @@ export function ClassSignUp({ holdId, bag }: { holdId: string; bag: { items: { n
           <label className="check"><input type="checkbox" name="bag" checked={withBag} onChange={(e) => setWithBag(e.target.checked)} /> <span>Add the bag · <b>{bag.price}</b></span></label>
         </div>
       )}
-      <label className="check"><input type="checkbox" name="consent" required /> <span>I agree to the class rules and to photos of the finished look being taken.</span></label>
+      {waiver}
+      {guardianEmail && <div className="card warn small" style={{ gap: 4 }}><span className="b">Your parent or guardian signs the waiver</span><span className="muted">When you tap Sign up, we&apos;ll email {guardianEmail} the class waiver. You&apos;re officially signed up once they sign it.</span></div>}
+      <label className="check"><input type="checkbox" name="consent" required /> <span>I agree to the class rules.</span></label>
       {state.error && <p className="err" role="alert">{state.error}</p>}
-      <button className="btn" style={{ background: "#D9BD79", color: "#0A0A0A" }} disabled={pending}>{pending ? "Saving…" : withBag ? "Sign up & pay for the bag" : "Sign up for the class"}</button>
+      <button className="btn" style={{ background: "#D9BD79", color: "#0A0A0A" }} disabled={pending || preview}>{pending ? "Saving…" : withBag ? "Sign up & pay for the bag" : waiver ? "Sign the waiver & sign up" : "Sign up for the class"}</button>
     </form>
   );
 }

@@ -2358,6 +2358,19 @@ export const classSeries = pgTable("class_series", {
   photos: jsonb("photos").$type<string[]>().notNull().default([]),
   videoUrl: text("video_url"),
   categoryId: integer("category_id"), // the city limit is counted in this category (Hair)
+  categoryIds: jsonb("category_ids").$type<number[]>().notNull().default([]), // pros in these categories see it
+  cityIds: jsonb("city_ids").$type<number[]>(), // null = every city
+  educatorName: text("educator_name"),
+  educatorTitle: text("educator_title"),
+  learn: text("learn"), // What you'll learn (professionals)
+  modelGets: text("model_gets"), // What the model gets (students)
+  beforeNote: text("before_note"), // Before you come
+  bringNote: text("bring_note"), // What to bring
+  sponsored: boolean("sponsored").notNull().default(true), // Fully sponsored class → "What's included"
+  included: jsonb("included").$type<string[]>().notNull().default([]),
+  afterClass: text("after_class"), // what happens after class (photos, lineup, video)
+  waiverOn: boolean("waiver_on").notNull().default(true), // every model signs a waiver (a parent/guardian for under 18)
+  publishedAt: ts("published_at"),
   showInModelCalls: boolean("show_in_model_calls").notNull().default(true),
   bagItems: jsonb("bag_items").$type<{ name: string; qty: number }[]>().notNull().default([]),
   bagPriceCents: integer("bag_price_cents"),
@@ -2372,6 +2385,7 @@ export const classSeries = pgTable("class_series", {
 export const classDates = pgTable("class_dates", {
   id: uuid("id").primaryKey().defaultRandom(),
   seriesId: uuid("series_id").notNull().references(() => classSeries.id, { onDelete: "cascade" }),
+  checkinAt: ts("checkin_at"), // check-in + before photos (null = 15 minutes before)
   startsAt: ts("starts_at").notNull(),
   endsAt: ts("ends_at").notNull(),
   cityId: integer("city_id").references(() => cities.id),
@@ -2407,8 +2421,37 @@ export const classHolds = pgTable("class_holds", {
   bagSession: text("bag_session"),
   bagPaymentIntent: text("bag_payment_intent"),
   bagPaidAt: ts("bag_paid_at"),
+  checkedInAt: ts("checked_in_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("class_holds_date_user_idx").on(t.dateId, t.userId)]);
+
+/** A model's class waiver — signed by the model (18+) or a parent/legal guardian (under 18). One per seat. */
+export const classWaivers = pgTable("class_waivers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  holdId: uuid("hold_id").notNull().references(() => classHolds.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }), // the model
+  signer: text("signer").notNull(), // self | guardian
+  tokenHash: text("token_hash"), // guardian email link (sha256 of the token)
+  sentTo: text("sent_to"), // guardian email the link went to
+  sentAt: ts("sent_at"),
+  signerName: text("signer_name"),
+  relationship: text("relationship"),
+  signerPhone: text("signer_phone"),
+  signerEmail: text("signer_email"),
+  serviceConsent: boolean("service_consent").notNull().default(false),
+  participationAck: boolean("participation_ack").notNull().default(false),
+  hasAllergies: boolean("has_allergies"),
+  allergies: text("allergies"),
+  photoOk: boolean("photo_ok"),
+  videoOk: boolean("video_ok"),
+  promoOk: boolean("promo_ok"),
+  signature: text("signature"),
+  signedAt: ts("signed_at"),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  version: text("version"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("class_waivers_hold_idx").on(t.holdId)]);
 
 
 /* ── Field team: orientation, spots & events, marketing drop-offs (2026-11-29, owner) ── */

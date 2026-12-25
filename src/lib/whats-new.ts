@@ -214,6 +214,14 @@ export const UPDATES: Update[] = [
       admin: { title: "Free classes are ready", body: "Admin → Free classes: the class link, Sundays, the class bag, rosters and hair spots by city. It shows under Model Calls, not on the front page.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-25-free-classes-setup", date: "2026-12-25",
+    audience: {
+      student: { title: "Free classes: waiver and schedule", body: "Models now sign a short waiver when signing up for a free class (a parent or guardian signs if you're under 18). Each class shows check-in, class and after-class times.", href: "/guide" },
+      pro: { title: "Free classes show their full schedule", body: "Each free class under Model Calls shows check-in, class and after-class times, what's included, and spots left in your city.", href: "/pro/guide" },
+      admin: { title: "Set up any free class", body: "Admin → Free classes → + New free class: everything on one screen, as many dates as you want, its own link on save, Preview as a student or pro, then Publish live. Waivers and check-in are on each date's roster.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */
