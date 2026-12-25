@@ -47,11 +47,19 @@ export default async function Welcome() {
         </p>
       </div>
       <div className="body" style={{ flex: "none", gap: 12 }}>
-        {/* 2026-12-23 (owner): the two buttons (same look as before) with the owner's words; both open /browse (no prices). */}
-        <Link className="btn" href="/browse?who=student" style={{ flexDirection: "column", gap: 4, height: "auto", paddingTop: 13, paddingBottom: 13 }}>I am a student<span className="xs" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 600, opacity: .75, lineHeight: 1.35 }}>Access exclusive student prices, local professionals, model calls and student rewards.</span></Link>
-        <Link className="btn ghost" href="/browse?who=public" style={{ flexDirection: "column", gap: 4, height: "auto", paddingTop: 13, paddingBottom: 13 }}>I am not a student<span className="xs" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 600, opacity: .75, lineHeight: 1.35 }}>Discover model calls, experience new services and support the growth of local professionals.</span></Link>
+        {/* 2026-12-25 (owner): three audiences — student, not a student, professional — each opens its own browse section. */}
+        {[
+          { href: "/browse?who=student", title: "I am a student", body: "Discover student-priced services and exclusive model calls.", cta: "Explore Nearest", bg: "#EFEBE4", fg: "#111", sub: "#4a4a4a", border: "#EFEBE4" },
+          { href: "/browse?who=public", title: "I am not a student", body: "Discover available services and public model calls.", cta: "Explore opportunities", bg: "transparent", fg: "#F5F3ED", sub: "#C9C4BA", border: "#3a3a3a" },
+          { href: "/browse?who=pro", title: "I am a professional", body: "Build your portfolio. Grow your clientele. Discover professional classes.", cta: "Grow with Nearest", bg: "#153E30", fg: "#F5F3ED", sub: "#D7E3DC", border: "#153E30" },
+        ].map((d) => (
+          <Link key={d.href} href={d.href} style={{ display: "flex", flexDirection: "column", gap: 6, padding: "18px 18px 16px", borderRadius: 16, background: d.bg, color: d.fg, border: `1px solid ${d.border}`, textDecoration: "none" }}>
+            <span style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15 }}>{d.title}</span>
+            <span className="small" style={{ color: d.sub, lineHeight: 1.45 }}>{d.body}</span>
+            <span className="row between" style={{ marginTop: 6, fontWeight: 700, fontSize: 16 }}>{d.cta}<span aria-hidden="true">→</span></span>
+          </Link>
+        ))}
         <p className="small muted" style={{ textAlign: "center", margin: "2px 0 0" }}>Already have an account? <Link className="link" href="/sign-in">Sign in</Link></p>
-        <p className="small muted" style={{ textAlign: "center", margin: 0 }}>Are you a professional? <Link className="link" href="/pro/sign-up">Join our network <span aria-hidden="true">→</span></Link></p>
         {circles.length > 0 && (
           <section aria-label="Our supporters" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, margin: "18px 0 6px" }}>
             <div className="row" style={{ gap: 6, justifyContent: "center", flexWrap: "nowrap" }}>

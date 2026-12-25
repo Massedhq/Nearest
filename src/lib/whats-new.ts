@@ -270,6 +270,13 @@ export const UPDATES: Update[] = [
       admin: { title: "Free classes: Who can be a model", body: "New setting when you set up a free class — Students only, Non-students only or Open to everyone. It decides which browsing section lists it and who can register as a model.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-25-front-three-doors", date: "2026-12-25",
+    audience: {
+      pro: { title: "A front-page door for professionals", body: "usenearest.com now has an I am a professional section where professionals see Nearest's free professional classes and can join.", href: "/pro/guide" },
+      admin: { title: "Front page: three audiences", body: "I am a student, I am not a student and I am a professional each open their own section. Professionals see the free classes there; students and non-students only see the model call.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

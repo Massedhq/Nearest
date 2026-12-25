@@ -18,7 +18,9 @@ export const metadata = { title: "Browse professionals", robots: { index: false,
 export default async function Browse({ searchParams }: { searchParams: Promise<{ who?: string }> }) {
   const { userId } = await auth();
   if (userId) redirect("/go"); // signed in → their own app (prices show there)
-  const who = browseWho((await searchParams).who);
+  const rawWho = (await searchParams).who;
+  if (rawWho === "pro") return <ProBrowse />;
+  const who = browseWho(rawWho);
   const signUp = who === "student" ? "/sign-up" : "/join";
   const [pros, calls] = await Promise.all([browsePros(who).catch(() => []), browseCalls(who).catch(() => [])]);
   return (
@@ -63,10 +65,8 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
         )}
 
         {/* Free class (2026-12-25, owner): sits under the Model Calls — never on the front page. */}
-        {/* I'm a student → only the students' model call. I'm not a student → both doors (I'm a student / I'm a professional). */}
-        {who === "student"
-          ? <ClassSeriesCard audience="student" seer="student" buttonLabel="See the model call & register" />
-          : <ClassSeriesCard audience="both" seer="nonstudent" buttonLabel="See the class & register" />}
+        {/* Each section shows only its own side: students and non-students see the model call; professionals have their own section (/browse?who=pro). */}
+        <ClassSeriesCard audience="student" seer={who === "student" ? "student" : "nonstudent"} buttonLabel="See the model call & register" />
 
         <h2 className="disp h2" style={{ marginTop: 6 }}>Professionals</h2>
         {pros.length === 0 && <p className="small muted p">No professionals to show here yet. Check back soon.</p>}
@@ -95,6 +95,24 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+/** "I am a professional" on the front page (2026-12-25, owner): the third audience — professional classes + joining Nearest. */
+function ProBrowse() {
+  return (
+    <div className="scr">
+      <TopBar title="For professionals" back="/" />
+      <div className="body">
+        <h1 className="disp h1">Grow with Nearest</h1>
+        <p className="muted small p">Build your portfolio. Grow your clientele. Discover professional classes.</p>
+        <div className="card" style={{ gap: 8 }}>
+          <Link className="btn sm" href="/pro/sign-up">Join as a professional</Link>
+          <span className="small muted" style={{ textAlign: "center" }}>Already a Nearest professional? <Link className="link" href="/pro/sign-in">Sign in</Link></span>
+        </div>
+        <ClassSeriesCard audience="pro" buttonLabel="See the class & register" />
       </div>
     </div>
   );
