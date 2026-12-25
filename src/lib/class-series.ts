@@ -30,6 +30,7 @@ export const NO_PURCHASE = "Professionals and models are not required to purchas
 /** What students (models) see as included — never the class-only items (admission, model service, tools). */
 export const STUDENT_INCLUDED = ["Hair included", "Products included", "Portfolio content included"];
 export const STUDENT_NO_PURCHASE = "This model call is complimentary — you don't need to buy any products or hair to take part.";
+export const DEFAULT_PRO_EXPECT = "Your model is a Nearest student who has signed the class waiver, including consent to photos, video and promotional use. They arrive at check-in for before photos and stay through the finished-look photos and model lineup.";
 export const DEFAULT_STUDENT_BRING = "Nothing to buy — this model call is complimentary. Just bring yourself and arrive on time for check-in and before photos.";
 export const DEFAULT_AFTER = "Finished-look photography, synchronized model lineup and video recordings.";
 /** Each side has its own link: professionals /class/<slug>, students (models) /model-call/<studentSlug>. */
@@ -42,7 +43,9 @@ type SideRow = { title: string; studentTitle?: string | null };
 /** The name each side sees: students see the model call name (studentTitle), pros the class name. */
 export const titleFor = (s: SideRow, side?: string | null) => (side === "student" && s.studentTitle?.trim() ? s.studentTitle.trim() : s.title);
 export const includedFor = (s: Series, side?: string | null) => (side === "student" ? (s.studentIncluded ?? STUDENT_INCLUDED) : s.included);
-export const bringFor = (s: Series, side?: string | null) => (side === "student" ? (s.studentBring?.trim() || DEFAULT_STUDENT_BRING) : s.bringNote);
+/** Students see What to bring; professionals never do (they see What to expect from your student model instead). */
+export const bringFor = (s: Series, side?: string | null) => (side === "student" ? (s.studentBring?.trim() || DEFAULT_STUDENT_BRING) : null);
+export const expectFor = (s: Series) => s.proExpect?.trim() || DEFAULT_PRO_EXPECT;
 export type ClassDate = typeof classDates.$inferSelect;
 export type Hold = typeof classHolds.$inferSelect;
 export type Side = "pro" | "student";

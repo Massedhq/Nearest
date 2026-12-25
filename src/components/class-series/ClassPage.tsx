@@ -8,11 +8,13 @@ import { ModelCallGallery } from "@/components/ModelCallGallery";
 import { RegisterForm } from "@/components/class-series/RegisterForm";
 import { ClassSignUp, Countdown } from "@/components/class-series/ClassSignUp";
 import { WaiverFields } from "@/components/class-series/WaiverFields";
+import { ClassAvailability } from "@/components/class-series/ClassAvailability";
+import { SITE_URL } from "@/lib/public/site";
 import { giveUpSpot, payForBag, resendGuardianWaiver } from "@/app/class-series-actions";
 import { getViewer } from "@/lib/viewer";
 import {
   upcomingDates, myHold, promoteHolds, readyFor, whatsLeft, citySpots, proCityId, hairCategoryId, bagAvailable, confirmBag, waiverFor,
-  dayLabel, longDay, checkinOf, calendarLink, classPath, NO_PURCHASE, STUDENT_NO_PURCHASE, DEFAULT_AFTER, titleFor, includedFor, bringFor, type Series, type Side,
+  dayLabel, longDay, checkinOf, calendarLink, classPath, NO_PURCHASE, STUDENT_NO_PURCHASE, DEFAULT_AFTER, titleFor, includedFor, bringFor, expectFor, type Series, type Side,
 } from "@/lib/class-series";
 import { fmtTime, money } from "@/lib/time";
 
@@ -51,7 +53,7 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
   }
   const active = hold && ["held", "ready", "waiver", "signed"].includes(hold.h.status) && hold.d.status === "open" ? hold : null;
   const holdCity = active?.d.cityId ? (await db.query.cities.findFirst({ where: eq(cities.id, active.d.cityId) }))?.name : null;
-  const dateList = dates.map((d) => ({ id: d.id, label: dayLabel(d.startsAt).replace(/^\w+, /, ""), proLeft: d.proLeft, studentLeft: d.studentLeft }));
+  const dateList = dates.map((d) => ({ id: d.id, label: dayLabel(d.startsAt).replace(/^\w+, /, ""), proLeft: d.proLeft, studentLeft: d.studentLeft, proSeats: d.proSeats, studentSeats: d.studentSeats }));
   const waiver = active && active.h.side === "student" ? await waiverFor(active.h.id) : null;
   let minor = false, guardianEmail: string | null = null;
   if (user && mine === "student" && series.waiverOn) {
@@ -104,15 +106,14 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
         {series.modelGets && audience !== "pro" && (
           <div className="card" style={{ gap: 4 }}><span className="eyebrow">About this model call</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.modelGets}</p></div>
         )}
-        {series.beforeNote && <div className="card" style={{ gap: 4 }}><span className="eyebrow">Before you come</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.beforeNote}</p></div>}
+        {!stu && <div className="card" style={{ gap: 4 }}><span className="eyebrow">What to expect from your student model</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{expectFor(series)}</p></div>}
+        {stu && series.beforeNote && <div className="card" style={{ gap: 4 }}><span className="eyebrow">Before you come</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.beforeNote}</p></div>}
         {bring && <div className="card" style={{ gap: 4 }}><span className="eyebrow">What to bring</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{bring}</p></div>}
         {series.waiverOn && audience !== "pro" && <span className="xs muted">Every model signs a short waiver before class — a parent or legal guardian signs for models under 18.</span>}
 
-        {next && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            <div className="card" style={{ gap: 2, padding: 12 }}><span className="xs muted">Professionals</span><b style={{ fontSize: 19 }}>{next.proLeft} left</b><span className="xs muted">of {next.proSeats} · {dayLabel(next.startsAt)}</span></div>
-            <div className="card" style={{ gap: 2, padding: 12 }}><span className="xs muted">Students</span><b style={{ fontSize: 19 }}>{next.studentLeft} left</b><span className="xs muted">of {next.studentSeats} · {dayLabel(next.startsAt)}</span></div>
-          </div>
+        {dates.length > 0 && open && (
+          <ClassAvailability door={side} dates={dates.map((d) => ({ id: d.id, label: longDay(d.startsAt), proLeft: d.proLeft, proSeats: d.proSeats, studentLeft: d.studentLeft, studentSeats: d.studentSeats }))}
+            proLink={`${SITE_URL}${classPath(series, "pro")}`} studentLink={`${SITE_URL}${classPath(series, "student")}`} preview={Boolean(preview)} />
         )}
 
         {q.err && <div className="card bad small"><span>{q.err}</span></div>}

@@ -1,4 +1,5 @@
 const PATHS: Record<string, string> = {
+  "share": "<circle cx=\"18\" cy=\"5.5\" r=\"2.5\"/><circle cx=\"6\" cy=\"12\" r=\"2.5\"/><circle cx=\"18\" cy=\"18.5\" r=\"2.5\"/><path d=\"m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1\"/>",
   "pin": "<path d=\"M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z\"/><circle cx=\"12\" cy=\"9.5\" r=\"2.5\"/>",
   "bolt": "<path d=\"M13 2 4 14h7l-1 8 9-12h-7z\"/>",
   "school": "<path d=\"M3 9l9-5 9 5-9 5z\"/><path d=\"M7 11.2V16c0 1.2 2.2 2.5 5 2.5s5-1.3 5-2.5v-4.8\"/><path d=\"M21 9v5\"/>",

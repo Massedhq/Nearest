@@ -242,6 +242,21 @@ export const UPDATES: Update[] = [
       admin: { title: "Free classes: separate student and pro links", body: "Each free class now has a professionals' link (/class/…) and its own students' link (/model-call/…), both with Copy on Admin → Free classes.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-25-class-pro-expect", date: "2026-12-25",
+    audience: {
+      pro: { title: "Free classes: what to expect from your model", body: "Each free class now tells you what to expect from your student model.", href: "/pro/guide" },
+      admin: { title: "Free classes: What to expect for pros", body: "Professionals now see What to expect from your student model instead of Before you come and What to bring — those show only to students.", href: "/admin/guide" },
+    },
+  },
+  {
+    id: "2026-12-25-class-invite", date: "2026-12-25",
+    audience: {
+      student: { title: "Free model calls: invite a friend", body: "Free class pages now show spots left for models and professionals, with Invite a student and Invite a professional buttons — no account needed to share.", href: "/guide" },
+      pro: { title: "Free classes: invite others", body: "Free class pages show professional seats and student model spots left, with buttons to invite a professional or a student — share before you register.", href: "/pro/guide" },
+      admin: { title: "Free classes: invite buttons on every class page", body: "Everyone sees both counters for the picked date plus Invite a professional / Invite a student share buttons with their own messages and links.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

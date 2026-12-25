@@ -3,7 +3,7 @@ import { useActionState, useState } from "react";
 import { registerForClass, joinCityWaitlist, checkClassCity, type RegisterState } from "@/app/class-series-actions";
 import { Icon } from "@/components/Icon";
 
-type D = { id: string; label: string; proLeft: number; studentLeft: number };
+type D = { id: string; label: string; proLeft: number; studentLeft: number; proSeats: number; studentSeats: number };
 type Bag = { items: { name: string; qty: number }[]; price: string } | null;
 
 /** Pick professional or student, a Sunday (and a ZIP for professionals), then sign up / sign in — or hold right away. */
@@ -32,7 +32,7 @@ export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, know
   return (
     <div className="col" style={{ gap: 12 }}>
       <form action={action} className="col" style={{ gap: 12 }}>
-        <span className="eyebrow">{again ? "Register again" : "Register for the class"}</span>
+        <span className="eyebrow">{side === "student" ? (again ? "Register again to be a model" : "Register to be a model") : again ? "Register again" : "Register for the class"}</span>
         <input type="hidden" name="side" value={side} />
         <input type="hidden" name="dateId" value={dateId} />
         {!fixedSide && (

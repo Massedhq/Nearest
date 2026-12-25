@@ -71,9 +71,9 @@ async function OneCard({ s, audience, userId, buttonLabel, preview }: { s: Serie
           : <div className="row small muted"><Icon name="cal" size="s" /> Add a date to show it</div>}
         <div className="chips">
           {status && <span className="tag ok">{status}</span>}
-          {next && (audience === "pro" || audience === "both") && <span className="tag warn">{next.proLeft} of {next.proSeats} pro spots left · {next.startsAt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" })}</span>}
+          {next && <span className="tag warn">{next.proLeft} of {next.proSeats} pro spots left · {next.startsAt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" })}</span>}
           {city && !city.mine && <span className={`tag ${city.left > 0 ? "warn" : "bad"}`}>{city.city}: {city.left > 0 ? `${city.left} of ${city.cap} spots left` : "full"}</span>}
-          {next && (audience === "student" || audience === "both") && <span className="tag warn">{next.studentLeft} student spots left</span>}
+          {next && <span className="tag warn">{next.studentLeft} of {next.studentSeats} model spots left</span>}
           {s.sponsored && <span className="tag">{audience === "student" ? "Complimentary · hair & products included" : "Fully sponsored · everything provided"}</span>}
         </div>
         {preview ? <span className="btn sm" style={{ width: "100%", opacity: 0.8 }}>{buttonLabel ?? "See the class"}</span>
