@@ -19,19 +19,20 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
   const { userId } = await auth();
   if (userId) redirect("/go"); // signed in → their own app (prices show there)
   const rawWho = (await searchParams).who;
-  if (rawWho === "pro") return <ProBrowse />;
+  // I am a professional (2026-12-25, owner): same page and layout as the other two — look around first, no account needed to see.
+  const isPro = rawWho === "pro";
   const who = browseWho(rawWho);
-  const signUp = who === "student" ? "/sign-up" : "/join";
-  const [pros, calls] = await Promise.all([browsePros(who).catch(() => []), browseCalls(who).catch(() => [])]);
+  const signUp = isPro ? "/pro/sign-up" : who === "student" ? "/sign-up" : "/join";
+  const [pros, calls] = await Promise.all([browsePros(who).catch(() => []), isPro ? Promise.resolve([]) : browseCalls(who).catch(() => [])]);
   return (
     <div className="scr">
       <TopBar title="Browse" back="/" />
       <div className="body">
         <h1 className="disp h1">Find a professional</h1>
-        <p className="muted small p">{who === "student" ? "Local professionals and Model Calls for students." : "Local professionals and Model Calls open to everyone."} Look around — create your free account when you&apos;re ready to book.</p>
+        <p className="muted small p">{isPro ? "Hands-on classes and the professionals already on Nearest. Look around — create your free professional account when you're ready to join." : <>{who === "student" ? "Local professionals and Model Calls for students." : "Local professionals and Model Calls open to everyone."} Look around — create your free account when you&apos;re ready to book.</>}</p>
         <div className="card" style={{ gap: 8 }}>
-          <Link className="btn sm" href={signUp}>Create my account to book</Link>
-          <span className="small muted" style={{ textAlign: "center" }}>Already have an account? <Link className="link" href="/sign-in">Sign in</Link></span>
+          <Link className="btn sm" href={signUp}>{isPro ? "Create my professional account" : "Create my account to book"}</Link>
+          <span className="small muted" style={{ textAlign: "center" }}>Already have an account? <Link className="link" href={isPro ? "/pro/sign-in" : "/sign-in"}>Sign in</Link></span>
         </div>
 
         {calls.length > 0 && (
@@ -66,7 +67,9 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
 
         {/* Free class (2026-12-25, owner): sits under the Model Calls — never on the front page. */}
         {/* Each section shows only its own side: students and non-students see the model call; professionals have their own section (/browse?who=pro). */}
-        <ClassSeriesCard audience="student" seer={who === "student" ? "student" : "nonstudent"} buttonLabel="See the model call & register" />
+        {isPro
+          ? <ClassSeriesCard audience="pro" buttonLabel="See the class & register" />
+          : <ClassSeriesCard audience="student" seer={who === "student" ? "student" : "nonstudent"} buttonLabel="See the model call & register" />}
 
         <h2 className="disp h2" style={{ marginTop: 6 }}>Professionals</h2>
         {pros.length === 0 && <p className="small muted p">No professionals to show here yet. Check back soon.</p>}
@@ -91,7 +94,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
                 </div>
               )}
               {p.services.length > 0 && <div className="chips">{p.services.map((s) => <span key={s} className="tag">{s}</span>)}</div>}
-              <Link className="btn ghost sm" href={signUp}>Create an account to book</Link>
+              {!isPro && <Link className="btn ghost sm" href={signUp}>Create an account to book</Link>}
             </div>
           );
         })}
@@ -100,20 +103,3 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
   );
 }
 
-/** "I am a professional" on the front page (2026-12-25, owner): the third audience — professional classes + joining Nearest. */
-function ProBrowse() {
-  return (
-    <div className="scr">
-      <TopBar title="For professionals" back="/" />
-      <div className="body">
-        <h1 className="disp h1">Grow with Nearest</h1>
-        <p className="muted small p">Build your portfolio. Grow your clientele. Discover professional classes.</p>
-        <div className="card" style={{ gap: 8 }}>
-          <Link className="btn sm" href="/pro/sign-up">Join as a professional</Link>
-          <span className="small muted" style={{ textAlign: "center" }}>Already a Nearest professional? <Link className="link" href="/pro/sign-in">Sign in</Link></span>
-        </div>
-        <ClassSeriesCard audience="pro" buttonLabel="See the class & register" />
-      </div>
-    </div>
-  );
-}
