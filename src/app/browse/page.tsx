@@ -23,13 +23,13 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
   const isPro = rawWho === "pro";
   const who = browseWho(rawWho);
   const signUp = isPro ? "/pro/sign-up" : who === "student" ? "/sign-up" : "/join";
-  const [pros, calls] = await Promise.all([browsePros(who).catch(() => []), isPro ? Promise.resolve([]) : browseCalls(who).catch(() => [])]);
+  const [pros, calls] = await Promise.all([isPro ? Promise.resolve([]) : browsePros(who).catch(() => []), isPro ? Promise.resolve([]) : browseCalls(who).catch(() => [])]);
   return (
     <div className="scr">
       <TopBar title="Browse" back="/" />
       <div className="body">
-        <h1 className="disp h1">Find a professional</h1>
-        <p className="muted small p">{isPro ? "Hands-on classes and the professionals already on Nearest. Look around — create your free professional account when you're ready to join." : <>{who === "student" ? "Local professionals and Model Calls for students." : "Local professionals and Model Calls open to everyone."} Look around — create your free account when you&apos;re ready to book.</>}</p>
+        <h1 className="disp h1">{isPro ? "Professional classes" : "Find a professional"}</h1>
+        <p className="muted small p">{isPro ? "Free hands-on classes for professionals. Look around — create your free professional account when you're ready to join." : <>{who === "student" ? "Local professionals and Model Calls for students." : "Local professionals and Model Calls open to everyone."} Look around — create your free account when you&apos;re ready to book.</>}</p>
         <div className="card" style={{ gap: 8 }}>
           <Link className="btn sm" href={signUp}>{isPro ? "Create my professional account" : "Create my account to book"}</Link>
           <span className="small muted" style={{ textAlign: "center" }}>Already have an account? <Link className="link" href={isPro ? "/pro/sign-in" : "/sign-in"}>Sign in</Link></span>
@@ -71,9 +71,10 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
           ? <ClassSeriesCard audience="pro" buttonLabel="See the class & register" />
           : <ClassSeriesCard audience="student" seer={who === "student" ? "student" : "nonstudent"} buttonLabel="See the model call & register" />}
 
-        <h2 className="disp h2" style={{ marginTop: 6 }}>Professionals</h2>
-        {pros.length === 0 && <p className="small muted p">No professionals to show here yet. Check back soon.</p>}
-        {pros.map((p) => {
+        {/* Professional door (2026-12-25, owner): only the classes + sign up — no professionals list. */}
+        {!isPro && <h2 className="disp h2" style={{ marginTop: 6 }}>Professionals</h2>}
+        {!isPro && pros.length === 0 && <p className="small muted p">No professionals to show here yet. Check back soon.</p>}
+        {!isPro && pros.map((p) => {
           const initials = p.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
           return (
             <div key={p.userId} className="card">
