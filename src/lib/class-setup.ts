@@ -27,7 +27,7 @@ export async function setupInitial(s: Series | null) {
     waiverOn: s.waiverOn, showInModelCalls: s.showInModelCalls, bagItems: s.bagItems, bagPrice: s.bagPriceCents ? (s.bagPriceCents / 100).toFixed(2) : "", bagCount: s.bagCount != null ? String(s.bagCount) : "", bagOn: s.bagOn,
     dates: ds.filter((x) => x.d.status === "open").map((x) => ({
       id: x.d.id, day: ymd(x.d.startsAt), checkin: x.d.checkinAt ? hm(x.d.checkinAt) : "", start: hm(x.d.startsAt), end: hm(x.d.endsAt), city: x.city ?? "", place: x.d.place ?? "",
-      pro: String(x.d.proSeats), stu: String(x.d.studentSeats), taken: `${k[x.d.id].pro} pros · ${k[x.d.id].student} students`, locked: x.d.startsAt.getTime() < Date.now(),
+      pro: String(x.d.proSeats), stu: String(x.d.studentSeats), taken: `${k[x.d.id].pro} pros · ${k[x.d.id].student} students`, signedUp: k[x.d.id].pro + k[x.d.id].student, locked: x.d.startsAt.getTime() < Date.now(),
     })),
   };
 }

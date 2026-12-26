@@ -120,6 +120,17 @@ export async function saveClass(_: FormState, form: FormData): Promise<FormState
     if (before!.status === "published" && !photos.length) return { error: "A live class needs at least one photo." };
     [series] = await db.update(classSeries).set({ ...values, ...(before!.studentSlug ? {} : { studentSlug: await studentSlugFor(studentTitle, before!.id) }) }).where(eq(classSeries.id, before!.id)).returning();
   }
+  // Saved dates the owner removed (2026-12-26): nobody ever signed up → deleted; otherwise cancelled (everyone signed up is emailed).
+  let removed = 0, cancelled = 0;
+  if (before) {
+    const keep = new Set(plan.map((p) => p.id).filter(Boolean) as string[]);
+    const open = await db.select({ id: classDates.id }).from(classDates).where(and(eq(classDates.seriesId, before.id), eq(classDates.status, "open")));
+    for (const o of open.filter((x) => !keep.has(x.id))) {
+      const any = await db.query.classHolds.findFirst({ where: eq(classHolds.dateId, o.id) });
+      if (!any) { await db.delete(classDates).where(and(eq(classDates.id, o.id), eq(classDates.status, "open"))); removed++; }
+      else { await cancelDate(o.id, ""); cancelled++; }
+    }
+  }
   const addedPlaces: { dateId: string; place: string }[] = [];
   for (const p of plan) {
     if (p.id) {
@@ -133,10 +144,10 @@ export async function saveClass(_: FormState, form: FormData): Promise<FormState
   }
   // An address added later goes to everyone already signed up for that date.
   for (const a of addedPlaces) await tellAddress(a.dateId, series!.title, series!.slug);
-  await logActivity({ actorUserId: user.id, action: before ? "free_class.updated" : "free_class.created", targetType: "class_series", targetId: series!.slug, before: before ?? undefined, after: { ...values, dates: plan.length } });
+  await logActivity({ actorUserId: user.id, action: before ? "free_class.updated" : "free_class.created", targetType: "class_series", targetId: series!.slug, before: before ?? undefined, after: { ...values, dates: plan.length, datesRemoved: removed, datesCancelled: cancelled } });
   refresh(series!.slug);
   if (!before) redirect(`/admin/free-classes/${series!.id}?saved=new`);
-  return { ok: "Saved." };
+  return { ok: `Saved.${removed ? ` ${removed} date${removed === 1 ? "" : "s"} removed.` : ""}${cancelled ? ` ${cancelled} date${cancelled === 1 ? "" : "s"} cancelled — everyone signed up was emailed.` : ""}` };
 }
 
 async function tellAddress(dateId: string, title: string, slug: string) {

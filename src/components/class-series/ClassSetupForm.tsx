@@ -4,7 +4,7 @@ import { upload } from "@vercel/blob/client";
 import { saveClass } from "@/app/admin/series-actions";
 import { Icon } from "@/components/Icon";
 
-type DateRow = { id?: string; day: string; checkin: string; start: string; end: string; city: string; place: string; pro: string; stu: string; taken?: string; locked?: boolean };
+type DateRow = { id?: string; day: string; checkin: string; start: string; end: string; city: string; place: string; pro: string; stu: string; taken?: string; signedUp?: number; locked?: boolean };
 type Initial = {
   id?: string; title: string; studentTitle: string; description: string; educatorName: string; educatorTitle: string; learn: string; modelGets: string; beforeNote: string; bringNote: string; studentBring: string; proExpect: string;
   categoryIds: number[]; categoryId: number | null; cityMode: "all" | "some"; cities: string; photos: string[]; videoUrl: string;
@@ -174,7 +174,11 @@ export function ClassSetupForm({ userId, initial, categories }: { userId: string
         {dates.map((d, i) => (
           <div key={d.id ?? `n${i}`} className="col" style={{ gap: 8, borderTop: i ? "1px solid rgba(255,255,255,.1)" : undefined, paddingTop: i ? 10 : 0 }}>
             <div className="row between"><span className="b small">Date {i + 1}{d.taken ? <span className="muted"> · {d.taken}</span> : null}</span>
-              {!d.id && dates.length > 1 && <button type="button" className="link xs" onClick={() => setDates((ds) => ds.filter((_, j) => j !== i))}>Remove</button>}
+              {/* 2026-12-26 (owner): saved dates can be removed too. Nobody signed up → deleted on Save; people signed up → cancelled on Save and they're emailed. */}
+              {(d.id || dates.length > 1) && <button type="button" className="link xs" onClick={() => {
+                if (d.id && (d.signedUp ?? 0) > 0 && !window.confirm(`${d.signedUp} ${d.signedUp === 1 ? "person is" : "people are"} signed up for this date. When you save, this date is cancelled and they're emailed so they can pick another date. Remove it?`)) return;
+                setDates((ds) => ds.filter((_, j) => j !== i));
+              }}>Remove</button>}
             </div>
             <label className="field"><span>Date</span><input type="date" value={d.day} onChange={(e) => setDate(i, "day", e.target.value)} disabled={d.locked} /></label>
             <div className="row" style={{ gap: 8 }}>
@@ -192,7 +196,8 @@ export function ClassSetupForm({ userId, initial, categories }: { userId: string
             </div>
           </div>
         ))}
-        <button type="button" className="btn ghost sm" style={{ width: "auto", alignSelf: "flex-start" }} onClick={() => setDates((ds) => [...ds, { ...(ds[ds.length - 1] ?? NEW_DATE), id: undefined, day: "", taken: undefined, locked: false }])}>+ Add another date</button>
+        <button type="button" className="btn ghost sm" style={{ width: "auto", alignSelf: "flex-start" }} onClick={() => setDates((ds) => [...ds, { ...(ds[ds.length - 1] ?? NEW_DATE), id: undefined, day: "", taken: undefined, signedUp: undefined, locked: false }])}>+ Add another date</button>
+        <span className="xs muted">Removing a date takes effect when you tap Save.</span>
       </div>
 
       <div className="card" style={{ gap: 10 }}>

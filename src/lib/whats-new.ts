@@ -277,6 +277,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Front page: three audiences", body: "I am a student, I am not a student and I am a professional each open their own section. Professionals see the free classes there; students and non-students only see the model call.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-26-class-remove-date", date: "2026-12-26",
+    audience: {
+      admin: { title: "Remove a free class date", body: "Saved dates on a free class now have Remove. A date nobody signed up for is deleted when you save; a date with sign-ups is cancelled and everyone on it is emailed.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */
