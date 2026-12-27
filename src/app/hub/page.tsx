@@ -1,6 +1,6 @@
 import { currentHubEmployee } from "@/lib/hub/auth";
 import { hubCounts, readFilters } from "@/lib/hub/data";
-import { SchoolList } from "@/components/hub/HubViews";
+import { SchoolList, TeamFeed } from "@/components/hub/HubViews";
 import { HubLogin } from "./LoginForm";
 import { HubHeader } from "./HubHeader";
 
@@ -28,6 +28,7 @@ export default async function Hub({ searchParams }: { searchParams: Promise<Reco
           ))}
         </div>
         {deleted && <p className="ok" role="status" style={{ margin: 0 }}>{deleted} was deleted.</p>}
+        <TeamFeed base="/hub" />
         <SchoolList base="/hub" f={readFilters(sp)} />
       </div>
     </>

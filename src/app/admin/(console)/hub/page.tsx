@@ -3,7 +3,7 @@ import { AdminHead } from "@/components/AdminHead";
 import { CopyText } from "@/components/CopyText";
 import { requireAdmin } from "@/lib/admin";
 import { hubCounts, readFilters } from "@/lib/hub/data";
-import { SchoolList } from "@/components/hub/HubViews";
+import { SchoolList, TeamFeed } from "@/components/hub/HubViews";
 import { SITE_URL } from "@/lib/public/site";
 
 export const metadata = { title: "Counselors Outreach Corner" };
@@ -31,6 +31,7 @@ export default async function HubAdmin({ searchParams }: { searchParams: Promise
           ))}
         </div>
         {deleted && <p className="ok" role="status" style={{ margin: 0 }}>{deleted} was deleted.</p>}
+        <TeamFeed base="/admin/hub" />
         <SchoolList base="/admin/hub" f={readFilters(sp)} />
       </div>
     </>

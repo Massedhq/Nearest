@@ -165,3 +165,43 @@ export function officeLine(c: { days: string[]; hoursFrom: string | null; hoursT
   const hours = c.hoursFrom && c.hoursTo ? `${hourLabel(c.hoursFrom)}–${hourLabel(c.hoursTo)}` : "";
   return [dayText, hours].filter(Boolean).join(" · ");
 }
+
+/* ── Team feed (2026-12-27, owner): everything anyone added, so nobody calls the same place twice ── */
+export const FEED_ACTIONS: Record<string, string> = {
+  "hub.school_added": "added the school",
+  "hub.contact_added": "added a contact at",
+  "hub.contact_updated": "updated a contact at",
+  "hub.note_added": "left a note on",
+  "hub.school_not_interested": "marked not interested:",
+  "hub.school_reopened": "marked interested again:",
+};
+export type FeedItem = { id: number; at: Date; by: string; verb: string; schoolId: string | null; school: string; person: string | null; title: string | null; city: string | null };
+
+/** The latest team activity (newest first), with each school linked when it's still in the Hub. */
+export async function teamFeed(limit = 30): Promise<FeedItem[]> {
+  const r = await db.execute<{ id: number; created_at: string; action: string; by: string | null; school_id: string | null; school: string | null; city: string | null; person: string | null; title: string | null; logged_school: string | null; logged_person: string | null }>(sql`
+    select l.id, l.created_at, l.action, l.after->>'by' as by,
+      coalesce(s1.id, s2.id, s3.id)::text as school_id,
+      coalesce(s1.name, s2.name, s3.name) as school,
+      coalesce(s1.city, s2.city, s3.city) as city,
+      c.name as person, c.title as title,
+      coalesce(l.after->>'school', l.after->>'name') as logged_school,
+      l.after->>'name' as logged_person
+    from activity_log l
+    left join hub_schools s1 on l.target_type = 'hub_school' and s1.id::text = l.target_id
+    left join hub_contacts c on l.target_type = 'hub_contact' and c.id::text = l.target_id
+    left join hub_schools s2 on s2.id = c.school_id
+    left join hub_notes n on l.target_type = 'hub_note' and n.id::text = l.target_id
+    left join hub_schools s3 on s3.id = n.school_id
+    where l.action in (${sql.join(Object.keys(FEED_ACTIONS).map((k) => sql`${k}`), sql`, `)})
+    order by l.created_at desc, l.id desc
+    limit ${limit}`);
+  return r.rows.map((x) => {
+    const isContact = x.action.startsWith("hub.contact_");
+    return {
+      id: Number(x.id), at: new Date(x.created_at), by: (x.by ?? "Someone").replace(/\s*\(H\d+\)$/, ""), verb: FEED_ACTIONS[x.action] ?? x.action,
+      schoolId: x.school_id, school: x.school ?? x.logged_school ?? "a school that was deleted",
+      person: isContact ? (x.person ?? x.logged_person) : null, title: isContact ? x.title : null, city: x.city,
+    };
+  });
+}

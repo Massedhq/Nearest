@@ -321,6 +321,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Tap a sign-up to see their profile and waiver", body: "Every free class sign-up now opens its own page: who they are, their verification, their seat and their waiver.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-27-hub-team-feed", date: "2026-12-27",
+    audience: {
+      admin: { title: "Hub: see what the team added", body: "The Hub and Schools & counselors now open with Added by the team: who added each school and counselor, newest first, so nobody contacts the same place twice.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

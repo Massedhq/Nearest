@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { kindLabel, missingFor, officeLine, STATUS_LABEL, INTEREST, SCHOOL_KINDS, SUGGESTION_STATUS, type SchoolFilters, listSchools, schoolDetail, listSuggestions } from "@/lib/hub/data";
+import { kindLabel, missingFor, officeLine, STATUS_LABEL, INTEREST, SCHOOL_KINDS, SUGGESTION_STATUS, type SchoolFilters, listSchools, schoolDetail, listSuggestions, teamFeed } from "@/lib/hub/data";
 import { deleteSchool, setSchoolInterest, deleteContact, moveContactUp, deleteNote, setSuggestion } from "@/app/hub/actions";
 import { EditSchoolForm, ContactForm, NoteForm, SuggestionForm } from "./HubForms";
 import { HubConfirm } from "./HubConfirm";
@@ -43,7 +43,32 @@ export async function SchoolList({ base, f }: { base: string; f: SchoolFilters }
               <span className="sm muted">{kindLabel(s.kind)}{s.city ? ` · ${s.city}, ${s.state}` : ""}{s.district ? ` · ${s.district}` : ""}</span>
               <span className="sm">{s.main ? <>{s.main.name || "Unnamed"}{s.main.title ? `, ${s.main.title}` : ""}{s.contacts > 1 ? ` + ${s.contacts - 1} more` : ""}</> : <span className="na">No counselor added yet</span>}</span>
               {s.status === "collecting" && s.missing.length > 0 && <span className="xs muted">Still need: {s.missing.join(", ")}</span>}
+              <span className="xs muted">Added by {(s.addedByName ?? "—").replace(/\s*\(H\d+\)$/, "")} · {fmt(s.createdAt)}{s.updatedByName ? ` · last change by ${s.updatedByName.replace(/\s*\(H\d+\)$/, "")}` : ""}</span>
             </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Team feed (2026-12-27, owner): every school and contact anyone added, newest first — on everyone's dashboard. */
+export async function TeamFeed({ base }: { base: string }) {
+  const items = await teamFeed(30);
+  return (
+    <div className="card" id="team">
+      <h3>Added by the team</h3>
+      <p className="sm muted" style={{ margin: 0 }}>Everything anyone on the team adds shows here for everybody. Check it before you call a school, so two people don&apos;t contact the same place.</p>
+      {!items.length ? <p className="muted" style={{ margin: 0 }}>Nothing added yet.</p> : (
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          {items.map((i) => (
+            <div key={i.id} style={{ borderTop: "1px solid #EFEDE7", padding: "8px 0", display: "flex", flexDirection: "column", gap: 2 }}>
+              <span className="sm"><span className="b">{i.by}</span> {i.verb}{" "}
+                {i.schoolId ? <Link href={`${base}/school/${i.schoolId}`} className="b">{i.school}</Link> : <span className="b">{i.school}</span>}
+                {i.city ? <span className="muted"> · {i.city}</span> : null}</span>
+              {i.person && <span className="xs">{i.person}{i.title ? `, ${i.title}` : ""}</span>}
+              <span className="xs muted">{fmt(i.at)}</span>
+            </div>
           ))}
         </div>
       )}
