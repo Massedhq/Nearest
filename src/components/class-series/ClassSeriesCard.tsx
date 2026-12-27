@@ -6,7 +6,7 @@ import { ModelCallGallery } from "@/components/ModelCallGallery";
 import { publishedSeries, seriesById, upcomingDates, citySpots, proCityId, myHold, myActiveHolds, hairCategoryId, classPath, checkinOf, titleFor, shownTo, type Series } from "@/lib/class-series";
 import { fmtTime } from "@/lib/time";
 
-const STATUS: Record<string, string> = { held: "Your spot is held", ready: "You can sign up now", waiver: "Waiting for the waiver", signed: "You're signed up" };
+const STATUS: Record<string, string> = { held: "Your spot is held", ready: "You can sign up now", waiver: "Waiting for the waiver", signed: "You're signed up", standby: "You're on standby" };
 
 /** Does a pro see this class? Every pro when no categories/cities were picked; else they must match. */
 async function proSees(s: Series, userId: string | null | undefined) {

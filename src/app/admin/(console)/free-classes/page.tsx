@@ -57,7 +57,7 @@ export default async function FreeClassesList() {
           <span className="b" style={{ fontSize: 16 }}>Non-student models · {waiting.length} signed up</span>
           {wait.length > 0 && <a className="link small" href="/api/admin/free-classes/waitlist">Download list</a>}
         </div>
-        <span className="small muted">Non-students sign up from &quot;I am not a student&quot; on the front page (18+, no account needed). They&apos;re told students get priority and that inviting a student they know and coming together gets them a guaranteed seat. When a class has open model spots, set its &quot;Who can be a model&quot; to Open to everyone, then email them here — they get the model call link to pick a date.</span>
+        <span className="small muted">Non-students sign up from &quot;I am not a student&quot; on the front page (18+, no account needed). They&apos;re told students get priority and that inviting a student they know and coming together gets them a guaranteed seat. Email them here and they get the model call link to pick a date. On a students-first class they go on standby and are confirmed when a student or hairstylist they invited registers for the same date — or, 7 days before class (Rules &amp; Settings → Free classes), when a model spot is still open.</span>
         {waiting.length > 0 && live.length > 0 && (
           <ActionForm action={inviteModelWaitlist} submitLabel="Email the invitation" className="col g12">
             <div className="field"><label htmlFor="wl-class">Invite them to</label>

@@ -16,7 +16,8 @@ import { fmtTime, money } from "@/lib/time";
 export const metadata = { title: "Free class" };
 export const dynamic = "force-dynamic";
 
-const STATUS: Record<string, string> = { held: "Held — waiting on verification", ready: "Verified — 24h to sign up", waiver: "Pending waiver", signed: "Signed up", released: "Released", given_up: "Gave up", cancelled: "Date cancelled" };
+const STATUS: Record<string, string> = { held: "Held — waiting on verification", ready: "Verified — 24h to sign up", waiver: "Pending waiver", signed: "Signed up", released: "Released", given_up: "Gave up", cancelled: "Date cancelled", standby: "Non-student · on standby" };
+const VIA: Record<string, string> = { student: "confirmed — brought a student", pro: "confirmed — brought a hairstylist", open: "confirmed — open spot (7 days before)" };
 
 /** Main owner: one free class — set it up, preview, Publish live, and each date's roster (waivers + check-in). */
 export default async function FreeClassAdmin({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ date?: string; err?: string; live?: string; saved?: string }> }) {
@@ -98,7 +99,9 @@ export default async function FreeClassAdmin({ params, searchParams }: { params:
                       return (
                         <div key={p.h.id} className="col small" style={{ borderTop: "1px solid rgba(255,255,255,.08)", paddingTop: 6, gap: 4 }}>
                           <div className="row between" style={{ gap: 8, flexWrap: "wrap" }}>
-                            <span>{p.first} {p.last}{p.city ? <span className="muted"> · {p.city}</span> : null}</span>
+                            <span>{p.first} {p.last}{p.city ? <span className="muted"> · {p.city}</span> : null}
+                              {p.h.confirmedVia && <span className="xs muted"> · Non-student, {VIA[p.h.confirmedVia] ?? "confirmed"}</span>}
+                              {p.h.invitedByHoldId && (() => { const by = people.find((x) => x.h.id === p.h.invitedByHoldId); return <span className="xs muted"> · Invited by {by ? `${by.first ?? ""} ${by.last ?? ""}`.trim() : "a non-student model"}</span>; })()}</span>
                             <span className="muted">{p.h.checkedInAt ? `Checked in ${fmtTime(p.h.checkedInAt)}` : STATUS[p.h.status] ?? p.h.status}</span>
                           </div>
                           <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
@@ -110,7 +113,7 @@ export default async function FreeClassAdmin({ params, searchParams }: { params:
                             {p.h.status === "signed" && !p.h.checkedInAt && (waiverOk
                               ? <form action={checkInAction}><input type="hidden" name="holdId" value={p.h.id} /><button className="btn sm" style={{ width: "auto", padding: "4px 12px" }}>Check in</button></form>
                               : <span className="tag bad">Waiver needed</span>)}
-                            {["held", "ready", "waiver", "signed"].includes(p.h.status) && <form action={releaseHold}><input type="hidden" name="holdId" value={p.h.id} /><button className="link xs">Release</button></form>}
+                            {["held", "ready", "waiver", "signed", "standby"].includes(p.h.status) && <form action={releaseHold}><input type="hidden" name="holdId" value={p.h.id} /><button className="link xs">Release</button></form>}
                             {p.h.bagStatus === "paid" && <form action={refundBagAction}><input type="hidden" name="holdId" value={p.h.id} /><button className="link xs">Refund bag</button></form>}
                           </div>
                         </div>

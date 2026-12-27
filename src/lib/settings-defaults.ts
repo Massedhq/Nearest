@@ -16,6 +16,7 @@ export const SETTINGS: Record<string, SettingDef> = {
   "booking.same_day_min_notice_hours": { label: "Minimum same-day notice", group: "Booking", type: "number", unit: "hours", value: 4 },
   "booking.request_reminder_minutes": { label: "Remind the pro about an unanswered request after", group: "Booking", type: "number", unit: "min", value: 60 },
   "booking.request_reminder_same_day_minutes": { label: "Remind sooner when the appointment is within 12 hours", group: "Booking", type: "number", unit: "min", value: 30 },
+  "class.standby_days": { label: "Free classes: open model spots go to non-students on standby this many days before class", group: "Free classes", type: "number", unit: "days", value: 7 },
   "appt.grace_minutes": { label: "Late grace period", group: "Appointment", type: "number", unit: "min", value: 15 },
   "appt.checkin_radius_ft": { label: "Check-in geofence", group: "Appointment", type: "number", unit: "ft", value: 100 },
   "review.media_auto_days": { label: "Review photos show automatically after (adult clients who don't answer)", group: "Appointment", type: "number", unit: "days", value: 3 },

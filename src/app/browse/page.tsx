@@ -74,7 +74,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
         {/* Free class (2026-12-25, owner): sits under the Model Calls — never on the front page. */}
         {/* Each section shows only its own side: students and non-students see the model call; professionals have their own section (/browse?who=pro). */}
         {/* I am not a student (2026-12-27, owner): non-students sign up to participate as a model; invite a student for a guaranteed seat. */}
-        {!isPro && who === "public" && <ModelWaitlistCard inviteUrl={modelInvite} />}
+        {!isPro && who === "public" && !liveClass && <ModelWaitlistCard inviteUrl={modelInvite} />}
         {isPro
           ? <ClassSeriesCard audience="pro" buttonLabel="See the class & register" />
           : <ClassSeriesCard audience="student" seer={who === "student" ? "student" : "nonstudent"} buttonLabel="See the model call & register" />}

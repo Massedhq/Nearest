@@ -2428,8 +2428,12 @@ export const classHolds = pgTable("class_holds", {
   bagPaymentIntent: text("bag_payment_intent"),
   bagPaidAt: ts("bag_paid_at"),
   checkedInAt: ts("checked_in_at"),
+  // Non-student models on standby (2026-12-27): their own invite code, and on the invitee's seat who invited them.
+  inviteCode: text("invite_code"),
+  invitedByHoldId: uuid("invited_by_hold_id"),
+  confirmedVia: text("confirmed_via"), // standby → confirmed by: student | pro | open (a spot opened 7 days before)
   createdAt: ts("created_at").notNull().defaultNow(),
-}, (t) => [uniqueIndex("class_holds_date_user_idx").on(t.dateId, t.userId)]);
+}, (t) => [uniqueIndex("class_holds_date_user_idx").on(t.dateId, t.userId), uniqueIndex("class_holds_invite_code_idx").on(t.inviteCode), index("class_holds_invited_by_idx").on(t.invitedByHoldId)]);
 
 /** A model's class waiver — signed by the model (18+) or a parent/legal guardian (under 18). One per seat. */
 export const classWaivers = pgTable("class_waivers", {

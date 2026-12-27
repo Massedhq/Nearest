@@ -3,22 +3,25 @@ import { useActionState, useState } from "react";
 import { registerForClass, joinCityWaitlist, checkClassCity, type RegisterState } from "@/app/class-series-actions";
 import { Icon } from "@/components/Icon";
 
+const STANDBY = "Students get priority. You'll be on standby. You can get a guaranteed confirmed seat by bringing a student, or by having a student or hairstylist registered for the class.";
+
 type D = { id: string; label: string; proLeft: number; studentLeft: number; proSeats: number; studentSeats: number };
 type Bag = { items: { name: string; qty: number }[]; price: string } | null;
 
 /** Pick professional or student, a Sunday (and a ZIP for professionals), then sign up / sign in — or hold right away. */
-export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, knownCity, bag, again, preview, eligibility = "students" }: {
+export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, knownCity, bag, again, preview, eligibility = "students", standby = false }: {
   seriesId: string; dates: D[]; signedIn: boolean; fixedSide?: "pro" | "student" | null; ready: boolean;
-  knownCity?: { id: number; name: string; left: number; cap: number; mine: boolean } | null; bag: Bag; again?: boolean; preview?: boolean; eligibility?: "students" | "nonstudents" | "everyone";
+  knownCity?: { id: number; name: string; left: number; cap: number; mine: boolean } | null; bag: Bag; again?: boolean; preview?: boolean; eligibility?: "students" | "nonstudents" | "everyone"; standby?: boolean;
 }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerForClass, {});
   const [side, setSide] = useState<"pro" | "student">(fixedSide ?? "student");
-  const firstOpen = dates.find((d) => (side === "pro" ? d.proLeft : d.studentLeft) > 0)?.id ?? "";
+  const firstOpen = dates.find((d) => standby || (side === "pro" ? d.proLeft : d.studentLeft) > 0)?.id ?? "";
   const [dateId, setDateId] = useState(firstOpen);
   const [zip, setZip] = useState("");
   const [city, setCity] = useState<{ cityId?: number; city?: string; left?: number; cap?: number; mine?: boolean; error?: string } | null>(null);
   const word = side === "pro" ? "approved" : "verified";
-  const chosenOpen = dates.find((d) => d.id === dateId && (side === "pro" ? d.proLeft : d.studentLeft) > 0);
+  // Standby (non-students on a students-first class) never takes a student's spot, so every date can be picked.
+  const chosenOpen = dates.find((d) => d.id === dateId && (standby || (side === "pro" ? d.proLeft : d.studentLeft) > 0));
 
   async function onZip(v: string) {
     const z = v.replace(/\D/g, "").slice(0, 5);
@@ -66,13 +69,14 @@ export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, know
                 const left = side === "pro" ? d.proLeft : d.studentLeft;
                 const on = d.id === dateId;
                 return (
-                  <button key={d.id} type="button" disabled={left <= 0} onClick={() => setDateId(d.id)}
-                    style={{ border: `1px solid ${on ? "#EFEBE4" : "#333"}`, background: on ? "#EFEBE4" : "transparent", color: on ? "#000" : "inherit", borderRadius: 12, padding: "8px 10px", fontWeight: 700, fontSize: 12, lineHeight: 1.25, opacity: left <= 0 ? 0.4 : 1, textDecoration: left <= 0 ? "line-through" : "none" }}>
+                  <button key={d.id} type="button" disabled={left <= 0 && !standby} onClick={() => setDateId(d.id)}
+                    style={{ border: `1px solid ${on ? "#EFEBE4" : "#333"}`, background: on ? "#EFEBE4" : "transparent", color: on ? "#000" : "inherit", borderRadius: 12, padding: "8px 10px", fontWeight: 700, fontSize: 12, lineHeight: 1.25, opacity: left <= 0 && !standby ? 0.4 : 1, textDecoration: left <= 0 && !standby ? "line-through" : "none" }}>
                     {d.label}<span style={{ display: "block", fontWeight: 600, fontSize: 10.5, opacity: 0.75 }}>{left <= 0 ? "Full" : `${left} left`}</span>
                   </button>
                 );
               })}
             </div>
+            {standby && <div className="card" style={{ gap: 4 }}><span className="small">{STANDBY}</span></div>}
             {dates.length > 0 && !chosenOpen && <p className="small muted">Every Sunday is full for {side === "pro" ? "professionals" : "students"} right now.</p>}
             <div className="card" style={{ gap: 4 }}>
               <span className="row small b"><Icon name="mail" size="s" /> Everything comes by email</span>
@@ -89,13 +93,15 @@ export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, know
             )}
             {ready && side === "pro" ? (
               <label className="check"><input type="checkbox" name="consent" required /> <span>I agree to the class rules.</span></label>
+            ) : ready && standby ? (
+              <label className="check"><input type="checkbox" name="agree" required /> <span>I understand I&apos;m on standby until my seat is confirmed.</span></label>
             ) : ready ? null : (
               <label className="check"><input type="checkbox" name="agree" required /> <span>{side === "student" && eligibility === "nonstudents" ? "I understand I need a Nearest account to hold my spot, then I finish signing up for the model call." : <>I understand my spot is held until I&apos;m {word}. Once I&apos;m {word} I have <b>24 hours</b> to come back and sign up, or I lose my spot.</>}</span></label>
             )}
             {state.error && !state.full && <p className="err" role="alert">{state.error}</p>}
             {state.error && state.full === "date" && <p className="err" role="alert">{state.error}</p>}
             {signedIn ? (
-              <button className="btn" disabled={pending || !chosenOpen || preview}>{pending ? "Saving…" : ready && side === "pro" ? "Sign up for the class" : ready ? "Continue to sign up" : "Hold my spot"}</button>
+              <button className="btn" disabled={pending || !chosenOpen || preview}>{pending ? "Saving…" : standby ? "Hold my spot on standby" : ready && side === "pro" ? "Sign up for the class" : ready ? "Continue to sign up" : "Hold my spot"}</button>
             ) : (
               <>
                 {side === "student" && eligibility === "everyone" ? (
@@ -103,10 +109,15 @@ export function RegisterForm({ seriesId, dates, signedIn, fixedSide, ready, know
                     <button className="btn" name="go" value="signup" disabled={pending || !chosenOpen || preview}>{pending ? "One moment…" : "I'm a student — create my account"}</button>
                     <button className="btn ghost" name="go" value="join" disabled={pending || !chosenOpen || preview}>I&apos;m not a student — create my account</button>
                   </>
+                ) : side === "student" && eligibility === "students" ? (
+                  <>
+                    <button className="btn" name="go" value="signup" disabled={pending || !chosenOpen || preview}>{pending ? "One moment…" : "I'm a student — create my account"}</button>
+                    <button className="btn ghost" name="go" value="join" disabled={pending || !dateId || preview}>I&apos;m not a student — hold my spot on standby</button>
+                    <span className="xs muted" style={{ textAlign: "center" }}>{STANDBY}</span>
+                  </>
                 ) : (
                   <button className="btn" name="go" value="signup" disabled={pending || !chosenOpen || preview}>{pending ? "One moment…" : side === "student" && eligibility === "students" ? "Create my student account" : "Create my Nearest account"}</button>
                 )}
-                {side === "student" && eligibility === "students" && <span className="xs muted" style={{ textAlign: "center" }}>Only verified Nearest students can register. Not a student? You can still share it with one.</span>}
                 <button className="link small" name="go" value="signin" disabled={pending || !chosenOpen || preview} style={{ background: "none", border: 0, textAlign: "center" }}>Already have an account? <u>Sign in</u></button>
               </>
             )}

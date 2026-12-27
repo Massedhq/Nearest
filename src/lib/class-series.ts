@@ -24,6 +24,8 @@ import { abs } from "./public/site";
 export const SERIES_SLUG = "fluffy-ponytail"; // the first class (its old link /fluffy-ponytail still works)
 export const READY_HOURS = 24;
 export const ACTIVE = ["held", "ready", "waiver", "signed"] as const;
+/** ACTIVE + non-student standby seats (standby never counts against the seats). */
+export const WITH_STANDBY = [...ACTIVE, "standby"] as const;
 const ACTIVE_SQL = sql.raw(`('held','ready','waiver','signed')`);
 export const DEFAULT_INCLUDED = ["Complimentary class admission", "Complimentary model service", "Hair included", "Products included", "Tools provided during class", "Portfolio content included"];
 export const NO_PURCHASE = "Professionals and models are not required to purchase any products or equipment to participate.";
@@ -33,6 +35,11 @@ export const STUDENT_NO_PURCHASE = "This model call is complimentary — you don
 export const DEFAULT_PRO_EXPECT = "Your model is a Nearest student who has signed the class waiver, including consent to photos, video and promotional use. They arrive at check-in for before photos and stay through the finished-look photos and model lineup.";
 export const DEFAULT_STUDENT_BRING = "Nothing to buy — this model call is complimentary. Just bring yourself and arrive on time for check-in and before photos.";
 export const DEFAULT_AFTER = "Finished-look photography, synchronized model lineup and video recordings.";
+/** Shown under About this model call when the owner hasn't written her own (owner's wording, 2026-12-27). */
+export const DEFAULT_MODEL_GETS = "This model call is complimentary. It's free. You take part as a model in a hands-on hair class, and by sitting in the chair you help a hairstylist learn a new skill and build their portfolio.";
+/** Non-student models on standby (owner's wording, 2026-12-27). */
+export const STANDBY_TEXT = "Students get priority. You'll be on standby. You can get a guaranteed confirmed seat by bringing a student, or by having a student or hairstylist registered for the class.";
+export const INVITE_COOKIE = "nearest_class_with";
 /** Each side has its own link: professionals /class/<slug>, students (models) /model-call/<studentSlug>. */
 export const classPath = (s: { slug: string; studentSlug?: string | null }, side?: string | null) =>
   side === "student" ? `/model-call/${s.studentSlug || s.slug}` : `/class/${s.slug}`;
@@ -43,7 +50,7 @@ export type Series = typeof classSeries.$inferSelect;
 /** Who may be a model in a free class (owner, 2026-12-25). Decides the browsing sections and who can register. */
 export type Eligibility = "students" | "nonstudents" | "everyone";
 export const ELIGIBILITY: { id: Eligibility; label: string }[] = [
-  { id: "students", label: "Students only" },
+  { id: "students", label: "Students first — non-students on standby" },
   { id: "nonstudents", label: "Non-students only" },
   { id: "everyone", label: "Open to everyone" },
 ];
@@ -51,13 +58,16 @@ export const eligibilityOf = (s: { eligibility?: string | null }): Eligibility =
 /** Shown in this browsing section? seer "student" = I'm a student, "nonstudent" = I'm not a student. */
 export const shownTo = (s: { eligibility?: string | null }, seer: "student" | "nonstudent") => {
   const e = eligibilityOf(s);
-  return e === "everyone" || (seer === "student" ? e === "students" : e === "nonstudents");
+  // Non-students see every class (students-first classes put them on standby, 2026-12-27).
+  return e === "everyone" || (seer === "student" ? e === "students" : true);
 };
+/** Students-first class + a non-student account = a standby seat (doesn't take a student's spot). */
+export const standbyFor = (s: { eligibility?: string | null }, accountType: string | null | undefined) => accountType === "customer" && eligibilityOf(s) === "students";
 /** Why this account can't be a model in this class (null = it can). Anyone can still view and share the link. */
 export function modelProblem(s: { eligibility?: string | null }, accountType: string | null | undefined) {
   const e = eligibilityOf(s);
   if (accountType === "student") return e === "nonstudents" ? "This model call is for non-students only." : null;
-  if (accountType === "customer") return e === "students" ? "Only verified Nearest students can register for this model call. Share it with a student you know!" : null;
+  if (accountType === "customer") return null; // students-first classes: on standby (standbyFor)
   if (accountType === "professional") return "You're signed in as a professional — register on the professional class link.";
   return "This model call is for Nearest members.";
 }
@@ -292,14 +302,14 @@ export async function cityFromZip(zip: string): Promise<{ id: number; name: stri
 export async function myHold(userId: string, seriesId: string) {
   const rows = await db.select({ h: classHolds, d: classDates }).from(classHolds).innerJoin(classDates, eq(classDates.id, classHolds.dateId))
     .where(and(eq(classHolds.userId, userId), eq(classHolds.seriesId, seriesId))).orderBy(desc(classHolds.createdAt)).limit(10);
-  const active = rows.find((r) => (ACTIVE as readonly string[]).includes(r.h.status) && r.d.status === "open" && r.d.endsAt.getTime() > Date.now());
+  const active = rows.find((r) => (WITH_STANDBY as readonly string[]).includes(r.h.status) && r.d.status === "open" && r.d.endsAt.getTime() > Date.now());
   return active ?? rows.find((r) => r.d.status === "cancelled" && r.h.status === "cancelled" && r.d.startsAt.getTime() > Date.now()) ?? rows[0] ?? null;
 }
 
 /** Every active seat this person holds (any class). */
 export async function myActiveHolds(userId: string) {
   return db.select({ h: classHolds, d: classDates, s: classSeries }).from(classHolds).innerJoin(classDates, eq(classDates.id, classHolds.dateId)).innerJoin(classSeries, eq(classSeries.id, classHolds.seriesId))
-    .where(and(eq(classHolds.userId, userId), inArray(classHolds.status, [...ACTIVE]), eq(classDates.status, "open"), gt(classDates.endsAt, new Date()))).orderBy(asc(classDates.startsAt));
+    .where(and(eq(classHolds.userId, userId), inArray(classHolds.status, [...WITH_STANDBY]), eq(classDates.status, "open"), gt(classDates.endsAt, new Date()))).orderBy(asc(classDates.startsAt));
 }
 
 export type HoldResult = { ok: true; holdId: string; status: string } | { error: string; full?: "city" | "date"; city?: { id: number; name: string } };
@@ -314,14 +324,18 @@ export async function createHold(o: { userId: string; side: Side; dateId: string
   const series = await db.query.classSeries.findFirst({ where: eq(classSeries.id, d.seriesId) });
   if (!series || series.status !== "published") return { error: "Registration isn't open yet." };
   const other = await myHold(o.userId, series.id);
-  if (other && (ACTIVE as readonly string[]).includes(other.h.status) && other.d.id !== d.id && other.d.status === "open") return { error: `You already have a spot on ${dayLabel(other.d.startsAt)}. Give that one up first if you'd like a different Sunday.` };
-  if (other && other.d.id === d.id && (ACTIVE as readonly string[]).includes(other.h.status)) return { ok: true, holdId: other.h.id, status: other.h.status };
+  if (other && (WITH_STANDBY as readonly string[]).includes(other.h.status) && other.d.id !== d.id && other.d.status === "open") return { error: `You already have a spot on ${dayLabel(other.d.startsAt)}. Give that one up first if you'd like a different Sunday.` };
+  if (other && other.d.id === d.id && (WITH_STANDBY as readonly string[]).includes(other.h.status)) return { ok: true, holdId: other.h.id, status: other.h.status };
 
+  let standby = false;
   if (o.side === "student") {
     const u = await db.query.users.findFirst({ where: eq(users.id, o.userId) });
     const why = modelProblem(series, u?.accountType);
     if (why) return { error: why };
+    standby = standbyFor(series, u?.accountType);
   }
+  if (standby) return createStandby(o.userId, d, series);
+  const invitedBy = await inviterFor(d.id, o.userId);
   let cityId: number | null = null;
   let cityRoom = sql`true`;
   if (o.side === "pro") {
@@ -344,14 +358,14 @@ export async function createHold(o: { userId: string; side: Side; dateId: string
   const status = o.signNow ? "signed" : o.readyNow ? "ready" : "held";
   const deadline = o.readyNow && !o.signNow ? new Date(now.getTime() + READY_HOURS * 3600_000) : null;
   const r = await db.execute<{ id: string; status: string }>(sql`
-    insert into class_holds (date_id, series_id, user_id, side, city_id, status, ready_at, deadline_at, signed_at, consent_at, created_at)
+    insert into class_holds (date_id, series_id, user_id, side, city_id, status, ready_at, deadline_at, signed_at, consent_at, invited_by_hold_id, created_at)
     select ${d.id}::uuid, ${series.id}::uuid, ${o.userId}::uuid, ${o.side}, ${cityId}, ${status},
-      ${o.signNow || o.readyNow ? now : null}, ${deadline}, ${o.signNow ? now : null}, ${o.signNow ? now : null}, now()
+      ${o.signNow || o.readyNow ? now : null}, ${deadline}, ${o.signNow ? now : null}, ${o.signNow ? now : null}, ${invitedBy}, now()
     where (select count(*) from class_holds where date_id = ${d.id}::uuid and side = ${o.side} and status in ${ACTIVE_SQL}) < ${seats}
       and ${cityRoom}
     on conflict (date_id, user_id) do update set status = excluded.status, side = excluded.side, city_id = excluded.city_id,
       ready_at = excluded.ready_at, deadline_at = excluded.deadline_at, signed_at = excluded.signed_at, consent_at = excluded.consent_at,
-      released_at = null, release_reason = null, reminder_at = null, created_at = now()
+      released_at = null, release_reason = null, reminder_at = null, invited_by_hold_id = coalesce(excluded.invited_by_hold_id, class_holds.invited_by_hold_id), created_at = now()
       where class_holds.status not in ${ACTIVE_SQL}
     returning id, status`);
   const row = r.rows[0];
@@ -364,6 +378,91 @@ export async function createHold(o: { userId: string; side: Side; dateId: string
   if (status === "signed") await announceSigned(row.id);
   else if (status === "held") await inbox(o.userId, { kind: "class", title: `Your ${title} spot is being held`, body: "We'll email you when you're verified. Then you'll have 24 hours to sign up.", href: classPath(series, o.side) });
   return { ok: true, holdId: row.id, status: row.status };
+}
+
+/* ── Non-student models on standby (2026-12-27, owner) ──
+ * A non-student on a students-first class picks their date and is put on STANDBY (not counted against the seats).
+ * Their seat is guaranteed — moved to "ready" (24 hours to sign up + waiver, like everyone) — when someone they
+ * invited with their own link (/ci/<code>) is officially signed up for the SAME date: a student, or a hairstylist
+ * (whose seat needs a model). Otherwise, class.standby_days (7) before class, any open model spots go to standby
+ * people in the order they signed up. */
+
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+async function createStandby(userId: string, d: ClassDate, series: Series): Promise<HoldResult> {
+  const r = await db.execute<{ id: string; status: string }>(sql`
+    insert into class_holds (date_id, series_id, user_id, side, status, invite_code, created_at)
+    values (${d.id}::uuid, ${series.id}::uuid, ${userId}::uuid, 'student', 'standby', ${newCode()}, now())
+    on conflict (date_id, user_id) do update set status = 'standby', side = 'student', ready_at = null, deadline_at = null, signed_at = null, consent_at = null,
+      released_at = null, release_reason = null, reminder_at = null, confirmed_via = null, invite_code = coalesce(class_holds.invite_code, excluded.invite_code), created_at = now()
+      where class_holds.status not in ${ACTIVE_SQL} and class_holds.status <> 'standby'
+    returning id, status`);
+  const row = r.rows[0];
+  if (!row) return { error: "We couldn't save your spot. Try again." };
+  const title = titleFor(series, "student");
+  const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  await inbox(userId, { kind: "class", title: `You're on standby for ${title}`, body: "Invite a student or a hairstylist for a guaranteed confirmed seat.", href: classPath(series, "student") });
+  try {
+    await sendEmail({ to: u?.email, subject: `You're on standby — ${title}`, eyebrow: "Nearest · Model call", heading: `You're on standby${u?.firstName ? `, ${u.firstName}` : ""}.`,
+      lines: [`${title} · ${longDay(d.startsAt)}`, STANDBY_TEXT, "Your invite links are on the model call page — they let us know the student or hairstylist came from you."],
+      button: { label: "Get my invite links", url: abs(classPath(series, "student")) } });
+  } catch (e) { console.error("class standby email", e); }
+  return { ok: true, holdId: row.id, status: row.status };
+}
+
+/** Invite links: the standby seat (same date, someone else) behind the nearest_class_with cookie. */
+async function inviterFor(dateId: string, userId: string) {
+  let code = "";
+  try { code = (await cookies()).get(INVITE_COOKIE)?.value ?? ""; } catch { return null; }
+  if (!/^[0-9a-f]{12}$/.test(code)) return null;
+  const h = await db.query.classHolds.findFirst({ where: and(eq(classHolds.inviteCode, code), eq(classHolds.dateId, dateId)) });
+  return h && h.userId !== userId && (h.status === "standby" || (WITH_STANDBY as readonly string[]).includes(h.status)) ? h.id : null;
+}
+
+export async function holdByInviteCode(code: string) {
+  if (!/^[0-9a-f]{12}$/.test(code)) return null;
+  const row = (await db.select({ h: classHolds, s: classSeries }).from(classHolds).innerJoin(classSeries, eq(classSeries.id, classHolds.seriesId)).where(eq(classHolds.inviteCode, code)).limit(1))[0];
+  return row ?? null;
+}
+
+/** Who a standby/confirmed non-student brought: their invitees for that date (active seats only). */
+export async function inviteesOf(holdId: string) {
+  return db.select({ id: classHolds.id, side: classHolds.side, status: classHolds.status, first: users.firstName }).from(classHolds).innerJoin(users, eq(users.id, classHolds.userId))
+    .where(and(eq(classHolds.invitedByHoldId, holdId), inArray(classHolds.status, [...ACTIVE]))).orderBy(asc(classHolds.createdAt));
+}
+
+/** Standby → ready (24 hours to sign up + waiver). via = student | pro (someone they invited signed up) | open. */
+async function confirmStandby(holdId: string, via: "student" | "pro" | "open") {
+  const deadline = new Date(Date.now() + READY_HOURS * 3600_000);
+  const [upd] = await db.update(classHolds).set({ status: "ready", readyAt: new Date(), deadlineAt: deadline, confirmedVia: via })
+    .where(and(eq(classHolds.id, holdId), eq(classHolds.status, "standby"))).returning();
+  if (!upd) return false;
+  const [d, s, u] = await Promise.all([db.query.classDates.findFirst({ where: eq(classDates.id, upd.dateId) }), db.query.classSeries.findFirst({ where: eq(classSeries.id, upd.seriesId) }), db.query.users.findFirst({ where: eq(users.id, upd.userId) })]);
+  if (!d || !s) return true;
+  const nm = titleFor(s, "student");
+  const why = via === "open" ? "A model spot opened for you." : via === "pro" ? "The hairstylist you invited is registered for the class." : "The student you invited is registered for the class.";
+  await inbox(upd.userId, { kind: "class", title: via === "open" ? `A model spot opened: ${nm}` : `Your seat is confirmed: ${nm}`, body: `${why} Sign up and sign your waiver within 24 hours.`, href: classPath(s, "student") });
+  try {
+    await sendEmail({ to: u?.email, subject: via === "open" ? `A model spot opened — ${nm}` : `Your seat is confirmed — ${nm}`, eyebrow: "Nearest · Model call", heading: via === "open" ? "A model spot opened for you." : "Your seat is confirmed.",
+      lines: [why, `${nm} · ${longDay(d.startsAt)}`, `Sign up and sign your waiver within 24 hours (by ${fmtDate(deadline, { weekday: "short", month: "short", day: "numeric" })} at ${fmtTime(deadline)}), or the spot goes to someone else.`],
+      button: { label: "Sign up now", url: abs(classPath(s, "student")) } });
+  } catch (e) { console.error("class standby confirm email", e); }
+  return true;
+}
+
+/** Cron: class.standby_days before class, open model spots go to standby people (oldest first). */
+async function openSpotsToStandby() {
+  const { getNumber } = await import("./settings");
+  const days = Math.max(0, (await getNumber("class.standby_days").catch(() => 7)) || 7);
+  const soon = await db.select().from(classDates).where(and(eq(classDates.status, "open"), gt(classDates.startsAt, new Date()), sql`${classDates.startsAt} <= now() + make_interval(days => ${days})`));
+  let n = 0;
+  for (const d of soon) {
+    const left = d.studentSeats - ((await dateCounts([d.id]))[d.id]?.student ?? 0);
+    if (left <= 0) continue;
+    const wait = await db.select({ id: classHolds.id }).from(classHolds).where(and(eq(classHolds.dateId, d.id), eq(classHolds.status, "standby"))).orderBy(asc(classHolds.createdAt)).limit(left);
+    for (const w of wait) if (await confirmStandby(w.id, "open")) n++;
+  }
+  return n;
 }
 
 /** Verified/approved since they registered → ready, 24 hours to sign up (email + bell). One person, or everyone. */
@@ -531,6 +630,7 @@ async function announceSigned(holdId: string) {
   const row = (await db.select({ h: classHolds, d: classDates, s: classSeries, city: cities.name }).from(classHolds).innerJoin(classDates, eq(classDates.id, classHolds.dateId))
     .innerJoin(classSeries, eq(classSeries.id, classHolds.seriesId)).leftJoin(cities, eq(cities.id, classDates.cityId)).where(eq(classHolds.id, holdId)).limit(1))[0];
   if (!row) return;
+  if (row.h.invitedByHoldId) await confirmStandby(row.h.invitedByHoldId, row.h.side === "pro" ? "pro" : "student").catch((e) => console.error("standby confirm", e));
   const u = await db.query.users.findFirst({ where: eq(users.id, row.h.userId) });
   const nm = titleFor(row.s, row.h.side);
   await inbox(row.h.userId, { kind: "class", title: `You're signed up for ${nm}`, body: `${dayLabel(row.d.startsAt)} · check-in ${fmtTime(checkinOf(row.d))} · tap for the address`, href: classPath(row.s, row.h.side) });
@@ -544,7 +644,7 @@ async function announceSigned(holdId: string) {
 /** Give up a seat (held, ready or signed). A paid bag stays theirs to pick up at a class. */
 export async function giveUp(holdId: string, userId: string) {
   const [row] = await db.update(classHolds).set({ status: "given_up", releasedAt: new Date(), releaseReason: "Gave up the spot" })
-    .where(and(eq(classHolds.id, holdId), eq(classHolds.userId, userId), inArray(classHolds.status, [...ACTIVE]))).returning();
+    .where(and(eq(classHolds.id, holdId), eq(classHolds.userId, userId), inArray(classHolds.status, [...WITH_STANDBY]))).returning();
   return Boolean(row);
 }
 
@@ -619,7 +719,7 @@ export async function cancelDate(dateId: string, reason: string) {
   if (!d) return 0;
   const series = await db.query.classSeries.findFirst({ where: eq(classSeries.id, d.seriesId) });
   const held = await db.update(classHolds).set({ status: "cancelled", releasedAt: new Date(), releaseReason: "Sunday cancelled" })
-    .where(and(eq(classHolds.dateId, dateId), inArray(classHolds.status, [...ACTIVE]))).returning();
+    .where(and(eq(classHolds.dateId, dateId), inArray(classHolds.status, [...WITH_STANDBY]))).returning();
   for (const h of held) {
     const u = await db.query.users.findFirst({ where: eq(users.id, h.userId) });
     await inbox(h.userId, { kind: "class", title: `${dayLabel(d.startsAt)} was cancelled`, body: "Pick another Sunday — your account stays ready.", href: series ? classPath(series, h.side) : `/class/${SERIES_SLUG}` });
@@ -636,6 +736,7 @@ export async function cancelDate(dateId: string, reason: string) {
 
 export async function runClassSeries() {
   const promoted = await promoteHolds();
+  const standbyOpened = await openSpotsToStandby().catch((e) => { console.error("standby open spots", e); return 0; });
   // 24 hours ran out → released (they can register again if a seat is open).
   const expired = await db.update(classHolds).set({ status: "released", releasedAt: new Date(), releaseReason: "24 hours passed" })
     .where(and(eq(classHolds.status, "ready"), sql`${classHolds.deadlineAt} < now()`)).returning();
@@ -649,7 +750,7 @@ export async function runClassSeries() {
   }
   // Holds still waiting when the class starts are released quietly; finished Sundays are done.
   await db.execute(sql`update class_holds h set status = 'released', released_at = now(), release_reason = 'Class started'
-    from class_dates d where d.id = h.date_id and h.status in ('held', 'ready', 'waiver') and d.starts_at < now()`);
+    from class_dates d where d.id = h.date_id and h.status in ('held', 'ready', 'waiver', 'standby') and d.starts_at < now()`);
   await db.execute(sql`update class_dates set status = 'done' where status = 'open' and ends_at < now() - interval '12 hours'`);
   // Reminder the day before (once).
   const soon = await db.select({ h: classHolds, d: classDates, s: classSeries, city: cities.name }).from(classHolds).innerJoin(classDates, eq(classDates.id, classHolds.dateId))
@@ -672,7 +773,7 @@ export async function runClassSeries() {
     const [upd] = await db.update(classHolds).set({ reminderAt: new Date() }).where(and(eq(classHolds.id, r.h.id), sql`${classHolds.reminderAt} is null`)).returning();
     if (upd) await sendGuardianWaiver(r.h.id).catch(() => null);
   }
-  return { promoted, released: expired.length, reminded: soon.length, waiverNudges: pending.length };
+  return { promoted, standbyOpened, released: expired.length, reminded: soon.length, waiverNudges: pending.length };
 }
 
 /* ── Registration cookie (signed-out visitors: remembered through sign-up) ── */

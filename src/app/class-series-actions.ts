@@ -62,7 +62,7 @@ export async function registerForClass(_: RegisterState, form: FormData): Promis
     if (side === "pro") redirect("/pro/sign-up");
     // Models: students sign up as students; non-students make the 18+ account (/join) and come straight back to hold.
     const e = eligibilityOf(series);
-    const nonStudent = e === "nonstudents" || (e === "everyone" && String(form.get("go")) === "join");
+    const nonStudent = e === "nonstudents" || ((e === "everyone" || e === "students") && String(form.get("go")) === "join"); // students-first: non-students go on standby
     redirect(nonStudent ? `/join?next=${encodeURIComponent(`${page}/hold`)}` : "/sign-up");
   }
 

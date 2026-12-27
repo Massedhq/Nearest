@@ -295,6 +295,14 @@ export const UPDATES: Update[] = [
       admin: { title: "Non-students can sign up to be models", body: "\"I am not a student\" now says students get priority, offers Invite a student for a guaranteed seat, and lets non-students sign up as models. See them at the bottom of Free classes and email them a model call link.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-27-model-standby", date: "2026-12-27",
+    audience: {
+    student: { title: "Not a student? Pick your date on standby", body: "Non-students can now pick a date for a free model call. Students get priority, so you'll be on standby — bring a student or have a student or hairstylist register with your invite link for a guaranteed confirmed seat.", href: "/guide" },
+    pro: { title: "Invited by a model? Your seat confirms theirs", body: "If a non-student model sends you their invite link and you register for the same free class date, their seat is confirmed.", href: "/pro/guide" },
+    admin: { title: "Non-student models on standby", body: "Students-first free classes now let non-students pick a date on standby. Invite links confirm their seat; open spots go to them 7 days before class (Rules & Settings → Free classes).", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

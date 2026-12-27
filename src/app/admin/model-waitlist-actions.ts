@@ -10,13 +10,12 @@ import { seriesById, classPath, titleFor, eligibilityOf } from "@/lib/class-seri
 
 type FormState = { error?: string; ok?: string };
 
-/** Main owner (2026-12-27): email the Model Waitlist a model call's link — only when non-students can register for it. */
+/** Main owner (2026-12-27): email the Model Waitlist a model call's link — non-students on a students-first class go on standby. */
 export async function inviteModelWaitlist(_: FormState, form: FormData): Promise<FormState> {
   const { user } = await requireMainOwner();
   const s = await seriesById(String(form.get("seriesId") ?? ""));
   if (!s) return { error: "Pick a free class." };
   if (s.status !== "published") return { error: "Publish the class first." };
-  if (eligibilityOf(s) === "students") return { error: "This class is Students only, so non-students can't register. Change \"Who can be a model\" to Open to everyone (or Non-students only) and save, then send the invitation." };
   const ids = form.getAll("pick").map(String).filter((x) => /^[0-9a-f-]{36}$/.test(x));
   const rows = await db.select().from(modelWaitlist).where(and(eq(modelWaitlist.status, "waiting"), ...(ids.length ? [inArray(modelWaitlist.id, ids)] : [])));
   if (!rows.length) return { error: "Nobody signed up to invite." };
@@ -25,8 +24,10 @@ export async function inviteModelWaitlist(_: FormState, form: FormData): Promise
   let sent = 0;
   for (const r of rows) {
     try {
-      await sendEmail({ to: r.email, subject: `A model spot opened: ${title}`, eyebrow: "Nearest · Model sign-up", heading: `${r.name.split(" ")[0]}, a spot is open for you.`,
-        lines: [`You're invited to be a model for ${title}. Spots go to whoever signs up first.`, "Create your free account (18+), pick your date and sign the waiver to lock in your spot."],
+      await sendEmail({ to: r.email, subject: eligibilityOf(s) === "students" ? `Pick your date: ${title}` : `A model spot opened: ${title}`, eyebrow: "Nearest · Model sign-up", heading: `${r.name.split(" ")[0]}, a spot is open for you.`,
+        lines: eligibilityOf(s) === "students"
+          ? [`You can now pick your date to be a model for ${title}. It's complimentary — it's free.`, "Students get priority. You'll be on standby. You can get a guaranteed confirmed seat by bringing a student, or by having a student or hairstylist registered for the class."]
+          : [`You're invited to be a model for ${title}. Spots go to whoever signs up first.`, "Create your free account (18+), pick your date and sign the waiver to lock in your spot."],
         button: { label: "Pick my date", url } });
       sent++;
     } catch (e) { console.error("waitlist invite", e); }

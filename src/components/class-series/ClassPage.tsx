@@ -9,12 +9,13 @@ import { RegisterForm } from "@/components/class-series/RegisterForm";
 import { ClassSignUp, Countdown } from "@/components/class-series/ClassSignUp";
 import { WaiverFields } from "@/components/class-series/WaiverFields";
 import { ClassAvailability } from "@/components/class-series/ClassAvailability";
-import { SITE_URL } from "@/lib/public/site";
+import { StandbyInvites } from "@/components/class-series/StandbyInvites";
+import { SITE_URL, abs } from "@/lib/public/site";
 import { giveUpSpot, payForBag, resendGuardianWaiver } from "@/app/class-series-actions";
 import { getViewer } from "@/lib/viewer";
 import {
   upcomingDates, myHold, promoteHolds, readyFor, whatsLeft, citySpots, proCityId, hairCategoryId, bagAvailable, confirmBag, waiverFor,
-  dayLabel, longDay, checkinOf, calendarLink, classPath, NO_PURCHASE, STUDENT_NO_PURCHASE, DEFAULT_AFTER, titleFor, includedFor, bringFor, expectFor, modelProblem, eligibilityOf, type Series, type Side,
+  dayLabel, longDay, checkinOf, calendarLink, classPath, NO_PURCHASE, STUDENT_NO_PURCHASE, DEFAULT_AFTER, titleFor, includedFor, bringFor, expectFor, modelProblem, eligibilityOf, standbyFor, inviteesOf, DEFAULT_MODEL_GETS, STANDBY_TEXT, type Series, type Side,
 } from "@/lib/class-series";
 import { fmtTime, money } from "@/lib/time";
 
@@ -51,7 +52,12 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
     const cat = series.categoryId ?? series.categoryIds[0] ?? (await hairCategoryId());
     if (cityId && cat) { const s = await citySpots(cityId, cat, user.id); knownCity = { id: cityId, name: s.city, left: s.left, cap: s.cap, mine: s.mine }; }
   }
-  const active = hold && ["held", "ready", "waiver", "signed"].includes(hold.h.status) && hold.d.status === "open" ? hold : null;
+  const active = hold && ["held", "ready", "waiver", "signed", "standby"].includes(hold.h.status) && hold.d.status === "open" ? hold : null;
+  // Non-student models (2026-12-27): standby on students-first classes, confirmed by someone they invited.
+  const standby = Boolean(user && mine === "student" && standbyFor(series, user.accountType));
+  const brought = active && (active.h.inviteCode || active.h.confirmedVia) ? await inviteesOf(active.h.id) : [];
+  const broughtStudent = brought.find((b) => b.side === "student");
+  const broughtPro = brought.find((b) => b.side === "pro");
   const holdCity = active?.d.cityId ? (await db.query.cities.findFirst({ where: eq(cities.id, active.d.cityId) }))?.name : null;
   const dateList = dates.map((d) => ({ id: d.id, label: dayLabel(d.startsAt).replace(/^\w+, /, ""), proLeft: d.proLeft, studentLeft: d.studentLeft, proSeats: d.proSeats, studentSeats: d.studentSeats }));
   const waiver = active && active.h.side === "student" ? await waiverFor(active.h.id) : null;
@@ -103,8 +109,8 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
         {series.learn && audience !== "student" && (
           <div className="card" style={{ gap: 4 }}><span className="eyebrow">What you&apos;ll learn</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.learn}</p></div>
         )}
-        {series.modelGets && audience !== "pro" && (
-          <div className="card" style={{ gap: 4 }}><span className="eyebrow">About this model call</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.modelGets}</p></div>
+        {audience !== "pro" && (
+          <div className="card" style={{ gap: 4 }}><span className="eyebrow">About this model call</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.modelGets || DEFAULT_MODEL_GETS}</p></div>
         )}
         {!stu && <div className="card" style={{ gap: 4 }}><span className="eyebrow">What to expect from your student model</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{expectFor(series)}</p></div>}
         {stu && series.beforeNote && <div className="card" style={{ gap: 4 }}><span className="eyebrow">Before you come</span><p className="small p" style={{ margin: 0, whiteSpace: "pre-line" }}>{series.beforeNote}</p></div>}
@@ -127,12 +133,28 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
         {open && user && !mine && !owner && <div className="card warn small"><span>This is for Nearest {door === "student" ? "students" : "professionals"}.</span></div>}
         {open && owner && !mine && !preview && <div className="card small"><span>You&apos;re signed in as an owner. <Link className="link" href={`/admin/free-classes/${series.id}`}>Manage this class</Link> or open its preview there.</span></div>}
 
+        {open && active?.h.status === "standby" && (
+          <div className="col" style={{ gap: 12 }}>
+            <span className="eyebrow">{nm} · {dayLabel(active.d.startsAt)}</span>
+            <div className="card warn" style={{ gap: 8 }}>
+              <span className="b" style={{ fontSize: 15 }}>You&apos;re on standby</span>
+              <span className="small muted">{STANDBY_TEXT}</span>
+              <span className="row between small"><span className="row" style={{ gap: 6 }}><Icon name="user" size="s" /> Student registered</span><span className="b">{broughtStudent ? `${broughtStudent.first ?? "Your student"} · ${broughtStudent.status === "signed" ? "Registered" : "Finishing sign-up"}` : "Waiting"}</span></span>
+              <span className="row between small"><span className="row" style={{ gap: 6 }}><Icon name="sparkle" size="s" /> Hairstylist registered</span><span className="b">{broughtPro ? `${broughtPro.first ?? "Your hairstylist"} · ${broughtPro.status === "signed" ? "Registered" : "Finishing sign-up"}` : "Waiting"}</span></span>
+            </div>
+            {active.h.inviteCode && <StandbyInvites studentLink={abs(`/ci/${active.h.inviteCode}?to=student`)} proLink={abs(`/ci/${active.h.inviteCode}?to=pro`)} />}
+            <span className="xs muted">Your invite links let us know the student or hairstylist came from you. They need to register for the same date.</span>
+            <GiveUp holdId={active.h.id} />
+          </div>
+        )}
         {open && active?.h.status === "held" && mine && user && <Held holdId={active.h.id} userId={user.id} side={side} day={dayLabel(active.d.startsAt)} email={user.email ?? ""} title={nm} />}
         {open && active?.h.status === "ready" && (
           <div className="col" style={{ gap: 12 }}>
             <span className="eyebrow">{nm} · {dayLabel(active.d.startsAt)}</span>
             <div className="card ok" style={{ gap: 6 }}>
-              <span className="b" style={{ fontSize: 15 }}>You&apos;re {active.h.side === "pro" ? "approved" : "verified"} — you can now sign up for the {word}</span>
+              <span className="b" style={{ fontSize: 15 }}>{active.h.confirmedVia === "open" ? `A model spot opened — you can now sign up for the ${word}` : active.h.confirmedVia ? `Your seat is confirmed — sign up for the ${word}` : `You're ${active.h.side === "pro" ? "approved" : "verified"} — you can now sign up for the ${word}`}</span>
+              {broughtStudent && <span className="small">Your student: <b>{broughtStudent.first ?? "registered"}</b> · Registered</span>}
+              {!broughtStudent && broughtPro && <span className="small">Your hairstylist: <b>{broughtPro.first ?? "registered"}</b> · Registered</span>}
               <span className="small muted">Your spot is held for</span>
               <Countdown until={(active.h.deadlineAt ?? new Date()).toISOString()} />
               <span className="xs muted">If you don&apos;t sign up in time, your spot is released. You can register again if spots are open.</span>
@@ -164,6 +186,8 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
               <span className="row small"><Icon name="camera" size="s" /> <span><b>{fmtTime(checkinOf(active.d))}</b> — Check-in and before photos</span></span>
               <span className="row small"><Icon name="clock" size="s" /> <span><b>{fmtTime(active.d.startsAt)}</b> — Class begins</span></span>
               <span className="row small" style={{ alignItems: "flex-start" }}><Icon name="pin" size="s" /> <span><b>Class address</b><br /><span className="muted">{active.d.place || holdCity || "We'll email the address before class"}</span></span></span>
+              {broughtStudent && <span className="row small"><Icon name="check" size="s" /> Your student: {broughtStudent.first ?? "registered"} · Registered</span>}
+              {!broughtStudent && broughtPro && <span className="row small"><Icon name="check" size="s" /> Your hairstylist: {broughtPro.first ?? "registered"} · Registered</span>}
               {active.h.side === "student" && series.waiverOn && <span className="row small"><Icon name="file" size="s" /> Waiver signed{waiver?.signedAt ? ` · ${dayLabel(waiver.signedAt)}` : ""}</span>}
               {active.h.side === "pro" && active.h.bagStatus === "paid" && <span className="row small" style={{ alignItems: "flex-start" }}><Icon name="bag" size="s" /> <span><b>Class bag — paid</b><br /><span className="muted">Pick it up at check-in. Your receipt is in your email.</span></span></span>}
             </div>
@@ -195,7 +219,7 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
             ? <div className="card"><span className="b">No dates are open right now.</span><span className="small muted">Check back soon.</span></div>
             : <div className="card" style={{ gap: 12 }}>
                 {user && ready && <div className="card ok small" style={{ gap: 2 }}><span className="b">You&apos;re already {side === "pro" ? "approved" : "verified"}</span><span className="muted">No waiting — you can sign up right now.</span></div>}
-                <RegisterForm seriesId={series.id} dates={dateList} signedIn={Boolean(user)} fixedSide={side} ready={Boolean(ready)} knownCity={knownCity} bag={bag} again={Boolean(hold)} preview={Boolean(preview)} eligibility={eligibilityOf(series)} />
+                <RegisterForm seriesId={series.id} dates={dateList} signedIn={Boolean(user)} fixedSide={side} ready={Boolean(ready)} knownCity={knownCity} bag={bag} again={Boolean(hold)} preview={Boolean(preview)} eligibility={eligibilityOf(series)} standby={standby} />
               </div>
         )}
         {!preview && <span className="xs muted" style={{ textAlign: "center" }}>{stu ? "Model call link" : "Class link"}: usenearest.com{classPath(series, side)}</span>}

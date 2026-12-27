@@ -210,7 +210,7 @@ export async function releaseHold(form: FormData) {
   const { user } = await requireMainOwner();
   const id = s(form, "holdId", 40);
   const [row] = await db.update(classHolds).set({ status: "released", releasedAt: new Date(), releaseReason: "Released by Nearest" })
-    .where(and(eq(classHolds.id, id), inArray(classHolds.status, ["held", "ready", "waiver", "signed"]))).returning();
+    .where(and(eq(classHolds.id, id), inArray(classHolds.status, ["held", "ready", "waiver", "signed", "standby"]))).returning();
   if (row) await logActivity({ actorUserId: user.id, action: "free_class.released", targetType: "class_hold", targetId: id, before: "active", after: "released" });
   refresh();
   redirect(row ? back(row.seriesId, row.dateId) : "/admin/free-classes");
