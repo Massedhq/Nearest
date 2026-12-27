@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AdminHead } from "@/components/AdminHead";
 import { CopyText } from "@/components/CopyText";
 import { requireMainOwner } from "@/lib/admin";
-import { allSeries, upcomingDates, classPath, dayLabel } from "@/lib/class-series";
+import { allSeries, upcomingDates, classPath, dayLabel, recentSignups } from "@/lib/class-series";
 import { SITE_URL } from "@/lib/public/site";
 import { desc } from "drizzle-orm";
 import { db, modelWaitlist } from "@/db";
@@ -22,12 +22,26 @@ export default async function FreeClassesList() {
   const wait = await db.select().from(modelWaitlist).orderBy(desc(modelWaitlist.createdAt));
   const waiting = wait.filter((w) => w.status === "waiting");
   const live = list.filter((s) => s.status === "published");
+  const signups = await recentSignups(40);
+  const STATUS: Record<string, string> = { held: "Seat held (verifying)", ready: "Ready — 24 h to sign up", waiver: "Waiting on parent waiver", signed: "Signed up", standby: "On standby", released: "Released", given_up: "Gave up spot", cancelled: "Date cancelled" };
+  const when = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(d);
   return (
     <>
       <AdminHead eyebrow="Professional Outreach" title="Free classes" />
       <div className="row" style={{ gap: 8 }}><Link className="btn" href="/admin/free-classes/new" style={{ width: "auto" }}>+ New free class</Link></div>
       <div className="card small" style={{ gap: 4 }}>
         <span>Set up a class, add as many dates as you want, preview it as students and pros see it, then tap <b>Publish live</b>. Each class gets its own link the moment you save it. People sign in or create their account the normal way, their seat is held until they&apos;re verified (or approved with their ID checked), then they have 24 hours to sign up. Models sign the waiver (a parent or guardian for under 18). Professionals also need an open First In spot in their city.</span>
+      </div>
+      <div className="card" id="signups" style={{ gap: 8 }}>
+        <span className="b" style={{ fontSize: 16 }}>Sign-ups · {signups.length ? `latest ${signups.length}` : "none yet"}</span>
+        <span className="xs muted">You get a bell and an email for every registration and every official sign-up. Open a class&apos;s roster for each date.</span>
+        {!signups.length && <span className="small muted">No one has registered for a free class yet.</span>}
+        {signups.map((r) => (
+          <Link key={r.id} href={`/admin/free-classes/${r.seriesId}#roster`} className="row between small" style={{ gap: 8, flexWrap: "wrap", color: "inherit", textDecoration: "none", borderTop: "1px solid rgba(127,127,127,.2)", paddingTop: 6 }}>
+            <span><b>{`${r.first ?? ""} ${r.last ?? ""}`.trim() || "Someone"}</b> · {r.side === "pro" ? "Professional" : r.accountType === "customer" ? "Non-student model" : "Student model"} · {r.title} · {dayLabel(r.startsAt)}</span>
+            <span className="muted">{STATUS[r.status] ?? r.status} · {when(r.at)}</span>
+          </Link>
+        ))}
       </div>
       {list.map((s, i) => (
         <div key={s.id} className="card" style={{ gap: 6 }}>
@@ -37,6 +51,7 @@ export default async function FreeClassesList() {
           </div>
           <span className="xs muted">Students see: {s.studentTitle?.trim() || "— add a model call name"}</span>
           <span className="small muted">{dates[i].length ? `${dates[i].length} upcoming date${dates[i].length === 1 ? "" : "s"} · next ${dayLabel(dates[i][0].startsAt)}` : "No upcoming dates"}</span>
+          {dates[i].length > 0 && <span className="small">Signed up so far: {dates[i].reduce((n, d) => n + d.proTaken, 0)} professionals · {dates[i].reduce((n, d) => n + d.studentTaken, 0)} models{(() => { const sb = signups.filter((r) => r.seriesId === s.id && r.status === "standby").length; return sb ? ` · ${sb} on standby` : ""; })()}</span>}
           <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span className="small">Professionals: {host}{classPath(s, "pro")}</span><CopyText text={`${SITE_URL}${classPath(s, "pro")}`} label="Copy" />
           </div>

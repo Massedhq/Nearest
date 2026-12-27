@@ -309,6 +309,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Counselors Outreach Corner (Nearest Hub)", body: "A new portal at usenearest.com/hub where employees sign in with an access number and collect school counselors — name, title, phone, email, days and office hours. Schools turn Ready to contact automatically.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-27-class-signup-alerts", date: "2026-12-27",
+    audience: {
+      admin: { title: "A bell and email for every free class sign-up", body: "You're now told each time someone registers or is officially signed up for a free class. Free classes also lists the latest sign-ups at the top.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

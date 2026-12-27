@@ -375,6 +375,7 @@ export async function createHold(o: { userId: string; side: Side; dateId: string
     return { error: "Your city just filled up for this class. Join the waitlist and we'll email you if a spot opens.", full: "city", city: cityId ? { id: cityId, name: (await db.query.cities.findFirst({ where: eq(cities.id, cityId) }))?.name ?? "your city" } : undefined };
   }
   const title = titleFor(series, o.side);
+  if (status !== "signed") await tellOwner(row.id, "registered");
   if (status === "signed") await announceSigned(row.id);
   else if (status === "held") await inbox(o.userId, { kind: "class", title: `Your ${title} spot is being held`, body: "We'll email you when you're verified. Then you'll have 24 hours to sign up.", href: classPath(series, o.side) });
   return { ok: true, holdId: row.id, status: row.status };
@@ -399,6 +400,7 @@ async function createStandby(userId: string, d: ClassDate, series: Series): Prom
     returning id, status`);
   const row = r.rows[0];
   if (!row) return { error: "We couldn't save your spot. Try again." };
+  await tellOwner(row.id, "standby");
   const title = titleFor(series, "student");
   const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
   await inbox(userId, { kind: "class", title: `You're on standby for ${title}`, body: "Invite a student or a hairstylist for a guaranteed confirmed seat.", href: classPath(series, "student") });
@@ -630,6 +632,7 @@ async function announceSigned(holdId: string) {
   const row = (await db.select({ h: classHolds, d: classDates, s: classSeries, city: cities.name }).from(classHolds).innerJoin(classDates, eq(classDates.id, classHolds.dateId))
     .innerJoin(classSeries, eq(classSeries.id, classHolds.seriesId)).leftJoin(cities, eq(cities.id, classDates.cityId)).where(eq(classHolds.id, holdId)).limit(1))[0];
   if (!row) return;
+  await tellOwner(holdId, "signed");
   if (row.h.invitedByHoldId) await confirmStandby(row.h.invitedByHoldId, row.h.side === "pro" ? "pro" : "student").catch((e) => console.error("standby confirm", e));
   const u = await db.query.users.findFirst({ where: eq(users.id, row.h.userId) });
   const nm = titleFor(row.s, row.h.side);
@@ -822,4 +825,42 @@ export async function citiesFilling(categoryId: number) {
   const out = [];
   for (const row of r.rows) out.push(await citySpots(Number(row.city_id), categoryId));
   return out.sort((a, b) => b.taken + b.holds - (a.taken + a.holds) || a.city.localeCompare(b.city));
+}
+
+
+/* ── The owner hears about every sign-up (2026-12-27, owner: "how will I know the sign up for the class") ──
+ * A bell + an email to the main owner when someone registers for a date (seat held / ready / on standby) and when
+ * they are officially signed up. Never blocks the person's sign-up. */
+const OWNER_EVENT = { registered: "registered", standby: "is on standby", signed: "is officially signed up" } as const;
+export async function tellOwner(holdId: string, event: keyof typeof OWNER_EVENT) {
+  try {
+    const row = (await db.select({ h: classHolds, d: classDates, s: classSeries, u: users }).from(classHolds)
+      .innerJoin(classDates, eq(classDates.id, classHolds.dateId)).innerJoin(classSeries, eq(classSeries.id, classHolds.seriesId))
+      .innerJoin(users, eq(users.id, classHolds.userId)).where(eq(classHolds.id, holdId)).limit(1))[0];
+    if (!row) return;
+    const { h, d, s: series, u } = row;
+    const { mainOwnerId } = await import("./partner");
+    const owner = await mainOwnerId();
+    if (!owner) return;
+    const who = `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || "Someone";
+    const kind = h.side === "pro" ? "Professional" : u.accountType === "customer" ? "Non-student model" : "Student model";
+    const k = (await dateCounts([d.id]))[d.id] ?? { pro: 0, student: 0 };
+    const name = titleFor(series, h.side);
+    const statusLine = h.status === "held" ? "Seat held — waiting for them to finish verifying." : h.status === "ready" ? "Ready — they have 24 hours to sign up." : h.status === "standby" ? "On standby (students first)." : h.status === "waiver" ? "Waiting for a parent or guardian to sign the waiver." : h.status === "signed" ? "Signed up for the class." : "";
+    const seats = `Professionals ${k.pro} of ${d.proSeats} · Models ${k.student} of ${d.studentSeats}`;
+    const { notifyAdmins } = await import("./outreach");
+    await notifyAdmins({ kind: "free_class_signup", title: `${who} ${OWNER_EVENT[event]} — ${name}`, body: `${kind} · ${dayLabel(d.startsAt)}. ${statusLine} ${seats}`, href: `/admin/free-classes/${series.id}#roster` }, [owner]);
+    const o = await db.query.users.findFirst({ where: eq(users.id, owner) });
+    await sendEmail({ to: o?.email, subject: `Free class: ${who} ${OWNER_EVENT[event]}`, eyebrow: "Nearest · Free classes", heading: `${who} ${OWNER_EVENT[event]}.`,
+      lines: [`${name} · ${longDay(d.startsAt)}`, `${kind}. ${statusLine}`, seats],
+      button: { label: "Open the roster", url: abs(`/admin/free-classes/${series.id}#roster`) } });
+  } catch (e) { console.error("free class owner notice", e); }
+}
+
+/** Every sign-up across the free classes, newest first (admin list). */
+export async function recentSignups(limit = 40) {
+  return db.select({ id: classHolds.id, side: classHolds.side, status: classHolds.status, at: classHolds.createdAt,
+    first: users.firstName, last: users.lastName, accountType: users.accountType, seriesId: classSeries.id, title: classSeries.title, studentTitle: classSeries.studentTitle, startsAt: classDates.startsAt })
+    .from(classHolds).innerJoin(users, eq(users.id, classHolds.userId)).innerJoin(classSeries, eq(classSeries.id, classHolds.seriesId)).innerJoin(classDates, eq(classDates.id, classHolds.dateId))
+    .orderBy(desc(classHolds.createdAt)).limit(limit);
 }
