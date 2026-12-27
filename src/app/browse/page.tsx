@@ -1,6 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ClassSeriesCard } from "@/components/class-series/ClassSeriesCard";
+import { ModelWaitlistCard } from "@/components/ModelWaitlistCard";
+import { allSeries, classPath } from "@/lib/class-series";
+import { SITE_URL } from "@/lib/public/site";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { TopBar } from "@/components/TopBar";
@@ -23,6 +26,9 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
   const isPro = rawWho === "pro";
   const who = browseWho(rawWho);
   const signUp = isPro ? "/pro/sign-up" : who === "student" ? "/sign-up" : "/join";
+  // The student model call link a non-student shares with a student friend (first live class), else the student browse page.
+  const liveClass = isPro || who !== "public" ? null : (await allSeries().catch(() => [])).find((s) => s.status === "published");
+  const modelInvite = `${SITE_URL}${liveClass ? classPath(liveClass, "student") : "/browse?who=student"}`;
   const [pros, calls] = await Promise.all([isPro ? Promise.resolve([]) : browsePros(who).catch(() => []), isPro ? Promise.resolve([]) : browseCalls(who).catch(() => [])]);
   return (
     <div className="scr">
@@ -67,6 +73,8 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
 
         {/* Free class (2026-12-25, owner): sits under the Model Calls — never on the front page. */}
         {/* Each section shows only its own side: students and non-students see the model call; professionals have their own section (/browse?who=pro). */}
+        {/* I am not a student (2026-12-27, owner): non-students sign up to participate as a model; invite a student for a guaranteed seat. */}
+        {!isPro && who === "public" && <ModelWaitlistCard inviteUrl={modelInvite} />}
         {isPro
           ? <ClassSeriesCard audience="pro" buttonLabel="See the class & register" />
           : <ClassSeriesCard audience="student" seer={who === "student" ? "student" : "nonstudent"} buttonLabel="See the model call & register" />}

@@ -283,6 +283,18 @@ export const UPDATES: Update[] = [
       admin: { title: "Remove a free class date", body: "Saved dates on a free class now have Remove. A date nobody signed up for is deleted when you save; a date with sign-ups is cancelled and everyone on it is emailed.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-26-class-state", date: "2026-12-26",
+    audience: {
+      admin: { title: "Free classes: pick a state", body: "Each free class date now has a State list next to the city, and Only these cities has its own State list — classes aren't limited to Texas cities anymore.", href: "/admin/guide" },
+    },
+  },
+  {
+    id: "2026-12-27-model-waitlist", date: "2026-12-27",
+    audience: {
+      admin: { title: "Non-students can sign up to be models", body: "\"I am not a student\" now says students get priority, offers Invite a student for a guaranteed seat, and lets non-students sign up as models. See them at the bottom of Free classes and email them a model call link.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

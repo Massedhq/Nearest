@@ -2984,3 +2984,21 @@ export const targetContacts = pgTable("target_contacts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("target_contacts_seed_idx").on(t.seedKey), index("target_contacts_grp_idx").on(t.grp, t.org)]);
+
+/**
+ * Model waitlist (2026-12-27, owner): non-students who want to be a model join a standby list from
+ * "I am not a student" on the front page. No account needed. The main owner emails them a model call's link
+ * when spots open to non-students (Admin → Free classes → Model waitlist).
+ */
+export const modelWaitlist = pgTable("model_waitlist", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  email: text("email").notNull(), // lowercased
+  city: text("city").notNull(),
+  state: text("state").notNull().default("TX"),
+  ip: text("ip"),
+  status: text("status").notNull().default("waiting"), // waiting | removed
+  invitedAt: ts("invited_at"), // last time a model call link was emailed
+  invites: integer("invites").notNull().default(0),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("model_waitlist_email_idx").on(t.email), index("model_waitlist_status_idx").on(t.status)]);

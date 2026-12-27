@@ -3,16 +3,17 @@ import { useActionState, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { saveClass } from "@/app/admin/series-actions";
 import { Icon } from "@/components/Icon";
+import { US_STATES } from "@/lib/markets";
 
-type DateRow = { id?: string; day: string; checkin: string; start: string; end: string; city: string; place: string; pro: string; stu: string; taken?: string; signedUp?: number; locked?: boolean };
+type DateRow = { id?: string; day: string; checkin: string; start: string; end: string; city: string; state?: string; place: string; pro: string; stu: string; taken?: string; signedUp?: number; locked?: boolean };
 type Initial = {
   id?: string; title: string; studentTitle: string; description: string; educatorName: string; educatorTitle: string; learn: string; modelGets: string; beforeNote: string; bringNote: string; studentBring: string; proExpect: string;
-  categoryIds: number[]; categoryId: number | null; cityMode: "all" | "some"; cities: string; photos: string[]; videoUrl: string;
+  categoryIds: number[]; categoryId: number | null; cityMode: "all" | "some"; cities: string; citiesState?: string; photos: string[]; videoUrl: string;
   sponsored: boolean; included: string; studentIncluded: string; afterClass: string; waiverOn: boolean; showInModelCalls: boolean; eligibility: string;
   bagItems: { name: string; qty: number }[]; bagPrice: string; bagCount: string; bagOn: boolean; dates: DateRow[];
 };
 
-const NEW_DATE: DateRow = { day: "", checkin: "16:00", start: "17:00", end: "19:00", city: "", place: "", pro: "25", stu: "25" };
+const NEW_DATE: DateRow = { day: "", checkin: "16:00", start: "17:00", end: "19:00", city: "", state: "TX", place: "", pro: "25", stu: "25" };
 
 /**
  * Admin → Free classes: set up a class on ONE screen — details, who sees it, photos + video (uploaded right here),
@@ -142,7 +143,14 @@ export function ClassSetupForm({ userId, initial, categories }: { userId: string
           <label className="check"><input type="radio" name="cityMode" value="all" checked={cityMode === "all"} onChange={() => setCityMode("all")} /> <span>All cities</span></label>
           <label className="check"><input type="radio" name="cityMode" value="some" checked={cityMode === "some"} onChange={() => setCityMode("some")} /> <span>Only these cities</span></label>
         </div>
-        {cityMode === "some" && <label className="field"><span>Cities (comma between each)</span><input name="cities" defaultValue={initial.cities} placeholder="Frisco, Plano, Grapevine" /></label>}
+        {cityMode === "some" && (
+          <div className="row" style={{ gap: 8 }}>
+            <label className="field" style={{ flex: "0 0 120px" }}><span>State</span>
+              <select name="citiesState" defaultValue={initial.citiesState ?? "TX"}>{US_STATES.map(([a, n]) => <option key={a} value={a}>{n}</option>)}</select>
+            </label>
+            <label className="field" style={{ flex: 1 }}><span>Cities (semicolon between each)</span><input name="cities" defaultValue={initial.cities} placeholder="Frisco; Plano; Grapevine" /></label>
+          </div>
+        )}
         <label className="field"><span>Who can be a model</span>
           <select name="eligibility" defaultValue={initial.eligibility}>
             <option value="students">Students only</option>
@@ -188,6 +196,9 @@ export function ClassSetupForm({ userId, initial, categories }: { userId: string
             </div>
             <div className="row" style={{ gap: 8 }}>
               <label className="field" style={{ flex: 1 }}><span>City (optional)</span><input value={d.city} onChange={(e) => setDate(i, "city", e.target.value)} placeholder="Frisco" disabled={d.locked} /></label>
+              <label className="field" style={{ flex: "0 0 120px" }}><span>State</span>
+                <select value={d.state ?? "TX"} onChange={(e) => setDate(i, "state", e.target.value)} disabled={d.locked}>{US_STATES.map(([a, n]) => <option key={a} value={a}>{n}</option>)}</select>
+              </label>
               <label className="field" style={{ flex: 2 }}><span>Address (optional, private until signed up)</span><input value={d.place} onChange={(e) => setDate(i, "place", e.target.value)} disabled={d.locked} /></label>
             </div>
             <div className="row" style={{ gap: 8 }}>

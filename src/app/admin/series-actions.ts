@@ -19,14 +19,19 @@ const refresh = (slug?: string) => { revalidatePath("/admin/free-classes", "layo
 const json = <T,>(v: string, fallback: T): T => { try { return JSON.parse(v) as T; } catch { return fallback; } };
 const ownUrl = (u: string, userId: string, folder: string) => { try { const x = new URL(u); return x.protocol === "https:" && x.hostname.endsWith(".public.blob.vercel-storage.com") && x.pathname.startsWith(`/students/${userId}/${folder}/`); } catch { return false; } };
 
-async function cityByName(name: string) {
+/** City in the chosen state (2026-12-26, owner: pick a state, not just a city). "Plano, TX" typed in the box wins over the dropdown. */
+async function cityByName(name: string, state = "TX") {
+  const typed = name.match(/,\s*([A-Za-z]{2})$/);
+  const st = (typed ? typed[1] : state || "TX").toUpperCase();
   const n = name.replace(/,\s*[A-Za-z]{2}$/, "").trim();
   if (!n) return null;
-  const [m] = await db.select({ id: cities.id }).from(cities).where(and(eq(cities.state, "TX"), sql`lower(${cities.name}) = lower(${n})`)).orderBy(cities.id).limit(1);
+  const [m] = await db.select({ id: cities.id }).from(cities).where(and(eq(cities.state, st), sql`lower(${cities.name}) = lower(${n})`)).orderBy(cities.id).limit(1);
   return m?.id ?? null;
 }
+const cleanState = (v: unknown) => (typeof v === "string" && /^[A-Za-z]{2}$/.test(v) ? v.toUpperCase() : "TX");
+const missingCity = (name: string, st: string) => `We don't have ${name.replace(/,\s*[A-Za-z]{2}$/, "").trim()}, ${st} on Nearest yet. Check the spelling and the state, or add the city first in Admin → Coverage (State + ZIP).`;
 
-type DateRow = { id?: string; day: string; checkin: string; start: string; end: string; city: string; place: string; pro: string | number; stu: string | number };
+type DateRow = { id?: string; day: string; checkin: string; start: string; end: string; city: string; state?: string; place: string; pro: string | number; stu: string | number };
 
 /**
  * Create or update a free class from the one setup form: details, who sees it, photos + video, what's included,
@@ -56,9 +61,10 @@ export async function saveClass(_: FormState, form: FormData): Promise<FormState
   let cityIds: number[] | null = null;
   if (form.get("cityMode") === "some") {
     cityIds = [];
-    for (const name of s(form, "cities", 2000).split(/[,\n]/).map((x) => x.trim()).filter(Boolean)) {
-      const c = await cityByName(name);
-      if (!c) return { error: `We don't have a Texas city called ${name}. Check the spelling.` };
+    const citiesState = cleanState(form.get("citiesState"));
+    for (const name of s(form, "cities", 2000).split(/[;\n]|,(?!\s*[A-Za-z]{2}\s*(?:[,;\n]|$))/).map((x) => x.trim()).filter(Boolean)) {
+      const c = await cityByName(name, citiesState);
+      if (!c) return { error: missingCity(name, citiesState) };
       cityIds.push(c);
     }
     if (!cityIds.length) return { error: "Type at least one city, or choose All cities." };
@@ -96,8 +102,9 @@ export async function saveClass(_: FormState, form: FormData): Promise<FormState
     if (checkinAt && checkinAt > startsAt) return { error: `Check-in must be before the class starts (${r.day}).` };
     const proSeats = int(r.pro), studentSeats = int(r.stu);
     if (!(proSeats >= 1 && proSeats <= 500) || !(studentSeats >= 1 && studentSeats <= 500)) return { error: `Seats must be between 1 and 500 for each side (${r.day}).` };
-    const cityId = r.city?.trim() ? await cityByName(r.city) : null;
-    if (r.city?.trim() && !cityId) return { error: `We don't have a Texas city called ${r.city}. Check the spelling.` };
+    const st = cleanState(r.state);
+    const cityId = r.city?.trim() ? await cityByName(r.city, st) : null;
+    if (r.city?.trim() && !cityId) return { error: `${missingCity(r.city, st)} (${r.day})` };
     if (!r.id && startsAt.getTime() <= Date.now()) return { error: `Pick a future date (${r.day}).` };
     plan.push({ id: r.id, v: { checkinAt, startsAt, endsAt, cityId, place: r.place?.trim().slice(0, 200) || null, proSeats, studentSeats } });
   }
