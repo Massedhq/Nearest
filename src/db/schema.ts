@@ -3006,3 +3006,111 @@ export const modelWaitlist = pgTable("model_waitlist", {
   invites: integer("invites").notNull().default(0),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("model_waitlist_email_idx").on(t.email), index("model_waitlist_status_idx").on(t.status)]);
+
+/* ── Counselors Outreach Corner / Nearest Hub (2026-12-27, owner) ──
+ * Its own portal (usenearest.com/hub, saves to the phone as "Nearest Hub"). Employees sign in with an access number
+ * only (same method as Campaign Outreach, separate employees). They add high schools, colleges and trade schools and the
+ * counselors there — name, title, phone, email, days and office hours — plus extra people to contact and notes.
+ * A school with one complete counselor contact becomes "Ready to contact" and the owners are told. */
+export const hubEmployees = pgTable("hub_employees", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  employeeNo: text("employee_no").notNull(), // "H01"
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull().default(""),
+  email: text("email"),
+  phone: text("phone"),
+  status: text("status").notNull().default("active"), // active | paused | removed
+  codeHash: text("code_hash"), // HMAC of the access number — sign-in
+  codeEnc: text("code_enc"), // encrypted so an owner can see and resend it
+  codeIssuedAt: timestamp("code_issued_at", { withTimezone: true }),
+  notes: text("notes"),
+  firstLoginAt: timestamp("first_login_at", { withTimezone: true }),
+  lastActiveAt: timestamp("last_active_at", { withTimezone: true }),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("hub_employees_no_idx").on(t.employeeNo), uniqueIndex("hub_employees_code_idx").on(t.codeHash)]);
+
+export const hubSessions = pgTable("hub_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  employeeId: uuid("employee_id").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  endedReason: text("ended_reason"),
+}, (t) => [uniqueIndex("hub_sessions_token_idx").on(t.tokenHash), index("hub_sessions_employee_idx").on(t.employeeId)]);
+
+export const hubLoginAttempts = pgTable("hub_login_attempts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ip: text("ip").notNull(),
+  ok: boolean("ok").notNull(),
+  employeeId: uuid("employee_id"),
+  reason: text("reason"),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("hub_login_attempts_ip_idx").on(t.ip, t.at)]);
+
+export const hubSchools = pgTable("hub_schools", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull().default("high_school"), // high_school | college | trade_school | other
+  name: text("name").notNull(),
+  district: text("district"), // ISD or college system
+  street: text("street"),
+  city: text("city"),
+  state: text("state").notNull().default("TX"),
+  zip: text("zip"),
+  phone: text("phone"), // main office line
+  website: text("website"),
+  status: text("status").notNull().default("collecting"), // collecting | ready | not_interested
+  readyAt: timestamp("ready_at", { withTimezone: true }), // first time it had a complete counselor contact
+  readyNotifiedAt: timestamp("ready_notified_at", { withTimezone: true }),
+  addedByEmployee: uuid("added_by_employee"),
+  addedByAdmin: uuid("added_by_admin"),
+  addedByName: text("added_by_name"),
+  updatedByName: text("updated_by_name"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("hub_schools_status_idx").on(t.status), index("hub_schools_city_idx").on(t.city)]);
+
+export const hubContacts = pgTable("hub_contacts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  schoolId: uuid("school_id").notNull(),
+  position: integer("position").notNull().default(1), // 1 = main contact, 2 = second point of contact, …
+  name: text("name"),
+  title: text("title"), // Counselor, Lead counselor, College & career advisor…
+  phone: text("phone"),
+  phoneExt: text("phone_ext"),
+  email: text("email"),
+  days: jsonb("days").$type<string[]>().notNull().default([]), // Mon … Fri (+ Sat/Sun)
+  hoursFrom: text("hours_from"), // "08:00" (24 h, Central)
+  hoursTo: text("hours_to"),
+  bestTime: text("best_time"),
+  interest: text("interest").notNull().default("unknown"), // unknown | interested | maybe | not_interested
+  notes: text("notes"),
+  updatedByName: text("updated_by_name"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("hub_contacts_school_idx").on(t.schoolId)]);
+
+export const hubNotes = pgTable("hub_notes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  schoolId: uuid("school_id").notNull(),
+  body: text("body").notNull(),
+  authorName: text("author_name").notNull(),
+  authorEmployee: uuid("author_employee"),
+  authorAdmin: uuid("author_admin"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("hub_notes_school_idx").on(t.schoolId)]);
+
+export const hubSuggestions = pgTable("hub_suggestions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  body: text("body").notNull(),
+  fromName: text("from_name").notNull(),
+  fromKind: text("from_kind").notNull().default("employee"), // employee | owner | nearest
+  status: text("status").notNull().default("open"), // open | planned | done | dismissed
+  seedKey: text("seed_key"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  handledAt: timestamp("handled_at", { withTimezone: true }),
+}, (t) => [uniqueIndex("hub_suggestions_seed_idx").on(t.seedKey)]);

@@ -12,6 +12,9 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Links", label: "GRANTED cards walkthrough", icon: "file", href: "/admin/walkthrough" },
   // Government, school and community organizations to pitch, with procurement + person in charge (2026-12-22, owner).
   { section: "Target List", label: "Target List", icon: "flag", href: "/admin/targets" },
+  { section: "Counselors Outreach Corner", label: "Schools & counselors", icon: "users", href: "/admin/hub" },
+  { section: "Counselors Outreach Corner", label: "Hub employees", icon: "users", href: "/admin/hub/employees" },
+  { section: "Counselors Outreach Corner", label: "Suggestion box", icon: "file", href: "/admin/hub/suggestions" },
   { section: "Overview", label: "Command Center", icon: "home", href: "/admin" },
   { section: "Overview", label: "First In", icon: "sparkle", href: "/admin/founding" },
   { section: "Overview", label: "Coverage", icon: "map", href: "/admin/coverage" },
@@ -78,7 +81,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Help", label: "How it works", icon: "file", href: "/admin/guide" },
 ];
 
-export const SECTIONS = ["GRANTED Cards", "Links", "Target List", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
+export const SECTIONS = ["GRANTED Cards", "Links", "Target List", "Counselors Outreach Corner", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
 
 /** What Kisses and Lakeesha start with (owner's list, 2026-11-26). Learn at Nearest is view-only for them. */
 export const SIMPLE_MENU = [

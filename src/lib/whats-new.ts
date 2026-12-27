@@ -303,6 +303,12 @@ export const UPDATES: Update[] = [
     admin: { title: "Non-student models on standby", body: "Students-first free classes now let non-students pick a date on standby. Invite links confirm their seat; open spots go to them 7 days before class (Rules & Settings → Free classes).", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-27-hub", date: "2026-12-27",
+    audience: {
+      admin: { title: "Counselors Outreach Corner (Nearest Hub)", body: "A new portal at usenearest.com/hub where employees sign in with an access number and collect school counselors — name, title, phone, email, days and office hours. Schools turn Ready to contact automatically.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */
