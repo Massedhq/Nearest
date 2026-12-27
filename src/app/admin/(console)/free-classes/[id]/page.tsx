@@ -99,7 +99,7 @@ export default async function FreeClassAdmin({ params, searchParams }: { params:
                       return (
                         <div key={p.h.id} className="col small" style={{ borderTop: "1px solid rgba(255,255,255,.08)", paddingTop: 6, gap: 4 }}>
                           <div className="row between" style={{ gap: 8, flexWrap: "wrap" }}>
-                            <span>{p.first} {p.last}{p.city ? <span className="muted"> · {p.city}</span> : null}
+                            <span><Link className="link" href={`/admin/free-classes/person/${p.h.id}`}>{p.first} {p.last}</Link>{p.city ? <span className="muted"> · {p.city}</span> : null}
                               {p.h.confirmedVia && <span className="xs muted"> · Non-student, {VIA[p.h.confirmedVia] ?? "confirmed"}</span>}
                               {p.h.invitedByHoldId && (() => { const by = people.find((x) => x.h.id === p.h.invitedByHoldId); return <span className="xs muted"> · Invited by {by ? `${by.first ?? ""} ${by.last ?? ""}`.trim() : "a non-student model"}</span>; })()}</span>
                             <span className="muted">{p.h.checkedInAt ? `Checked in ${fmtTime(p.h.checkedInAt)}` : STATUS[p.h.status] ?? p.h.status}</span>

@@ -34,10 +34,10 @@ export default async function FreeClassesList() {
       </div>
       <div className="card" id="signups" style={{ gap: 8 }}>
         <span className="b" style={{ fontSize: 16 }}>Sign-ups · {signups.length ? `latest ${signups.length}` : "none yet"}</span>
-        <span className="xs muted">You get a bell and an email for every registration and every official sign-up. Open a class&apos;s roster for each date.</span>
+        <span className="xs muted">You get a bell and an email for every registration and every official sign-up. Tap a name to see their profile, verification, seat and waiver.</span>
         {!signups.length && <span className="small muted">No one has registered for a free class yet.</span>}
         {signups.map((r) => (
-          <Link key={r.id} href={`/admin/free-classes/${r.seriesId}#roster`} className="row between small" style={{ gap: 8, flexWrap: "wrap", color: "inherit", textDecoration: "none", borderTop: "1px solid rgba(127,127,127,.2)", paddingTop: 6 }}>
+          <Link key={r.id} href={`/admin/free-classes/person/${r.id}`} className="row between small" style={{ gap: 8, flexWrap: "wrap", color: "inherit", textDecoration: "none", borderTop: "1px solid rgba(127,127,127,.2)", paddingTop: 6 }}>
             <span><b>{`${r.first ?? ""} ${r.last ?? ""}`.trim() || "Someone"}</b> · {r.side === "pro" ? "Professional" : r.accountType === "customer" ? "Non-student model" : "Student model"} · {r.title} · {dayLabel(r.startsAt)}</span>
             <span className="muted">{STATUS[r.status] ?? r.status} · {when(r.at)}</span>
           </Link>

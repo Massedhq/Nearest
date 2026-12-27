@@ -315,6 +315,12 @@ export const UPDATES: Update[] = [
       admin: { title: "A bell and email for every free class sign-up", body: "You're now told each time someone registers or is officially signed up for a free class. Free classes also lists the latest sign-ups at the top.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-27-class-signup-profile", date: "2026-12-27",
+    audience: {
+      admin: { title: "Tap a sign-up to see their profile and waiver", body: "Every free class sign-up now opens its own page: who they are, their verification, their seat and their waiver.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

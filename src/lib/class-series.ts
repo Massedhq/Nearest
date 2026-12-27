@@ -849,11 +849,11 @@ export async function tellOwner(holdId: string, event: keyof typeof OWNER_EVENT)
     const statusLine = h.status === "held" ? "Seat held — waiting for them to finish verifying." : h.status === "ready" ? "Ready — they have 24 hours to sign up." : h.status === "standby" ? "On standby (students first)." : h.status === "waiver" ? "Waiting for a parent or guardian to sign the waiver." : h.status === "signed" ? "Signed up for the class." : "";
     const seats = `Professionals ${k.pro} of ${d.proSeats} · Models ${k.student} of ${d.studentSeats}`;
     const { notifyAdmins } = await import("./outreach");
-    await notifyAdmins({ kind: "free_class_signup", title: `${who} ${OWNER_EVENT[event]} — ${name}`, body: `${kind} · ${dayLabel(d.startsAt)}. ${statusLine} ${seats}`, href: `/admin/free-classes/${series.id}#roster` }, [owner]);
+    await notifyAdmins({ kind: "free_class_signup", title: `${who} ${OWNER_EVENT[event]} — ${name}`, body: `${kind} · ${dayLabel(d.startsAt)}. ${statusLine} ${seats}`, href: `/admin/free-classes/person/${h.id}` }, [owner]);
     const o = await db.query.users.findFirst({ where: eq(users.id, owner) });
     await sendEmail({ to: o?.email, subject: `Free class: ${who} ${OWNER_EVENT[event]}`, eyebrow: "Nearest · Free classes", heading: `${who} ${OWNER_EVENT[event]}.`,
       lines: [`${name} · ${longDay(d.startsAt)}`, `${kind}. ${statusLine}`, seats],
-      button: { label: "Open the roster", url: abs(`/admin/free-classes/${series.id}#roster`) } });
+      button: { label: "See their profile and waiver", url: abs(`/admin/free-classes/person/${h.id}`) } });
   } catch (e) { console.error("free class owner notice", e); }
 }
 
