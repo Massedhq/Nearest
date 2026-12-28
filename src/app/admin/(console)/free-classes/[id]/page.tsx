@@ -9,7 +9,7 @@ import { ClassSetupForm } from "@/components/class-series/ClassSetupForm";
 import { requireMainOwner } from "@/lib/admin";
 import { seriesById, dateCounts, roster, citiesFilling, bagsSold, hairCategoryId, dayLabel, classPath, publishProblems, checkinOf, ELIGIBILITY, eligibilityOf } from "@/lib/class-series";
 import { activeCategories, setupInitial } from "@/lib/class-setup";
-import { publishClass, unpublishClass, cancelClassDate, releaseHold, refundBagAction, emailSunday, checkInAction, resendWaiverAdmin } from "@/app/admin/series-actions";
+import { publishClass, unpublishClass, cancelClassDate, releaseHold, refundBagAction, emailSunday, checkInAction, resendWaiverAdmin, holdClassSpots } from "@/app/admin/series-actions";
 import { SITE_URL } from "@/lib/public/site";
 import { fmtTime, money } from "@/lib/time";
 
@@ -93,6 +93,25 @@ export default async function FreeClassAdmin({ params, searchParams }: { params:
                 {(["pro", "student"] as const).map((side) => (
                   <div key={side} className="col" style={{ gap: 6 }}>
                     <span className="b">{side === "pro" ? `Professionals (${counts[sel.d.id].pro}/${sel.d.proSeats})` : `Models (${counts[sel.d.id].student}/${sel.d.studentSeats})`}</span>
+                    {(() => {
+                      const k = counts[sel.d.id];
+                      const seats = side === "pro" ? sel.d.proSeats : sel.d.studentSeats;
+                      const held = k.held[side === "pro" ? "pro" : "student"], people = k.people[side === "pro" ? "pro" : "student"];
+                      return (
+                        <div className="col" style={{ gap: 6, background: "rgba(255,255,255,.04)", borderRadius: 10, padding: 10 }}>
+                          <span className="small">{people} signed up · {held} held by you · <b>{Math.max(0, seats - people - held)} left</b> (what people see)</span>
+                          {sel.d.status === "open" && (
+                            <ActionForm action={holdClassSpots} submitLabel="Hold spots">
+                              <input type="hidden" name="dateId" value={sel.d.id} />
+                              <input type="hidden" name="side" value={side} />
+                              <label className="field"><span>{side === "pro" ? "Professional seats to hold" : "Model spots to hold"}</span>
+                                <input name="count" type="number" min={0} max={seats} defaultValue={held} inputMode="numeric" style={{ maxWidth: 120 }} /></label>
+                              <span className="xs muted">They count as taken, so the class page shows fewer left. Type 0 to give them all back.</span>
+                            </ActionForm>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {people.filter((p) => p.h.side === side).length === 0 && <span className="small muted">Nobody yet.</span>}
                     {people.filter((p) => p.h.side === side).map((p) => {
                       const waiverOk = side === "pro" || !s.waiverOn || Boolean(p.w?.signedAt);

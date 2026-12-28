@@ -327,6 +327,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Hub: see what the team added", body: "The Hub and Schools & counselors now open with Added by the team: who added each school and counselor, newest first, so nobody contacts the same place twice.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-27-class-hold-spots", date: "2026-12-27",
+    audience: {
+      admin: { title: "Free classes: hold spots yourself", body: "Open a class, pick a date on the roster and type how many professional seats or model spots to hold. They count as taken, so everyone sees fewer left.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

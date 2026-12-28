@@ -2398,6 +2398,8 @@ export const classDates = pgTable("class_dates", {
   place: text("place"), // street address — shown only to people signed up
   proSeats: integer("pro_seats").notNull(),
   studentSeats: integer("student_seats").notNull(),
+  heldPro: integer("held_pro").notNull().default(0), // spots the owner holds by hand (2026-12-27) — count as taken
+  heldStudent: integer("held_student").notNull().default(0),
   status: text("status").notNull().default("open"), // open | cancelled | done
   cancelReason: text("cancel_reason"),
   createdAt: ts("created_at").notNull().defaultNow(),

@@ -51,7 +51,7 @@ export default async function FreeClassesList() {
           </div>
           <span className="xs muted">Students see: {s.studentTitle?.trim() || "— add a model call name"}</span>
           <span className="small muted">{dates[i].length ? `${dates[i].length} upcoming date${dates[i].length === 1 ? "" : "s"} · next ${dayLabel(dates[i][0].startsAt)}` : "No upcoming dates"}</span>
-          {dates[i].length > 0 && <span className="small">Signed up so far: {dates[i].reduce((n, d) => n + d.proTaken, 0)} professionals · {dates[i].reduce((n, d) => n + d.studentTaken, 0)} models{(() => { const sb = signups.filter((r) => r.seriesId === s.id && r.status === "standby").length; return sb ? ` · ${sb} on standby` : ""; })()}</span>}
+          {dates[i].length > 0 && <span className="small">Signed up so far: {dates[i].reduce((n, d) => n + d.proTaken - d.heldPro, 0)} professionals · {dates[i].reduce((n, d) => n + d.studentTaken - d.heldStudent, 0)} models{(() => { const h = dates[i].reduce((n, d) => n + d.heldPro + d.heldStudent, 0); return h ? ` · ${h} held by you` : ""; })()}{(() => { const sb = signups.filter((r) => r.seriesId === s.id && r.status === "standby").length; return sb ? ` · ${sb} on standby` : ""; })()}</span>}
           <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span className="small">Professionals: {host}{classPath(s, "pro")}</span><CopyText text={`${SITE_URL}${classPath(s, "pro")}`} label="Copy" />
           </div>

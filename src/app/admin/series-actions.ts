@@ -265,3 +265,36 @@ export async function emailSunday(_: FormState, form: FormData): Promise<FormSta
   await logActivity({ actorUserId: user.id, action: "free_class.emailed", targetType: "class_date", targetId: id, after: { subject, people: rows.length } });
   return { ok: `Sent to ${sent} of ${rows.length} signed-up ${rows.length === 1 ? "person" : "people"}.` };
 }
+
+/**
+ * Hold spots by hand (2026-12-27, owner: "hold 2 spots on a certain date… it will show on the other side how many is
+ * left"). Sets how many spots Nearest holds on one date for one side; they count as taken everywhere people sign up.
+ * 0 gives them all back. Never more than the seats left after the people already signed up.
+ */
+export async function holdClassSpots(_: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireMainOwner();
+  const id = s(form, "dateId", 40);
+  const side = s(form, "side", 10) === "pro" ? "pro" : "student";
+  const n = int(s(form, "count", 6) || "0");
+  if (!(n >= 0 && n <= 500)) return { error: "Type how many spots to hold (0 or more)." };
+  const d = await db.query.classDates.findFirst({ where: eq(classDates.id, id) });
+  if (!d) return { error: "That date isn't there anymore." };
+  if (d.status !== "open") return { error: "That date isn't open anymore." };
+  const k = (await dateCounts([d.id]))[d.id];
+  const seats = side === "pro" ? d.proSeats : d.studentSeats;
+  const people = side === "pro" ? k.people.pro : k.people.student;
+  const before = side === "pro" ? d.heldPro : d.heldStudent;
+  if (n + people > seats) return { error: `Only ${Math.max(0, seats - people)} ${side === "pro" ? "professional seats" : "model spots"} can be held — ${people} of ${seats} are already signed up. Add more seats to the date first if you need more.` };
+  // One statement: re-checks the people count at the moment of saving so a sign-up in between can't overfill the date.
+  const r = await db.execute<{ id: string }>(sql`update class_dates set ${side === "pro" ? sql`held_pro` : sql`held_student`} = ${n}
+    where id = ${d.id}::uuid and status = 'open'
+      and ${n} + (select count(*) from class_holds where date_id = ${d.id}::uuid and side = ${side} and status in ('held', 'ready', 'waiver', 'signed')) <= ${seats}
+    returning id`);
+  if (!r.rows.length) return { error: "Someone just signed up. Check the numbers and try again." };
+  await logActivity({ actorUserId: user.id, action: "free_class.spots_held", targetType: "class_date", targetId: d.id, before: { side, held: before }, after: { side, held: n } });
+  const series = await seriesById(d.seriesId);
+  refresh(series?.slug);
+  if (series?.studentSlug) revalidatePath(`/model-call/${series.studentSlug}`);
+  const left = seats - people - n;
+  return { ok: n === 0 ? `No spots held. ${left} left for ${side === "pro" ? "professionals" : "models"}.` : `Holding ${n}. ${left} left for ${side === "pro" ? "professionals" : "models"} — that's what everyone sees now.` };
+}

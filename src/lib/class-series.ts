@@ -176,13 +176,23 @@ export async function publishProblems(s: Series) {
 }
 
 /** Seats taken per Sunday and side (held + ready + signed). */
+/**
+ * Spots taken per date and side = people holding a seat + spots the owner holds by hand (held_pro / held_student,
+ * 2026-12-27). `held` is the owner's part on its own; `people` is everyone else.
+ */
 export async function dateCounts(dateIds: string[]) {
-  const out: Record<string, { pro: number; student: number }> = {};
-  for (const id of dateIds) out[id] = { pro: 0, student: 0 };
+  const out: Record<string, { pro: number; student: number; held: { pro: number; student: number }; people: { pro: number; student: number } }> = {};
+  for (const id of dateIds) out[id] = { pro: 0, student: 0, held: { pro: 0, student: 0 }, people: { pro: 0, student: 0 } };
   if (!dateIds.length) return out;
-  const r = await db.execute<{ date_id: string; side: string; n: number }>(sql`select date_id, side, count(*)::int as n from class_holds
-    where date_id in (${sql.join(dateIds.map((d) => sql`${d}::uuid`), sql`, `)}) and status in ${ACTIVE_SQL} group by date_id, side`);
-  for (const row of r.rows) if (out[row.date_id]) out[row.date_id][row.side === "pro" ? "pro" : "student"] = Number(row.n);
+  const list = sql.join(dateIds.map((d) => sql`${d}::uuid`), sql`, `);
+  const [r, h] = await Promise.all([
+    db.execute<{ date_id: string; side: string; n: number }>(sql`select date_id, side, count(*)::int as n from class_holds
+      where date_id in (${list}) and status in ${ACTIVE_SQL} group by date_id, side`),
+    db.execute<{ id: string; held_pro: number; held_student: number }>(sql`select id, held_pro, held_student from class_dates where id in (${list})`),
+  ]);
+  for (const row of r.rows) if (out[row.date_id]) out[row.date_id].people[row.side === "pro" ? "pro" : "student"] = Number(row.n);
+  for (const row of h.rows) if (out[row.id]) out[row.id].held = { pro: Number(row.held_pro) || 0, student: Number(row.held_student) || 0 };
+  for (const k of Object.values(out)) { k.pro = k.people.pro + k.held.pro; k.student = k.people.student + k.held.student; }
   return out;
 }
 
@@ -353,7 +363,8 @@ export async function createHold(o: { userId: string; side: Side; dateId: string
       }
     }
   }
-  const seats = o.side === "pro" ? d.proSeats : d.studentSeats;
+  // Spots the owner holds by hand count as taken (2026-12-27).
+  const seats = o.side === "pro" ? d.proSeats - (d.heldPro ?? 0) : d.studentSeats - (d.heldStudent ?? 0);
   const now = new Date();
   const status = o.signNow ? "signed" : o.readyNow ? "ready" : "held";
   const deadline = o.readyNow && !o.signNow ? new Date(now.getTime() + READY_HOURS * 3600_000) : null;
@@ -371,7 +382,7 @@ export async function createHold(o: { userId: string; side: Side; dateId: string
   const row = r.rows[0];
   if (!row) {
     const k = (await dateCounts([d.id]))[d.id];
-    if ((o.side === "pro" ? k.pro : k.student) >= seats) return { error: `${dayLabel(d.startsAt)} is full for ${o.side === "pro" ? "professionals" : "students"}. Pick another Sunday.`, full: "date" };
+    if ((o.side === "pro" ? k.people.pro : k.people.student) >= seats) return { error: `${dayLabel(d.startsAt)} is full for ${o.side === "pro" ? "professionals" : "students"}. Pick another Sunday.`, full: "date" };
     return { error: "Your city just filled up for this class. Join the waitlist and we'll email you if a spot opens.", full: "city", city: cityId ? { id: cityId, name: (await db.query.cities.findFirst({ where: eq(cities.id, cityId) }))?.name ?? "your city" } : undefined };
   }
   const title = titleFor(series, o.side);
