@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Nearest",
     short_name: "Nearest",
     description: "Find who's available near you.",
-    start_url: "/home",
+    start_url: "/go", // everyone to their own door; owners → Choose workspace (2026-12-27)
     scope: "/",
     display: "standalone",
     background_color: "#000000",

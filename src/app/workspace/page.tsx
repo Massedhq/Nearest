@@ -5,6 +5,7 @@ import { SignOutButton } from "@clerk/nextjs";
 import { db, professionalProfiles } from "@/db";
 import { Icon } from "@/components/Icon";
 import { getViewer, ensureOwner, destinationFor, displayName, initials } from "@/lib/viewer";
+import { isMainOwner } from "@/lib/admin";
 import { createOwnerBusiness } from "@/app/workspace-actions";
 
 export const metadata = { title: "Choose workspace" };
@@ -15,6 +16,7 @@ export default async function Workspace() {
   if (!viewer.admin || !viewer.user) redirect(await destinationFor(viewer));
   const u = viewer.user;
   const pro = await db.query.professionalProfiles.findFirst({ where: eq(professionalProfiles.userId, u.id) });
+  const main = await isMainOwner(u.id); // the Hub choice is the main owner's only (2026-12-27)
   return (
     <div className="scr">
       <div className="top"><span className="sp" /><div className="t" /><span className="sp" /></div>
@@ -24,6 +26,11 @@ export default async function Workspace() {
         <Link className="card" href="/admin" style={{ textDecoration: "none", padding: 22 }}>
           <div className="row"><span className="iconbtn"><Icon name="shield" /></span><div className="col g4 grow"><span className="h3">Nearest Administration</span><span className="muted small">Marketplace, people, bookings, money</span></div><Icon name="right" /></div>
         </Link>
+        {main && (
+          <Link className="card" href="/admin/hub" style={{ textDecoration: "none", padding: 22 }}>
+            <div className="row"><span className="iconbtn"><Icon name="school" /></span><div className="col g4 grow"><span className="h3">Nearest Hub</span><span className="muted small">Counselors Outreach Corner — schools, counselors and the team&apos;s list</span></div><Icon name="right" /></div>
+          </Link>
+        )}
         <Link className="card" href="/home" style={{ textDecoration: "none", padding: 22 }}>
           <div className="row"><span className="iconbtn"><Icon name="search" /></span><div className="col g4 grow"><span className="h3">Browse &amp; book</span><span className="small muted">Find professionals and book them as a customer</span></div><Icon name="right" /></div>
         </Link>

@@ -333,6 +333,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Free classes: hold spots yourself", body: "Open a class, pick a date on the roster and type how many professional seats or model spots to hold. They count as taken, so everyone sees fewer left.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-27-choose-workspace", date: "2026-12-27",
+    audience: {
+      admin: { title: "Signing in opens Choose workspace", body: "Signing in and the phone apps now open Choose workspace instead of your professional account. The main owner also sees Nearest Hub there.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

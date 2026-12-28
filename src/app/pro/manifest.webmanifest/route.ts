@@ -7,7 +7,7 @@ export function GET() {
       name: "Nearest Pro",
       short_name: "Nearest Pro",
       description: "Your Nearest business — calendar, clients and model calls.",
-      start_url: "/pro/home",
+      start_url: "/pro/start", // owners → Choose workspace, pros → their home (2026-12-27)
       scope: "/pro",
       display: "standalone",
       background_color: "#000000",
