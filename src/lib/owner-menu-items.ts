@@ -46,6 +46,8 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Professional Outreach", label: "Partner pages", icon: "link", href: "/admin/partners", mainOnly: true },
   { section: "Professional Outreach", label: "Learn at Nearest", icon: "school", href: "/admin/learn" },
   { section: "Professional Outreach", label: "Model Call Classes", icon: "school", href: "/admin/classes", mainOnly: true },
+  { section: "Marketplace Demo Profiles", label: "Demo profiles", icon: "users", href: "/admin/demo" },
+  { section: "Marketplace Demo Profiles", label: "Service requests", icon: "mail", href: "/admin/demo/requests" },
   { section: "Trending Styles", label: "Trending styles", icon: "bolt", href: "/admin/trending", mainOnly: true },
   { section: "Model & Professional Sign-Up", label: "Sign-up dashboard", icon: "school", href: "/admin/classroom", mainOnly: true },
   { section: "Model & Professional Sign-Up", label: "Free classes", icon: "school", href: "/admin/free-classes", mainOnly: true },
@@ -83,7 +85,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Help", label: "How it works", icon: "file", href: "/admin/guide" },
 ];
 
-export const SECTIONS = ["GRANTED Cards", "Model & Professional Sign-Up", "Trending Styles", "Links", "Target List", "Counselors Outreach Corner", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
+export const SECTIONS = ["GRANTED Cards", "Model & Professional Sign-Up", "Trending Styles", "Marketplace Demo Profiles", "Links", "Target List", "Counselors Outreach Corner", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
 
 /** What Kisses and Lakeesha start with (owner's list, 2026-11-26). Learn at Nearest is view-only for them. */
 export const SIMPLE_MENU = [

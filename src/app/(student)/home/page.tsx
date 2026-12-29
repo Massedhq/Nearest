@@ -20,6 +20,8 @@ import { fmtDate } from "@/lib/time";
 import { getViewer } from "@/lib/viewer";
 import { hiddenPros } from "@/lib/live-check";
 import { TrendingStrip } from "@/components/TrendingStrip";
+import { DemoResult } from "@/components/demo/DemoResult";
+import { publicDemos } from "@/lib/demo";
 import { trendingFor, stripOn } from "@/lib/trending";
 
 export const metadata = { title: "Explore" };
@@ -118,6 +120,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Fil
     ? svcName ? `No one offering ${svcName} ${whereText} yet` : `No ${proTitle(catRow.name)} ${whereText} yet`
     : f.q ? `No results for “${f.q}” ${whereText}` : null;
   const extraFilters = Boolean(f.today || f.after || f.under || f.asl);
+  // Marketplace Demo Profiles (2026-12-29): only AFTER every real professional, same category/search/area. They have no
+  // openings, after-school hours or ASL, so those filters show none.
+  const demos = f.today || f.after || f.asl || place?.kind === "none" ? [] : await publicDemos({
+    categoryId: catRow?.id ?? null, q: f.q || svcName || null, market: area?.market ?? null,
+    cityId: f.area === "city" ? area?.cityId ?? null : null, underCents: f.under ? 2500 : null,
+  }).catch(() => []);
 
   if (f.q || f.cat || f.svc || f.loc || f.today || f.after || f.under || f.asl) {
     const { q, area: _a, ...rest } = f;
@@ -249,6 +257,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Fil
           <>
             <h3 className="disp h3" style={{ marginTop: 6 }}>{closestLabel}</h3>
             {closest.map((p) => <ProResult key={p.userId} p={p} fav={favSet.has(p.userId)} />)}
+          </>
+        )}
+        {demos.length > 0 && (
+          <>
+            <div className="col" style={{ gap: 2, marginTop: 6 }}><h3 className="disp h3" style={{ margin: 0 }}>Sample profiles</h3><span className="xs muted">The kind of professionals coming to Nearest. Request a service to tell us what you want next.</span></div>
+            {demos.map((d) => <DemoResult key={d.id} d={d} />)}
           </>
         )}
       </div>

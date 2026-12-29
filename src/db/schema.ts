@@ -2483,6 +2483,43 @@ export const classroomEnrollments = pgTable("classroom_enrollments", {
 }, (t) => [uniqueIndex("classroom_enroll_user_kind_idx").on(t.userId, t.kind), uniqueIndex("classroom_enroll_guardian_idx").on(t.guardianTokenHash), index("classroom_enroll_kind_idx").on(t.kind, t.status)]);
 
 /** A model's class waiver — signed by the model (18+) or a parent/legal guardian (under 18). One per seat. */
+/* Marketplace Demo Profiles (2026-12-29, owner): sample professionals shown AFTER every real professional, labeled
+   "Sample profile". Their own tables — never users / professional_profiles — so they never count toward registrations,
+   capacity, bookings, revenue or ads, and they have no login, email, payments or notifications. */
+export const demoProfiles = pgTable("demo_profiles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  seedKey: text("seed_key"), // the first 50 are seeded once; null for profiles made by hand
+  displayName: text("display_name").notNull(),
+  businessName: text("business_name"),
+  photoUrl: text("photo_url"),
+  cityId: integer("city_id").references(() => cities.id),
+  categoryId: integer("category_id").references(() => categories.id),
+  bio: text("bio").notNull().default(""),
+  specialties: jsonb("specialties").$type<string[]>().notNull().default([]),
+  services: jsonb("services").$type<{ name: string; priceCents: number; minutes: number }[]>().notNull().default([]),
+  portfolio: jsonb("portfolio").$type<string[]>().notNull().default([]),
+  active: boolean("active").notNull().default(false),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("demo_profiles_seed_idx").on(t.seedKey), index("demo_profiles_active_idx").on(t.active)]);
+
+/** "Request This Service" on a sample profile — genuine interest, kept even if the sample profile is deleted. */
+export const demoRequests = pgTable("demo_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  demoId: uuid("demo_id").references(() => demoProfiles.id, { onDelete: "set null" }),
+  demoName: text("demo_name").notNull(),
+  categoryName: text("category_name"),
+  cityName: text("city_name"),
+  serviceName: text("service_name").notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  note: text("note"),
+  status: text("status").notNull().default("new"), // new | contacted | closed
+  ip: text("ip"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("demo_requests_created_idx").on(t.createdAt)]);
+
 /* Trending styles (2026-12-29, owner): styles the main owner adds from social media. They show in the moving
    "Trending now" strip next to the styles booked most this week (counted from bookings, nothing stored). */
 export const trendingStyles = pgTable("trending_styles", {

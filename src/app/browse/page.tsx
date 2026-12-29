@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ClassSeriesCard } from "@/components/class-series/ClassSeriesCard";
 import { ClassroomCard } from "@/components/classroom/ClassroomCard";
 import { TrendingStrip } from "@/components/TrendingStrip";
+import { DemoResult } from "@/components/demo/DemoResult";
+import { publicDemos } from "@/lib/demo";
 import { trendingFor, stripOn } from "@/lib/trending";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
@@ -28,6 +30,8 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
   const signUp = isPro ? "/pro/sign-up" : who === "student" ? "/sign-up" : "/join";
   const [pros, calls, trend] = await Promise.all([isPro ? Promise.resolve([]) : browsePros(who).catch(() => []), isPro ? Promise.resolve([]) : browseCalls(who).catch(() => []),
     isPro ? Promise.resolve([]) : stripOn().then((on) => (on ? trendingFor(who === "student" ? "student" : "public") : [])).catch(() => [])]);
+  // Marketplace Demo Profiles (2026-12-29): listed after every real professional, no prices here.
+  const demos = isPro ? [] : await publicDemos({ market: "DFW" }).catch(() => []);
   return (
     <div className="scr">
       <TopBar title="Browse" back="/" />
@@ -83,7 +87,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
 
         {/* Professional door (2026-12-25, owner): only the classes + sign up — no professionals list. */}
         {!isPro && <h2 className="disp h2" style={{ marginTop: 6 }}>Professionals</h2>}
-        {!isPro && pros.length === 0 && <p className="small muted p">No professionals to show here yet. Check back soon.</p>}
+        {!isPro && pros.length === 0 && demos.length === 0 && <p className="small muted p">No professionals to show here yet. Check back soon.</p>}
         {!isPro && pros.map((p) => {
           const initials = p.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
           return (
@@ -109,6 +113,12 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
             </div>
           );
         })}
+        {!isPro && demos.length > 0 && (
+          <>
+            <div className="col" style={{ gap: 2, marginTop: 6 }}><h3 className="disp h3" style={{ margin: 0 }}>Sample profiles</h3><span className="xs muted">The kind of professionals coming to Nearest. Request a service to tell us what you want next.</span></div>
+            {demos.map((d) => <DemoResult key={d.id} d={d} showPrice={false} />)}
+          </>
+        )}
       </div>
     </div>
   );

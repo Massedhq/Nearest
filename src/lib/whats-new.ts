@@ -360,6 +360,14 @@ export const UPDATES: Update[] = [
       admin: { title: "Trending Styles tab", body: "Add styles you see trending on Instagram, TikTok and more to the moving Trending now strip, take them down, or hide the strip.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-29-sample-profiles", date: "2026-12-29",
+    audience: {
+      student: { title: "Sample profiles", body: "Under the real professionals in Explore you may see Sample profiles. Tap Request This Service to tell us what you want near you.", href: "/guide" },
+      pro: { title: "Sample profiles", body: "Students may see labeled Sample profiles after every real professional. They can't be booked and never take your spot — you always show first.", href: "/pro/guide" },
+      admin: { title: "Marketplace Demo Profiles", body: "50 sample professionals are ready (inactive, no photos yet). Add photos, then activate them. Service requests from them are listed there too.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */
