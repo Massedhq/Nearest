@@ -13,7 +13,7 @@ const one = (v: unknown) => (typeof v === "string" ? v : "");
 
 /**
  * Nearest Classroom enrollment, steps 2–3 (step 1 = their Nearest account): details (filled in from the account,
- * no class date), then the Terms window (scroll to the end), then the agreement — three boxes, printed name,
+ * no class date), then the Terms window (scroll to the end), then the agreement — two boxes, printed name,
  * drawn signature and the separate photo & video consent. Under 18: the parent/guardian signs next.
  */
 export function ClassroomEnroll({ kind, prefill, terms, riskTitle, acks, mediaText, mediaNote, choices, minor, resign, editHref }: {
@@ -26,7 +26,7 @@ export function ClassroomEnroll({ kind, prefill, terms, riskTitle, acks, mediaTe
   const [days, setDays] = useState<string[]>(arr(prefill.prefs.days));
   const [length, setLength] = useState(one(prefill.prefs.length));
   const [exp, setExp] = useState(one(prefill.prefs.experience));
-  const [checks, setChecks] = useState([false, false, false]);
+  const [checks, setChecks] = useState(() => acks.map(() => false));
   const [media, setMedia] = useState(false);
   const [signed, setSigned] = useState(false);
   const [name, setName] = useState("");

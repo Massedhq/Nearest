@@ -5,7 +5,7 @@ import { ClassroomEnroll } from "@/components/classroom/ClassroomEnroll";
 import { startClassroom } from "@/app/classroom-actions";
 import { getViewer } from "@/lib/viewer";
 import {
-  isKind, kindAllowed, enrollmentFor, prefillFor, getTerms, isMinor, PRO_CARD, MODEL_CARD, NO_GUARANTEE, NO_GUARANTEE_PRO, ACKS, MEDIA_TEXT, MEDIA_NOTE, RISK_TITLE,
+  cardsShown, isKind, kindAllowed, enrollmentFor, prefillFor, getTerms, isMinor, PRO_CARD, MODEL_CARD, ACKS, MEDIA_TEXT, MEDIA_NOTE, RISK_TITLE,
   STYLE_CHOICES, LENGTH_CHOICES, EXPERIENCE_CHOICES, DAY_CHOICES, TRAVEL_CHOICES, SHIRT_SIZES,
 } from "@/lib/classroom";
 
@@ -26,6 +26,21 @@ export default async function ClassroomPage({ params, searchParams }: { params: 
   const user = viewer?.user ?? null;
   const card = kind === "pro" ? PRO_CARD : MODEL_CARD;
   const back = kind === "pro" ? "/browse?who=pro" : who === "public" ? "/browse?who=public" : "/browse?who=student";
+  // Hidden by the owner: new sign-ups see "not open right now"; people already enrolled can still open theirs.
+  const shown = (await cardsShown())[kind];
+  const mineAlready = user ? await enrollmentFor(user.id, kind) : null;
+  if (!shown && !(mineAlready && mineAlready.status !== "removed")) {
+    return (
+      <div className="scr">
+        <TopBar back={back} />
+        <div className="body" style={{ gap: 12 }}>
+          <span className="eyebrow">Nearest Classroom</span>
+          <h1 className="disp h2">{kind === "pro" ? "Free training sign-up isn't open right now" : "Model sign-up isn't open right now"}</h1>
+          <span className="small muted">Check back soon.</span>
+        </div>
+      </div>
+    );
+  }
 
   // Step 1 — their Nearest account (signed out).
   if (!user) {
@@ -56,7 +71,6 @@ export default async function ClassroomPage({ params, searchParams }: { params: 
             )}
             <Start kind={kind} who={who ?? "student"} go="signin" label="I already have an account — sign in" link />
           </div>
-          <span className="xs muted center">{kind === "pro" ? NO_GUARANTEE_PRO : NO_GUARANTEE}</span>
         </div>
       </div>
     );

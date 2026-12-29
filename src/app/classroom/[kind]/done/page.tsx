@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { TopBar } from "@/components/TopBar";
 import { resendClassroomGuardian } from "@/app/classroom-actions";
 import { getViewer } from "@/lib/viewer";
-import { isKind, enrollmentFor, getTerms, CONFIRM, EARLY_LINE, NO_GUARANTEE, NO_GUARANTEE_PRO } from "@/lib/classroom";
+import { isKind, enrollmentFor, getTerms, CONFIRM, EARLY_LINE} from "@/lib/classroom";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Nearest Classroom", robots: { index: false } };
@@ -44,7 +44,6 @@ export default async function ClassroomDone({ params, searchParams }: { params: 
             {e.termsVersion !== terms.version && <Link className="btn" href={`/classroom/${kind}?resign=1`}>Sign the updated Terms</Link>}
           </>
         )}
-        <span className="xs muted center">{kind === "pro" ? NO_GUARANTEE_PRO : NO_GUARANTEE}</span>
         <Link className="btn" href={home}>Go to my dashboard</Link>
         <Link className="link small center" href={`/classroom/agreement/${e.id}`}>View my signed agreement</Link>
       </div>

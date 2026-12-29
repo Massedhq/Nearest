@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { PRO_CARD, MODEL_CARD, NO_GUARANTEE, NO_GUARANTEE_PRO } from "@/lib/classroom";
+import { PRO_CARD, MODEL_CARD, cardsShown } from "@/lib/classroom";
 
 /**
  * Nearest Classroom cards (2026-12-28, owner wording) inside each front-page door's browse page:
  * I am a professional → Register for FREE Hands-On Training; I am a student / I am not a student → Become a Nearest Model.
  */
-export function ClassroomCard({ kind, who }: { kind: "pro" | "model"; who?: "student" | "public" }) {
+export async function ClassroomCard({ kind, who }: { kind: "pro" | "model"; who?: "student" | "public" }) {
+  // The owner can hide either card (Admin → Model & Professional Sign-Up → Show on the site).
+  if (!(await cardsShown())[kind]) return null;
   const href = kind === "pro" ? "/classroom/pro" : `/classroom/model?who=${who ?? "student"}`;
   if (kind === "pro") {
     return (
@@ -16,7 +18,6 @@ export function ClassroomCard({ kind, who }: { kind: "pro" | "model"; who?: "stu
         <span className="small">✓ {PRO_CARD.provided}</span>
         <span className="small">✓ {PRO_CARD.fees}</span>
         <Link className="btn" href={href}>{PRO_CARD.button}</Link>
-        <span className="xs muted">{NO_GUARANTEE_PRO}</span>
       </div>
     );
   }
@@ -27,7 +28,6 @@ export function ClassroomCard({ kind, who }: { kind: "pro" | "model"; who?: "stu
       <span className="small muted">{MODEL_CARD.body}</span>
       <div className="col" style={{ gap: 4 }}>{MODEL_CARD.points.map((p) => <span key={p} className="small">✓ {p}</span>)}</div>
       <Link className="btn" href={href}>{MODEL_CARD.button}</Link>
-      <span className="xs muted">{NO_GUARANTEE}</span>
     </div>
   );
 }

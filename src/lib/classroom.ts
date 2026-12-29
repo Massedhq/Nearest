@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { db, users, studentProfiles, professionalProfiles, schools, cities, categories, platformSettings, classroomEnrollments, classSeries, classHolds, classDates } from "@/db";
 import { inbox } from "./inbox";
@@ -34,8 +34,6 @@ export const MODEL_CARD = {
   points: ["Complimentary hairstyles", "No hidden costs", "No signup fees", "Hair included for designated model calls", "Open to students and nonstudents", "Verified students receive priority"],
   button: "Become a Model",
 };
-export const NO_GUARANTEE = "Enrollment does not guarantee immediate selection or a specific complimentary service.";
-export const NO_GUARANTEE_PRO = "Enrollment does not guarantee immediate selection or placement in a workshop.";
 export const CONFIRM = {
   pro: "You're officially enrolled in Nearest Classroom! You'll receive notifications when free hands-on training opportunities become available in your area.",
   model: "You're officially enrolled as a Nearest Model! You'll receive notifications when complimentary hairstyling opportunities become available in your area.",
@@ -44,7 +42,6 @@ export const EARLY_LINE = { pro: `Because you have an active Nearest account, yo
 export const ACKS = [
   "I have read and agree to the Nearest Terms and Conditions.",
   "I understand that participation is voluntary and acknowledge the inherent risks associated with beauty workshops and model calls.",
-  "I understand that enrollment does not guarantee immediate selection or placement in a workshop.",
 ];
 export const MEDIA_TEXT = {
   pro: "I agree to photos and video of me and my work at workshops being used by Nearest for promotion.",
@@ -58,7 +55,7 @@ export const DEFAULT_TERMS: Terms = {
   version: "2026-12-28",
   sections: [
     { title: "Who these terms are for", body: "These terms cover Nearest Classroom: free hands-on training workshops for professionals and complimentary model calls for models, run by Nearest, LLC. They add to the Nearest Terms you accepted when you created your Nearest account." },
-    { title: "Enrollment", body: "Enrollment is free. There are no enrollment fees, signup fees or hidden charges. Enrolling lets us notify you when workshops and model calls open in your area. Enrollment does not guarantee immediate selection, a specific workshop, a specific date or a specific complimentary service. Verified students receive priority for model opportunities." },
+    { title: "Enrollment", body: "Enrollment is free. There are no enrollment fees, signup fees or hidden charges. Enrolling lets us notify you when workshops and model calls open in your area. Verified students receive priority for model opportunities." },
     { title: RISK_TITLE, body: "Participation in Nearest Classroom workshops, hands-on training sessions and model calls is voluntary. Participants acknowledge that beauty-related activities may involve inherent risks, including but not limited to allergic reactions, skin or scalp irritation, hair damage, discomfort, burns, accidental injury and dissatisfaction with styling results.\n\nParticipants agree to disclose known allergies, sensitivities and relevant conditions before participating and to follow all applicable safety instructions.\n\nBy voluntarily participating, participants acknowledge and accept the inherent risks associated with these activities.\n\nTo the extent permitted by applicable law, participants agree to release Nearest and its representatives from claims arising from the inherent risks of voluntary participation.\n\nNothing in this agreement waives rights or liabilities that cannot lawfully be waived." },
     { title: "Participants under 18", body: "If you are under 18, a parent or legal guardian must read these terms and sign for you before your enrollment is complete. Your enrollment stays pending until they do." },
     { title: "Workshops, dates and early access", body: "When a workshop is published, enrolled participants with an active Nearest account get early access to register before it opens to the public. You choose your date on the workshop page. Seats are limited and each workshop's own details, schedule and rules apply." },
@@ -68,6 +65,18 @@ export const DEFAULT_TERMS: Terms = {
 };
 
 const TERMS_KEY = "classroom.terms";
+/* ── Show / hide the two sign-up cards on the site (2026-12-29, owner) ── */
+const SHOW_KEY = { pro: "classroom.show_pro", model: "classroom.show_model" } as const;
+/** Whether "Register for FREE Hands-On Training" (pro) and "Become a Nearest Model" (model) show on the site. Default: shown. */
+export async function cardsShown(): Promise<Record<Kind, boolean>> {
+  const rows = await db.query.platformSettings.findMany({ where: inArray(platformSettings.key, [SHOW_KEY.pro, SHOW_KEY.model]) });
+  const get = (k: string) => { const r = rows.find((x) => x.key === k); return r ? r.value !== false : true; };
+  return { pro: get(SHOW_KEY.pro), model: get(SHOW_KEY.model) };
+}
+export async function setCardShown(kind: Kind, on: boolean, userId: string) {
+  await db.insert(platformSettings).values({ key: SHOW_KEY[kind], value: on, updatedBy: userId }).onConflictDoUpdate({ target: platformSettings.key, set: { value: on, updatedBy: userId, updatedAt: new Date() } });
+}
+
 export async function getTerms(): Promise<Terms> {
   const r = await db.query.platformSettings.findFirst({ where: eq(platformSettings.key, TERMS_KEY) });
   const v = r?.value as Terms | undefined;
@@ -149,7 +158,7 @@ export function enrollProblem(i: EnrollInput, current: string) {
   if (!(SHIRT_SIZES as readonly string[]).includes(i.shirt)) return "Pick your t-shirt size.";
   if (i.kind === "model" && !i.allergies.trim()) return "Answer the allergies question (write \"None\" if you have none).";
   if (i.termsVersion !== current) return "The Terms were just updated. Read them again before you sign.";
-  if (!i.ackTerms || !i.ackRisk || !i.ackNoGuarantee) return "Tick all three boxes to agree.";
+  if (!i.ackTerms || !i.ackRisk) return "Tick both boxes to agree.";
   if (!i.mediaOk) return "The photo and video consent is required to take part in workshops.";
   if (i.printedName.trim().split(/\s+/).length < 2) return "Type your full legal name (first and last).";
   if (!/^data:image\/png;base64,[A-Za-z0-9+/=]{200,}$/.test(i.signature) || i.signature.length > 200_000) return "Sign in the signature box.";
@@ -221,7 +230,7 @@ export async function signAsGuardian(token: string, g: { name: string; relations
   if (!g.relationship.trim()) return { error: "Tell us your relationship to the student." };
   if (!/^\S+@\S+\.\S+$/.test(g.email.trim())) return { error: "Enter your email address." };
   if (g.phone.replace(/\D/g, "").length < 10) return { error: "Enter your phone number." };
-  if (!g.acks) return { error: "Tick all three boxes to agree." };
+  if (!g.acks) return { error: "Tick both boxes to agree." };
   if (!g.media) return { error: "The photo and video consent is required to take part in workshops." };
   if (g.printed.trim().split(/\s+/).length < 2) return { error: "Type your printed full legal name." };
   if (!/^data:image\/png;base64,[A-Za-z0-9+/=]{200,}$/.test(g.signature) || g.signature.length > 200_000) return { error: "Sign in the signature box." };

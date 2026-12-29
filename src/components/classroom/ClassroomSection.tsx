@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { classPath } from "@/lib/class-series";
-import { myClassroom, phaseOf, fmtWhen, PRO_CARD, MODEL_CARD, type Kind } from "@/lib/classroom";
+import { cardsShown, myClassroom, phaseOf, fmtWhen, PRO_CARD, MODEL_CARD, type Kind } from "@/lib/classroom";
 import { TZ } from "@/lib/time";
 
 const day = (d: Date) => d.toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric", year: "numeric" });
@@ -16,6 +16,7 @@ export async function ClassroomSection({ userId, kind }: { userId: string; kind:
   const side = kind === "pro" ? "pro" : "student";
   const card = kind === "pro" ? PRO_CARD : MODEL_CARD;
   if (!e) {
+    if (!(await cardsShown())[kind]) return null;
     return (
       <div id="classroom" className="card" style={{ gap: 8, border: "1px solid #3a3326" }}>
         <span className="eyebrow" style={{ color: "#E3C58A" }}>Nearest Classroom</span>

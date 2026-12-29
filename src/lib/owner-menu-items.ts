@@ -46,8 +46,8 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Professional Outreach", label: "Partner pages", icon: "link", href: "/admin/partners", mainOnly: true },
   { section: "Professional Outreach", label: "Learn at Nearest", icon: "school", href: "/admin/learn" },
   { section: "Professional Outreach", label: "Model Call Classes", icon: "school", href: "/admin/classes", mainOnly: true },
-  { section: "Professional Outreach", label: "Free classes", icon: "school", href: "/admin/free-classes", mainOnly: true },
-  { section: "Professional Outreach", label: "Nearest Classroom", icon: "school", href: "/admin/classroom", mainOnly: true },
+  { section: "Model & Professional Sign-Up", label: "Sign-up dashboard", icon: "school", href: "/admin/classroom", mainOnly: true },
+  { section: "Model & Professional Sign-Up", label: "Free classes", icon: "school", href: "/admin/free-classes", mainOnly: true },
   { section: "Professional Outreach", label: "Notifications", icon: "bell", href: "/admin/notifications" },
   { section: "Campaign Outreach", label: "Campaign Overview", icon: "chart", href: "/admin/co" },
   { section: "Campaign Outreach", label: "Campaign Management", icon: "flag", href: "/admin/co/campaigns" },
@@ -82,7 +82,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Help", label: "How it works", icon: "file", href: "/admin/guide" },
 ];
 
-export const SECTIONS = ["GRANTED Cards", "Links", "Target List", "Counselors Outreach Corner", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
+export const SECTIONS = ["GRANTED Cards", "Model & Professional Sign-Up", "Links", "Target List", "Counselors Outreach Corner", "Overview", "People", "Operations", "Professional Outreach", "Campaign Outreach", "Business", "Owner", "Help"];
 
 /** What Kisses and Lakeesha start with (owner's list, 2026-11-26). Learn at Nearest is view-only for them. */
 export const SIMPLE_MENU = [

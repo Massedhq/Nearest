@@ -33,7 +33,7 @@ export async function submitEnrollment(_: State, form: FormData): Promise<State>
   const h = await headers();
   const input: EnrollInput = {
     kind, zip: str(form, "zip", 10), styles: list(form, "styles"), length: str(form, "length", 30), experience: str(form, "experience", 30), days: list(form, "days"), travel: str(form, "travel", 30), shirt: str(form, "shirt", 5),
-    allergies: str(form, "allergies", 1000), ackTerms: form.get("ack1") === "on", ackRisk: form.get("ack2") === "on", ackNoGuarantee: form.get("ack3") === "on", mediaOk: form.get("media") === "on",
+    allergies: str(form, "allergies", 1000), ackTerms: form.get("ack1") === "on", ackRisk: form.get("ack2") === "on", ackNoGuarantee: true, mediaOk: form.get("media") === "on",
     printedName: str(form, "printedName", 120), signature: String(form.get("signature") ?? ""), termsVersion: str(form, "termsVersion", 40),
     ip: (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || null, userAgent: h.get("user-agent"),
   };
@@ -56,7 +56,7 @@ export async function guardianSignClassroom(_: State, form: FormData): Promise<S
   const h = await headers();
   const r = await signAsGuardian(str(form, "token", 60), {
     name: str(form, "name", 120), relationship: str(form, "relationship", 60), phone: str(form, "phone", 30), email: str(form, "email", 160), printed: str(form, "printedName", 120),
-    signature: String(form.get("signature") ?? ""), acks: form.get("ack1") === "on" && form.get("ack2") === "on" && form.get("ack3") === "on", media: form.get("media") === "on",
+    signature: String(form.get("signature") ?? ""), acks: form.get("ack1") === "on" && form.get("ack2") === "on", media: form.get("media") === "on",
     termsVersion: str(form, "termsVersion", 40), ip: (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || null,
   });
   if ("error" in r) return { error: r.error };

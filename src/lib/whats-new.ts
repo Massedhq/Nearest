@@ -347,6 +347,12 @@ export const UPDATES: Update[] = [
       admin: { title: "Nearest Classroom", body: "Professional and model enrollments, the Classroom Terms, early access dates on free classes and member notices are in Professional Outreach → Nearest Classroom.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-29-signup-tab", date: "2026-12-29",
+    audience: {
+      admin: { title: "Model & Professional Sign-Up tab", body: "Sign-ups and free classes now have their own menu tab. Hide or show the Free Training and Become a Model cards, and take classes offline, from one page.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

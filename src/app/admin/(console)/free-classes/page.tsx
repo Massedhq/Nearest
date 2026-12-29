@@ -27,7 +27,7 @@ export default async function FreeClassesList() {
   const when = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(d);
   return (
     <>
-      <AdminHead eyebrow="Professional Outreach" title="Free classes" />
+      <AdminHead eyebrow="Model & Professional Sign-Up" title="Free classes" />
       <div className="row" style={{ gap: 8 }}><Link className="btn" href="/admin/free-classes/new" style={{ width: "auto" }}>+ New free class</Link></div>
       <div className="card small" style={{ gap: 4 }}>
         <span>Set up a class, add as many dates as you want, preview it as students and pros see it, then tap <b>Publish live</b>. Each class gets its own link the moment you save it. People sign in or create their account the normal way, their seat is held until they&apos;re verified (or approved with their ID checked), then they have 24 hours to sign up. Models sign the waiver (a parent or guardian for under 18). Professionals also need an open First In spot in their city.</span>

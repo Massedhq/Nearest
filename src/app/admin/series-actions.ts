@@ -211,6 +211,7 @@ export async function unpublishClass(form: FormData) {
   await db.update(classSeries).set({ status: "draft", updatedAt: new Date() }).where(eq(classSeries.id, c.id));
   await logActivity({ actorUserId: user.id, action: "free_class.unpublished", targetType: "class_series", targetId: c.slug, before: c.status, after: "draft" });
   refresh(c.slug);
+  if (s(form, "back", 40) === "signups") redirect(`/admin/classroom?msg=${encodeURIComponent(`${c.title} was taken offline — it no longer shows anywhere.`)}`);
   redirect(`/admin/free-classes/${c.id}`);
 }
 

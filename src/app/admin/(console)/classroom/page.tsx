@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { AdminHead } from "@/components/AdminHead";
 import { requireMainOwner } from "@/lib/admin";
-import { adminEnrollments, adminCounts, filterChoices, readAdminFilters, shirtOf, listOf, getTerms, type Kind } from "@/lib/classroom";
+import { adminEnrollments, adminCounts, filterChoices, readAdminFilters, shirtOf, listOf, getTerms, cardsShown, type Kind } from "@/lib/classroom";
+import { allSeries } from "@/lib/class-series";
+import { setClassroomCard } from "@/app/admin/classroom-actions";
+import { unpublishClass } from "@/app/admin/series-actions";
 import { TZ } from "@/lib/time";
 
 export const metadata = { title: "Nearest Classroom" };
@@ -16,7 +19,8 @@ export default async function ClassroomAdmin({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const kind: Kind = sp.tab === "model" ? "model" : "pro";
   const f = readAdminFilters(sp);
-  const [{ rows, termsVersion }, counts, choices, terms] = await Promise.all([adminEnrollments(kind, f), adminCounts(), filterChoices(), getTerms()]);
+  const [{ rows, termsVersion }, counts, choices, terms, shown, classes] = await Promise.all([adminEnrollments(kind, f), adminCounts(), filterChoices(), getTerms(), cardsShown(), allSeries()]);
+  const msg = typeof sp.msg === "string" ? sp.msg : "";
   const qs = new URLSearchParams(Object.entries({ ...f, tab: kind }).filter(([, v]) => v) as [string, string][]).toString();
   const sel = (name: keyof typeof f, opts: [string, string][], label: string) => (
     <label className="field" style={{ minWidth: 150 }}><span>{label}</span>
@@ -24,7 +28,35 @@ export default async function ClassroomAdmin({ searchParams }: { searchParams: P
   );
   return (
     <>
-      <AdminHead eyebrow="Professional Outreach" title="Nearest Classroom" right={<Link className="btn ghost sm" style={{ width: "auto" }} href="/admin/classroom/terms">Terms &amp; Conditions · v{terms.version}</Link>} />
+      <AdminHead eyebrow="Model & Professional Sign-Up" title="Sign-up dashboard" right={<Link className="btn ghost sm" style={{ width: "auto" }} href="/admin/classroom/terms">Terms &amp; Conditions · v{terms.version}</Link>} />
+      {msg && <div className="card ok small" style={{ marginBottom: 12 }}><span>{msg}</span></div>}
+      {/* 2026-12-29, owner: one place to hide the sign-up cards and take classes offline. */}
+      <div className="acols" style={{ marginBottom: 16 }}>
+        <div className="card" style={{ gap: 10 }}>
+          <span className="eyebrow">Show on the site</span>
+          {(["pro", "model"] as const).map((k) => (
+            <div key={k} className="row between" style={{ gap: 10, alignItems: "center", borderTop: "1px solid #1C1C1F", paddingTop: 8 }}>
+              <span className="small"><b>{k === "pro" ? "Register for FREE Hands-On Training" : "Become a Nearest Model"}</b><br /><span className="xs muted">{k === "pro" ? "I am a professional" : "I am a student · I am not a student"} · {shown[k] ? "Showing" : "Hidden"}</span></span>
+              <form action={setClassroomCard}><input type="hidden" name="kind" value={k} /><input type="hidden" name="on" value={shown[k] ? "0" : "1"} />
+                <button className={shown[k] ? "btn ghost sm" : "btn sm"} style={{ width: "auto" }}>{shown[k] ? "Hide it" : "Show it"}</button></form>
+            </div>
+          ))}
+          <span className="xs muted">Hiding a card takes it off the site and stops new sign-ups. People already enrolled keep their enrollment.</span>
+        </div>
+        <div className="card" style={{ gap: 10 }}>
+          <div className="row between"><span className="eyebrow">Classes</span><Link className="link small" href="/admin/free-classes/new">+ New free class</Link></div>
+          {classes.length === 0 && <span className="small muted">No classes yet.</span>}
+          {classes.map((c) => (
+            <div key={c.id} className="row between" style={{ gap: 10, alignItems: "center", borderTop: "1px solid #1C1C1F", paddingTop: 8 }}>
+              <span className="small"><b>{c.title}</b><br /><span className="xs muted">{c.status === "published" ? "Live — showing" : "Offline — not showing"}</span></span>
+              <span className="row" style={{ gap: 8, alignItems: "center" }}>
+                {c.status === "published" && <form action={unpublishClass}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="back" value="signups" /><button className="btn ghost sm" style={{ width: "auto" }}>Take it offline</button></form>}
+                <Link className="link small" href={`/admin/free-classes/${c.id}`}>{c.status === "published" ? "Manage" : "Manage / publish"}</Link>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
       <div className="kpis" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginBottom: 16 }}>
         <Kpi n={counts.pro} l="Professionals enrolled" /><Kpi n={counts.model} l="Models enrolled" /><Kpi n={counts.students} l="Verified students (models)" /><Kpi n={counts.pending} l="Waiting for guardian" /><Kpi n={counts.old} l="On older Terms" />
       </div>

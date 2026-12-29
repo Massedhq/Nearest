@@ -6,7 +6,7 @@ import { db, classroomEnrollments } from "@/db";
 import { requireMainOwner } from "@/lib/admin";
 import { logActivity } from "@/lib/log";
 import { inbox } from "@/lib/inbox";
-import { saveTerms, sendGuardianLink, getTerms } from "@/lib/classroom";
+import { saveTerms, sendGuardianLink, getTerms, setCardShown, isKind } from "@/lib/classroom";
 
 /* Admin → Nearest Classroom (main owner only, every action logged). */
 
@@ -64,4 +64,17 @@ export async function saveClassroomTerms(form: FormData) {
   const rows = await db.select({ userId: classroomEnrollments.userId, kind: classroomEnrollments.kind }).from(classroomEnrollments).where(and(eq(classroomEnrollments.status, "active")));
   for (const x of rows) await inbox(x.userId, { kind: "classroom", title: "The Nearest Classroom Terms were updated", body: "Read and sign the new version before your next workshop.", href: `/classroom/${x.kind}?resign=1` }).catch(() => null);
   redirect(`/admin/classroom/terms?msg=${encodeURIComponent(`Saved as version ${r.after}. ${rows.length} enrolled member${rows.length === 1 ? "" : "s"} asked to sign it.`)}`);
+}
+
+/** Show / hide "Register for FREE Hands-On Training" (pro) or "Become a Nearest Model" (model) on the site. */
+export async function setClassroomCard(form: FormData) {
+  const { user } = await requireMainOwner();
+  const kind = String(form.get("kind") ?? "");
+  if (!isKind(kind)) redirect("/admin/classroom");
+  const on = form.get("on") === "1";
+  await setCardShown(kind, on, user.id);
+  await logActivity({ actorUserId: user.id, action: "classroom.card_shown", targetType: "classroom_card", targetId: kind, after: on });
+  revalidatePath("/browse");
+  const name = kind === "pro" ? "Register for FREE Hands-On Training" : "Become a Nearest Model";
+  redirect(`/admin/classroom?msg=${encodeURIComponent(on ? `${name} is showing on the site again.` : `${name} is hidden — it no longer shows anywhere. People already enrolled keep their enrollment.`)}`);
 }
