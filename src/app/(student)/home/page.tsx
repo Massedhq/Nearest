@@ -19,6 +19,8 @@ import { studentSuspendedUntil, SUSPENSION_TEXT } from "@/lib/enforcement";
 import { fmtDate } from "@/lib/time";
 import { getViewer } from "@/lib/viewer";
 import { hiddenPros } from "@/lib/live-check";
+import { TrendingStrip } from "@/components/TrendingStrip";
+import { trendingFor, stripOn } from "@/lib/trending";
 
 export const metadata = { title: "Explore" };
 
@@ -163,6 +165,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Fil
         )}
         <p className="eyebrow p">Hi, {user.firstName}</p>
         <h1 className="disp h1">What do you need?</h1>
+        {/* Trending now (2026-12-29, owner) — booked-most styles + the owner's social media picks. */}
+        <TrendingStrip items={await stripOn().then((on) => (on ? trendingFor(user.accountType === "customer" ? "public" : "student") : [])).catch(() => [])} />
         <Link className="card pearl" href="/model-calls?area=all" style={{ textDecoration: "none", padding: 22, gap: 6 }}>
           <div className="row between"><span className="disp h1">Model Calls</span><Icon name="right" /></div>
           <span className="small b">{callCount > 0 ? `${callCount} Model Call${callCount === 1 ? "" : "s"} open in all areas` : "No open Model Calls right now — check back soon"}</span>

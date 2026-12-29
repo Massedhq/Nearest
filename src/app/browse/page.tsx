@@ -2,6 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ClassSeriesCard } from "@/components/class-series/ClassSeriesCard";
 import { ClassroomCard } from "@/components/classroom/ClassroomCard";
+import { TrendingStrip } from "@/components/TrendingStrip";
+import { trendingFor, stripOn } from "@/lib/trending";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { TopBar } from "@/components/TopBar";
@@ -24,7 +26,8 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
   const isPro = rawWho === "pro";
   const who = browseWho(rawWho);
   const signUp = isPro ? "/pro/sign-up" : who === "student" ? "/sign-up" : "/join";
-  const [pros, calls] = await Promise.all([isPro ? Promise.resolve([]) : browsePros(who).catch(() => []), isPro ? Promise.resolve([]) : browseCalls(who).catch(() => [])]);
+  const [pros, calls, trend] = await Promise.all([isPro ? Promise.resolve([]) : browsePros(who).catch(() => []), isPro ? Promise.resolve([]) : browseCalls(who).catch(() => []),
+    isPro ? Promise.resolve([]) : stripOn().then((on) => (on ? trendingFor(who === "student" ? "student" : "public") : [])).catch(() => [])]);
   return (
     <div className="scr">
       <TopBar title="Browse" back="/" />
@@ -37,6 +40,8 @@ export default async function Browse({ searchParams }: { searchParams: Promise<{
         </div>
 
         {/* Nearest Classroom (2026-12-28, owner): each door has its own card — professionals: free training; students and non-students: Become a Nearest Model. */}
+        {/* Trending now (2026-12-29, owner) — booked-most styles + the owner's social media picks. */}
+        {!isPro && <TrendingStrip items={trend} bookHref={signUp} bookLabel="Create an account to book" />}
         <ClassroomCard kind={isPro ? "pro" : "model"} who={who === "student" ? "student" : "public"} />
 
         {calls.length > 0 && (

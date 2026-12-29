@@ -2483,6 +2483,24 @@ export const classroomEnrollments = pgTable("classroom_enrollments", {
 }, (t) => [uniqueIndex("classroom_enroll_user_kind_idx").on(t.userId, t.kind), uniqueIndex("classroom_enroll_guardian_idx").on(t.guardianTokenHash), index("classroom_enroll_kind_idx").on(t.kind, t.status)]);
 
 /** A model's class waiver — signed by the model (18+) or a parent/legal guardian (under 18). One per seat. */
+/* Trending styles (2026-12-29, owner): styles the main owner adds from social media. They show in the moving
+   "Trending now" strip next to the styles booked most this week (counted from bookings, nothing stored). */
+export const trendingStyles = pgTable("trending_styles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  categoryId: integer("category_id").references(() => categories.id),
+  photoUrl: text("photo_url").notNull(),
+  source: text("source").notNull().default("instagram"), // instagram | tiktok | pinterest | facebook | other
+  postUrl: text("post_url"), // private — only the owner sees it
+  showUntil: ts("show_until"), // null = until taken down
+  active: boolean("active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+  permissionAt: ts("permission_at").notNull(),
+  addedBy: uuid("added_by").references(() => users.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("trending_styles_active_idx").on(t.active)]);
+
 export const classWaivers = pgTable("class_waivers", {
   id: uuid("id").primaryKey().defaultRandom(),
   holdId: uuid("hold_id").notNull().references(() => classHolds.id, { onDelete: "cascade" }),

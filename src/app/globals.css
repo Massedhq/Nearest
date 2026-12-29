@@ -410,3 +410,31 @@ html:has(.co) .powered a{color:#6B665E}
 .co .cotabs{display:flex;gap:6px;flex-wrap:wrap}
 .co .cotab{font:700 13px var(--font-body),sans-serif;border-radius:999px;padding:8px 14px;border:1px solid #9FB5A6;background:#fff;color:#10271D;cursor:pointer;text-align:left}
 .co .cotab.on{background:#10271D;color:#fff;border-color:#10271D}
+
+/* Trending now strip (2026-12-29, owner mockup) — slides right to left, pauses on touch */
+.trend{display:flex;flex-direction:column;gap:10px;margin:0 -22px}
+.trend-h{padding:0 22px}
+.trend-live{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#E3C58A;font-weight:700}
+.trend-live i{width:7px;height:7px;border-radius:4px;background:#E3C58A;animation:trendPulse 1.6s infinite}
+@keyframes trendPulse{0%,100%{opacity:1}50%{opacity:.25}}
+.trend-m{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);touch-action:pan-y}
+.trend-t{display:flex;gap:10px;width:max-content;padding-left:22px;animation:trendSlide 40s linear infinite}
+@keyframes trendSlide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.trend-t{animation:none}.trend-m{overflow-x:auto;touch-action:auto}}
+.trend-tile{width:132px;flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.trend-ph{width:132px;height:176px;border-radius:16px;overflow:hidden;position:relative;background:#111;display:block;margin-bottom:6px}
+.trend-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.trend-rank{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.62);backdrop-filter:blur(6px);border-radius:999px;font-size:10.5px;font-weight:800;padding:3px 8px;color:#ECE8E1}
+.trend-up{position:absolute;top:8px;right:8px;background:#E3C58A;color:#000;border-radius:999px;font-size:10px;font-weight:800;padding:3px 7px}
+.trend-soc{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(0,0,0,.66);backdrop-filter:blur(6px);border-radius:10px;font-size:10px;font-weight:700;padding:4px 7px;color:#ECE8E1}
+.trend-n{font-size:13px;font-weight:700;line-height:1.2}
+.trend-s{font-size:11.5px;color:#9a958d}
+.trend-dim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:80;display:flex;align-items:flex-end;justify-content:center}
+.trend-sheet{width:100%;max-width:480px;max-height:88svh;overflow-y:auto;background:#0B0B0D;border-radius:24px 24px 0 0;border-top:1px solid #26262a;padding:12px 18px 26px;color:#ECE8E1}
+@media (min-width:700px){.trend-dim{align-items:center}.trend-sheet{border-radius:24px;border:1px solid #26262a}}
+.trend-grab{width:40px;height:4px;border-radius:2px;background:#3a3a3e}
+.trend-hero{height:240px;border-radius:18px;overflow:hidden;position:relative}
+.trend-hero img{width:100%;height:100%;object-fit:cover;display:block}
+.trend-tag{position:absolute;left:12px;bottom:12px;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);border-radius:999px;padding:5px 10px;font-size:11.5px;font-weight:700}
+.trend-stat{flex:1;background:#111114;border:1px solid #1F1F22;border-radius:14px;padding:9px 10px;display:flex;flex-direction:column}
+.trend-stat b{font-family:'Bodoni Moda',Georgia,serif;font-size:20px;font-weight:500}

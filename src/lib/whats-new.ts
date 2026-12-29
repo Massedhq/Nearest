@@ -353,6 +353,13 @@ export const UPDATES: Update[] = [
       admin: { title: "Model & Professional Sign-Up tab", body: "Sign-ups and free classes now have their own menu tab. Hide or show the Free Training and Become a Model cards, and take classes offline, from one page.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-29-trending-now", date: "2026-12-29",
+    audience: {
+      student: { title: "Trending now", body: "The top of Explore now shows the styles everyone's booking this week and what's trending on social media. Tap one to see who does it.", href: "/guide" },
+      admin: { title: "Trending Styles tab", body: "Add styles you see trending on Instagram, TikTok and more to the moving Trending now strip, take them down, or hide the strip.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */
