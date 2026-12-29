@@ -11,6 +11,7 @@ type Initial = {
   categoryIds: number[]; categoryId: number | null; cityMode: "all" | "some"; cities: string; citiesState?: string; photos: string[]; videoUrl: string;
   sponsored: boolean; included: string; studentIncluded: string; afterClass: string; waiverOn: boolean; showInModelCalls: boolean; eligibility: string;
   bagItems: { name: string; qty: number }[]; bagPrice: string; bagCount: string; bagOn: boolean; dates: DateRow[];
+  earlyAccessAt?: string; publicAt?: string;
 };
 
 const NEW_DATE: DateRow = { day: "", checkin: "16:00", start: "17:00", end: "19:00", city: "", state: "TX", place: "", pro: "25", stu: "25" };
@@ -209,6 +210,15 @@ export function ClassSetupForm({ userId, initial, categories }: { userId: string
         ))}
         <button type="button" className="btn ghost sm" style={{ width: "auto", alignSelf: "flex-start" }} onClick={() => setDates((ds) => [...ds, { ...(ds[ds.length - 1] ?? NEW_DATE), id: undefined, day: "", taken: undefined, signedUp: undefined, locked: false }])}>+ Add another date</button>
         <span className="xs muted">Removing a date takes effect when you tap Save.</span>
+      </div>
+
+      <div className="card" style={{ gap: 10 }}>
+        <span className="eyebrow">Nearest Classroom early access</span>
+        <span className="xs muted">Enrolled Nearest Classroom members can register from &quot;Early access opens&quot;; everyone else from &quot;Public registration opens&quot; (Texas time). Leave both empty to open to everyone as soon as it&apos;s live. Public left empty = {7} days after early access.</span>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <label className="field" style={{ flex: 1, minWidth: 200 }}><span>Early access opens</span><input type="datetime-local" name="earlyAccessAt" defaultValue={initial.earlyAccessAt ?? ""} /></label>
+          <label className="field" style={{ flex: 1, minWidth: 200 }}><span>Public registration opens</span><input type="datetime-local" name="publicAt" defaultValue={initial.publicAt ?? ""} /></label>
+        </div>
       </div>
 
       <div className="card" style={{ gap: 10 }}>

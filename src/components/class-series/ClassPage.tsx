@@ -62,7 +62,13 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
   const dateList = dates.map((d) => ({ id: d.id, label: dayLabel(d.startsAt).replace(/^\w+, /, ""), proLeft: d.proLeft, studentLeft: d.studentLeft, proSeats: d.proSeats, studentSeats: d.studentSeats }));
   const waiver = active && active.h.side === "student" ? await waiverFor(active.h.id) : null;
   let minor = false, guardianEmail: string | null = null;
-  if (user && mine === "student" && series.waiverOn) {
+  // Nearest Classroom (2026-12-28): a signed model enrollment stands in for this class's waiver.
+  const room = user && mine === "student" && series.waiverOn ? await (await import("@/lib/classroom")).classroomWaiver(user.id) : null;
+  // Early access: before public registration, only enrolled members on this side can register.
+  const { phaseOf, fmtWhen } = await import("@/lib/classroom");
+  const phase = phaseOf(series);
+  const member = user && mine ? (await (await import("@/lib/classroom")).enrollmentFor(user.id, mine === "pro" ? "pro" : "model"))?.status === "active" : false;
+  if (user && mine === "student" && series.waiverOn && !room) {
     const { needsGuardian } = await import("@/lib/guardian");
     minor = needsGuardian(user);
     if (minor) guardianEmail = (await db.query.studentProfiles.findFirst({ where: eq(studentProfiles.userId, user.id) }))?.guardianEmail ?? null;
@@ -159,8 +165,9 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
               <Countdown until={(active.h.deadlineAt ?? new Date()).toISOString()} />
               <span className="xs muted">If you don&apos;t sign up in time, your spot is released. You can register again if spots are open.</span>
             </div>
+            {active.h.side === "student" && series.waiverOn && room && <div className="card ok small" style={{ gap: 4 }}><span className="b">Your Nearest Classroom agreement is on file</span><span className="muted">You signed it when you enrolled as a Nearest Model{room.guardianSignedAt ? " (with your parent or guardian)" : ""} — nothing more to sign.</span></div>}
             <ClassSignUp holdId={active.h.id} bag={active.h.side === "pro" ? bag : null}
-              waiver={active.h.side === "student" && series.waiverOn && !minor ? <WaiverFields signer="self" /> : undefined}
+              waiver={active.h.side === "student" && series.waiverOn && !room && !minor ? <WaiverFields signer="self" /> : undefined}
               guardianEmail={active.h.side === "student" && series.waiverOn && minor ? guardianEmail ?? "your parent or guardian" : null} />
           </div>
         )}
@@ -211,6 +218,15 @@ export async function ClassPage({ series, q, preview, door }: { series: Series; 
           <div className="card bad" style={{ gap: 6 }}><span className="b">{dayLabel(hold.d.startsAt)} was cancelled</span><span className="small muted">We&apos;re sorry. Pick another date — your account stays ready.</span></div>
         )}
 
+        {open && !active && phase !== "open" && (
+          <div className="card warn small" style={{ gap: 4 }}>
+            <span className="b">{phase === "soon" ? "Registration opens soon" : member ? "You have early access" : "Early access for Nearest Classroom members"}</span>
+            <span className="muted">{phase === "soon"
+              ? `Nearest Classroom members can register from ${fmtWhen(series.earlyAccessAt!)}${series.publicAt ? `, everyone from ${fmtWhen(series.publicAt)}` : ""}.`
+              : member ? `You can register now. It opens to everyone ${fmtWhen(series.publicAt!)}.` : `Right now only enrolled members can register. It opens to everyone ${fmtWhen(series.publicAt!)}.`}</span>
+            {!member && !preview && <Link className="link small" href={stu ? "/classroom/model" : "/classroom/pro"}>{stu ? "Become a Nearest Model — free" : "Register for free training"}</Link>}
+          </div>
+        )}
         {open && !active && user && mine === "student" && modelProblem(series, user.accountType) && (
           <div className="card warn small"><span>{modelProblem(series, user.accountType)}</span></div>
         )}

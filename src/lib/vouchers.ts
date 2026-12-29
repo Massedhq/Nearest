@@ -210,6 +210,9 @@ export async function afterStudentCreated(userId: string): Promise<string> {
     // Registered for the free class (The Fluffy Ponytail, 2026-12-25): hold their seat first, then normal verification.
     const cls = await (await import("./class-series")).classAfterAccount().catch(() => null);
     if (cls) return cls;
+    // Enrolling in Nearest Classroom (2026-12-28): back to finish the enrollment.
+    const room = await (await import("./classroom")).classroomAfterAccount().catch(() => null);
+    if (room) return room;
     // Scanned a GRANTED Gold Card (the card's QR or a store's QR): verification comes next, then back to the card.
     const { currentPass } = await import("./pass-cards");
     const g = await currentPass().catch(() => null);

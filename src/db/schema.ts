@@ -2376,6 +2376,8 @@ export const classSeries = pgTable("class_series", {
   studentIncluded: jsonb("student_included").$type<string[]>(), // What's included — students (null = STUDENT_INCLUDED)
   afterClass: text("after_class"), // what happens after class (photos, lineup, video)
   waiverOn: boolean("waiver_on").notNull().default(true), // every model signs a waiver (a parent/guardian for under 18)
+  earlyAccessAt: ts("early_access_at"), // Nearest Classroom (2026-12-28): enrolled account holders may register from here…
+  publicAt: ts("public_at"), // …and everyone else from here (null = open as soon as it is published)
   publishedAt: ts("published_at"),
   showInModelCalls: boolean("show_in_model_calls").notNull().default(true),
   bagItems: jsonb("bag_items").$type<{ name: string; qty: number }[]>().notNull().default([]),
@@ -2436,6 +2438,49 @@ export const classHolds = pgTable("class_holds", {
   confirmedVia: text("confirmed_via"), // standby → confirmed by: student | pro | open (a spot opened 7 days before)
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("class_holds_date_user_idx").on(t.dateId, t.userId), uniqueIndex("class_holds_invite_code_idx").on(t.inviteCode), index("class_holds_invited_by_idx").on(t.invitedByHoldId)]);
+
+/**
+ * Nearest Classroom enrollment (2026-12-28, owner spec): one row per person per side — "pro" (free hands-on training)
+ * or "model". Signed once with the Classroom Terms (scroll-to-read, printed name + drawn signature); under 18 the
+ * parent/guardian signs too (status pending_guardian until then). Picking a class date still happens on each class.
+ */
+export const classroomEnrollments = pgTable("classroom_enrollments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // pro | model
+  status: text("status").notNull().default("active"), // pending_guardian | active | paused | removed
+  cityId: integer("city_id"),
+  zip: text("zip"),
+  categoryId: integer("category_id"), // professionals: main service
+  prefs: jsonb("prefs").$type<Record<string, string | string[]>>().notNull().default({}),
+  allergies: text("allergies"),
+  termsVersion: text("terms_version").notNull(),
+  printedName: text("printed_name").notNull(),
+  signature: text("signature").notNull(), // the drawn signature (PNG data URL, small)
+  signedAt: ts("signed_at").notNull(),
+  ackTerms: boolean("ack_terms").notNull().default(false),
+  ackRisk: boolean("ack_risk").notNull().default(false),
+  ackNoGuarantee: boolean("ack_no_guarantee").notNull().default(false),
+  mediaOk: boolean("media_ok").notNull().default(false), // separate photo & video consent
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  guardianEmail: text("guardian_email"),
+  guardianTokenHash: text("guardian_token_hash"),
+  guardianSentAt: ts("guardian_sent_at"),
+  guardianName: text("guardian_name"),
+  guardianRelationship: text("guardian_relationship"),
+  guardianPhone: text("guardian_phone"),
+  guardianSignerEmail: text("guardian_signer_email"),
+  guardianPrinted: text("guardian_printed"),
+  guardianSignature: text("guardian_signature"),
+  guardianSignedAt: ts("guardian_signed_at"),
+  guardianIp: text("guardian_ip"),
+  /** Earlier signed versions (a re-sign of updated Terms moves the old signature here — never deleted). */
+  history: jsonb("history").$type<Record<string, unknown>[]>().notNull().default([]),
+  statusNote: text("status_note"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("classroom_enroll_user_kind_idx").on(t.userId, t.kind), uniqueIndex("classroom_enroll_guardian_idx").on(t.guardianTokenHash), index("classroom_enroll_kind_idx").on(t.kind, t.status)]);
 
 /** A model's class waiver — signed by the model (18+) or a parent/legal guardian (under 18). One per seat. */
 export const classWaivers = pgTable("class_waivers", {

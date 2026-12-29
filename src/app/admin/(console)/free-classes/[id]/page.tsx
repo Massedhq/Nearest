@@ -9,7 +9,8 @@ import { ClassSetupForm } from "@/components/class-series/ClassSetupForm";
 import { requireMainOwner } from "@/lib/admin";
 import { seriesById, dateCounts, roster, citiesFilling, bagsSold, hairCategoryId, dayLabel, classPath, publishProblems, checkinOf, ELIGIBILITY, eligibilityOf } from "@/lib/class-series";
 import { activeCategories, setupInitial } from "@/lib/class-setup";
-import { publishClass, unpublishClass, cancelClassDate, releaseHold, refundBagAction, emailSunday, checkInAction, resendWaiverAdmin, holdClassSpots } from "@/app/admin/series-actions";
+import { publishClass, unpublishClass, cancelClassDate, releaseHold, refundBagAction, emailSunday, checkInAction, resendWaiverAdmin, holdClassSpots, notifyClassroomMembers } from "@/app/admin/series-actions";
+import { phaseOf, fmtWhen } from "@/lib/classroom";
 import { SITE_URL } from "@/lib/public/site";
 import { fmtTime, money } from "@/lib/time";
 
@@ -20,7 +21,7 @@ const STATUS: Record<string, string> = { held: "Held — waiting on verification
 const VIA: Record<string, string> = { student: "confirmed — brought a student", pro: "confirmed — brought a hairstylist", open: "confirmed — open spot (7 days before)" };
 
 /** Main owner: one free class — set it up, preview, Publish live, and each date's roster (waivers + check-in). */
-export default async function FreeClassAdmin({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ date?: string; err?: string; live?: string; saved?: string }> }) {
+export default async function FreeClassAdmin({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ date?: string; err?: string; live?: string; saved?: string; notified?: string }> }) {
   const { user } = await requireMainOwner({ page: true });
   const { id } = await params;
   const q = await searchParams;
@@ -72,6 +73,14 @@ export default async function FreeClassAdmin({ params, searchParams }: { params:
             : <form action={publishClass}><input type="hidden" name="id" value={s.id} /><button className="btn sm" style={{ width: "auto" }} disabled={problems.length > 0}>Publish live</button></form>}
         </div>
         {!live && problems.length > 0 && <span className="xs muted">Before you can publish: add {problems.join(", ")}.</span>}
+        {/* Nearest Classroom (2026-12-28): early access + telling enrolled members. */}
+        <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span className="small muted">{s.earlyAccessAt || s.publicAt
+            ? `Early access ${s.earlyAccessAt ? fmtWhen(s.earlyAccessAt) : "now"} · public ${s.publicAt ? fmtWhen(s.publicAt) : "when live"} · now: ${phaseOf(s) === "open" ? "open to everyone" : phaseOf(s) === "early" ? "members only" : "not open yet"}`
+            : "No early access set — opens to everyone when live."}</span>
+          {live && <form action={notifyClassroomMembers}><input type="hidden" name="id" value={s.id} /><button className="btn ghost sm" style={{ width: "auto" }}>Notify enrolled members</button></form>}
+        </div>
+        {q.notified && <span className="xs" style={{ color: "#9FD8B8" }}>Sent to {q.notified} enrolled member{q.notified === "1" ? "" : "s"}.</span>}
       </div>
 
       <div className="acols">

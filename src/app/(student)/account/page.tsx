@@ -12,6 +12,7 @@ import { getViewer } from "@/lib/viewer";
 import { DeleteMyAccount } from "@/components/DeleteMyAccount";
 import { selfDeleteBlocker } from "@/lib/accounts";
 import { MyClass } from "@/components/class-series/ClassSeriesCard";
+import { ClassroomSection } from "@/components/classroom/ClassroomSection";
 
 export const metadata = { title: "Account" };
 
@@ -48,6 +49,7 @@ export default async function Account() {
         </div>
         <RelayBanner userId={u.id} audience="student" />
         <MyClass userId={u.id} />
+        <ClassroomSection userId={u.id} kind="model" />
         {campaign && (
           <Link className={`card${approved ? " ok" : ""}`} href={approved ? "/credits" : "/campaign"} style={{ textDecoration: "none", color: "inherit", gap: 4 }}>
             <span className="eyebrow">{approved ? "Your campaign reward" : campaign.entry ? "Your campaign" : "Join the campaign"}</span>
@@ -93,6 +95,7 @@ async function CustomerAccount({ u }: { u: NonNullable<NonNullable<Awaited<Retur
           <div className="col g4"><span className="disp h2">{displayName(u)}</span><span className="small muted">{u.email}</span></div>
         </div>
         <div className="card small"><span>Your account books Nearest Partners from their own pages. Your bookings, messages and receipts are in Bookings.</span></div>
+        <ClassroomSection userId={u.id} kind="model" />
         <SignOutButton redirectUrl="/"><button className="btn ghost" type="button">Sign out</button></SignOutButton>
         <DeleteMyAccount blocked={blocker} />
       </div>

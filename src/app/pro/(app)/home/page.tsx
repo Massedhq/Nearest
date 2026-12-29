@@ -15,6 +15,7 @@ import { Bell } from "@/components/Inbox";
 import { GoLiveCard } from "@/components/GoLiveCard";
 import { ProProtectionCard } from "@/components/ProProtectionCard";
 import { ProCampaignCard } from "@/components/ProCampaignCard";
+import { ClassroomSection } from "@/components/classroom/ClassroomSection";
 import { PhoneAlerts } from "@/components/PhoneAlerts";
 import { ProSpotCard } from "@/components/ProSpotCard";
 import { ClassPromoCard } from "@/components/ClassPromoCard";
@@ -124,6 +125,7 @@ export default async function ProHome({ searchParams }: { searchParams: Promise<
         {!building && <PhoneAlerts compact />}
         {approved && <GoLiveCard profile={profile} />}
         <ProCampaignCard profile={profile} />
+        {!building && <ClassroomSection userId={user.id} kind="pro" />}
         <ProProtectionCard profile={profile} />
 
         {upcoming.filter((b) => b.checkedInAt && !b.startedAt).map((b) => (

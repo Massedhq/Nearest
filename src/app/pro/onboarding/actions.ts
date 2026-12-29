@@ -103,5 +103,8 @@ export async function completePro(_: FormState, form: FormData): Promise<FormSta
   // Registered for the free class (2026-12-25): hold their seat first, then the normal setup.
   const cls = await (await import("@/lib/class-series")).classAfterAccount().catch(() => null);
   if (cls) redirect(cls);
+  // Enrolling in Nearest Classroom (2026-12-28): back to finish the enrollment.
+  const room = await (await import("@/lib/classroom")).classroomAfterAccount().catch(() => null);
+  if (room) redirect(room);
   redirect("/pro/setup/profile"); // build the whole profile first; Terms + membership are on the last step
 }

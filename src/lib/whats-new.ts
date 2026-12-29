@@ -339,6 +339,14 @@ export const UPDATES: Update[] = [
       admin: { title: "Signing in opens Choose workspace", body: "Signing in and the phone apps now open Choose workspace instead of your professional account. The main owner also sees Nearest Hub there.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-28-nearest-classroom", date: "2026-12-28",
+    audience: {
+      student: { title: "Become a Nearest Model", body: "Enroll once in Nearest Classroom for complimentary hairstyles through our workshops and model calls — with early access to register first. Account → My Nearest Classroom.", href: "/guide" },
+      pro: { title: "Free hands-on training", body: "Enroll once in Nearest Classroom to hear about free training workshops first and get early access to register. Home → My Nearest Classroom.", href: "/pro/guide" },
+      admin: { title: "Nearest Classroom", body: "Professional and model enrollments, the Classroom Terms, early access dates on free classes and member notices are in Professional Outreach → Nearest Classroom.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

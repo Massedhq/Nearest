@@ -333,6 +333,9 @@ export async function createHold(o: { userId: string; side: Side; dateId: string
   if (!d || d.status !== "open" || d.startsAt.getTime() <= Date.now()) return { error: "That Sunday isn't open anymore. Pick another Sunday." };
   const series = await db.query.classSeries.findFirst({ where: eq(classSeries.id, d.seriesId) });
   if (!series || series.status !== "published") return { error: "Registration isn't open yet." };
+  // Nearest Classroom early access (2026-12-28): before public registration opens, only enrolled members on that side.
+  const early = await (await import("./classroom")).earlyProblem(series, o.userId, o.side);
+  if (early) return { error: early };
   const other = await myHold(o.userId, series.id);
   if (other && (WITH_STANDBY as readonly string[]).includes(other.h.status) && other.d.id !== d.id && other.d.status === "open") return { error: `You already have a spot on ${dayLabel(other.d.startsAt)}. Give that one up first if you'd like a different Sunday.` };
   if (other && other.d.id === d.id && (WITH_STANDBY as readonly string[]).includes(other.h.status)) return { ok: true, holdId: other.h.id, status: other.h.status };
@@ -541,8 +544,11 @@ export async function signUp(o: { holdId: string; userId: string; consent: boole
     const needsWaiver = row.h.side === "student" && row.s.waiverOn;
     const u = await db.query.users.findFirst({ where: eq(users.id, o.userId) });
     const { needsGuardian } = await import("./guardian");
-    const minor = needsWaiver && u ? needsGuardian(u) : false;
-    if (needsWaiver && !minor) {
+    // Nearest Classroom (2026-12-28): an active model enrollment on the current Terms already holds the signed
+    // agreement (and the parent/guardian's signature for under 18) — no second waiver at each class.
+    const room = needsWaiver ? await (await import("./classroom")).classroomWaiver(o.userId) : null;
+    const minor = needsWaiver && u && !room ? needsGuardian(u) : false;
+    if (needsWaiver && !minor && !room) {
       if (!o.waiver) return { error: "Fill in the waiver to sign up." };
       const p = waiverProblem(o.waiver);
       if (p) return { error: p };
@@ -551,7 +557,14 @@ export async function signUp(o: { holdId: string; userId: string; consent: boole
     const [upd] = await db.update(classHolds).set({ status: next, signedAt: next === "signed" ? new Date() : null, consentAt: new Date() })
       .where(and(eq(classHolds.id, row.h.id), eq(classHolds.status, "ready"), gt(classHolds.deadlineAt, new Date()))).returning();
     if (!upd) return { error: "Your 24 hours ran out and your spot was released. Register again if a seat is open." };
-    if (needsWaiver && !minor && o.waiver) await saveWaiver(row.h.id, o.userId, "self", o.waiver, { name: o.waiver.signature, relationship: "Self", phone: u?.phone ?? "", email: u?.email ?? "" });
+    if (room) {
+      const none = !room.allergies || /^(none|no|n\/a|na)\.?$/i.test(room.allergies.trim());
+      const g = Boolean(room.guardianSignedAt);
+      await saveWaiver(row.h.id, o.userId, g ? "guardian" : "self",
+        { serviceConsent: true, participationAck: true, hasAllergies: !none, allergies: none ? "" : room.allergies ?? "", photoOk: true, videoOk: true, promoOk: true, signature: (g ? room.guardianPrinted : room.printedName) ?? "", ip: g ? room.guardianIp : room.ip, userAgent: room.userAgent },
+        g ? { name: room.guardianName ?? room.guardianPrinted ?? "", relationship: room.guardianRelationship ?? "Parent", phone: room.guardianPhone ?? "", email: room.guardianSignerEmail ?? "" }
+          : { name: room.printedName ?? "", relationship: "Self", phone: u?.phone ?? "", email: u?.email ?? "" });
+    } else if (needsWaiver && !minor && o.waiver) await saveWaiver(row.h.id, o.userId, "self", o.waiver, { name: o.waiver.signature, relationship: "Self", phone: u?.phone ?? "", email: u?.email ?? "" });
     if (next === "signed") await announceSigned(row.h.id);
     else {
       await sendGuardianWaiver(row.h.id);

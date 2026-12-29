@@ -6,6 +6,7 @@ import { db, classSeries, classDates, classHolds, cities, categories, users } fr
 import { requireMainOwner } from "@/lib/admin";
 import { logActivity } from "@/lib/log";
 import { chicagoToUtc } from "@/lib/time";
+import { EARLY_DAYS, notifyWorkshop } from "@/lib/classroom";
 import { sendEmail } from "@/lib/email";
 import { abs } from "@/lib/public/site";
 import { seriesById, slugFor, studentSlugFor, publishProblems, cancelDate, refundBag, dateCounts, checkIn, sendGuardianWaiver, classPath, scheduleLines, longDay, DEFAULT_INCLUDED, STUDENT_INCLUDED, DEFAULT_AFTER } from "@/lib/class-series";
@@ -81,7 +82,14 @@ export async function saveClass(_: FormState, form: FormData): Promise<FormState
   const bagOn = form.get("bagOn") === "on";
   if (bagOn && (!bagItems.length || !bagPriceCents)) return { error: "Add at least one bag item and a price before showing the bag." };
 
+  // Nearest Classroom early access (2026-12-28): members first, then everyone (public defaults to 7 days later).
+  const dt = (k: string) => { const v = s(form, k, 20); const m = v.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/); return m ? chicagoToUtc(m[1], m[2]) : null; };
+  const earlyAccessAt = dt("earlyAccessAt");
+  const publicAt = dt("publicAt") ?? (earlyAccessAt ? new Date(earlyAccessAt.getTime() + EARLY_DAYS * 86_400_000) : null);
+  if (earlyAccessAt && publicAt && publicAt <= earlyAccessAt) return { error: "Public registration has to open after early access." };
+
   const values = {
+    earlyAccessAt, publicAt,
     title, studentTitle, eligibility: (["students", "nonstudents", "everyone"].includes(String(form.get("eligibility"))) ? String(form.get("eligibility")) : "students"), studentBring: s(form, "studentBring", 2000) || null, studentIncluded: studentIncluded.length ? studentIncluded : STUDENT_INCLUDED, description: s(form, "description", 3000) || null, educatorName: s(form, "educatorName", 100) || null, educatorTitle: s(form, "educatorTitle", 100) || null,
     learn: s(form, "learn", 3000) || null, modelGets: s(form, "modelGets", 3000) || null, beforeNote: s(form, "beforeNote", 2000) || null, proExpect: s(form, "proExpect", 2000) || null,
     categoryIds, categoryId: Number.isFinite(categoryId) ? categoryId : null, cityIds,
@@ -178,8 +186,22 @@ export async function publishClass(form: FormData) {
   if (problems.length) redirect(`${back}${back.includes("?") ? "&" : "?"}err=${encodeURIComponent(`Add ${problems.join(", ")} before publishing.`)}`);
   await db.update(classSeries).set({ status: "published", publishedAt: c.publishedAt ?? new Date(), updatedAt: new Date() }).where(eq(classSeries.id, c.id));
   await logActivity({ actorUserId: user.id, action: "free_class.published", targetType: "class_series", targetId: c.slug, before: c.status, after: "published" });
+  // Nearest Classroom: tell enrolled professionals and models (bell + email), once per class.
+  const n = await notifyWorkshop(c.id).catch((e) => { console.error("classroom notify", e); return null; });
+  if (n && !n.skipped) await logActivity({ actorUserId: user.id, action: "classroom.notified", targetType: "class_series", targetId: c.slug, after: { pros: n.pros, models: n.models } });
   refresh(c.slug);
   redirect(`/admin/free-classes/${c.id}?live=1`);
+}
+
+/** Admin → class page: "Tell enrolled members" (sends again even if already sent). */
+export async function notifyClassroomMembers(form: FormData) {
+  const { user } = await requireMainOwner();
+  const c = await seriesById(s(form, "id", 40));
+  if (!c) redirect("/admin/free-classes");
+  if (c.status !== "published") redirect(`/admin/free-classes/${c.id}?err=${encodeURIComponent("Publish the class first.")}`);
+  const n = await notifyWorkshop(c.id, true);
+  await logActivity({ actorUserId: user.id, action: "classroom.notified", targetType: "class_series", targetId: c.slug, after: { pros: n.pros, models: n.models, again: true } });
+  redirect(`/admin/free-classes/${c.id}?notified=${n.pros + n.models}`);
 }
 
 export async function unpublishClass(form: FormData) {
