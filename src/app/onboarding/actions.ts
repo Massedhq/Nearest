@@ -46,6 +46,7 @@ export async function completeStudent(_: FormState, form: FormData): Promise<For
     .onConflictDoNothing()
     .returning();
   if (user) await db.insert(studentProfiles).values({ userId: user.id }).onConflictDoNothing();
+  if (user) await (await import("@/lib/growth/attribution")).attachFromCookie(user.id); // Growth Partner link (2026-12-30)
   redirect(user ? await (await import("@/lib/vouchers")).afterStudentCreated(user.id) : "/verify");
 }
 
@@ -78,5 +79,6 @@ export async function createStudentFromSignUp(): Promise<boolean> {
     if (p && years < 18) { try { await (await import("@/lib/guardian")).sendGuardianInvite(user, p); } catch (e) { console.error("guardian email", e); } }
   }
   if (user) await (await import("@/lib/entry")).linkRegisteredStudent(user.id, c.email);
+  if (user) await (await import("@/lib/growth/attribution")).attachFromCookie(user.id); // Growth Partner link (2026-12-30)
   return true;
 }

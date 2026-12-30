@@ -20,6 +20,12 @@ export async function POST(request: Request) {
           if (pathname.startsWith(`learn/${u.id}/cover/`)) return { allowedContentTypes: LEARN_LIMITS.coverTypes, maximumSizeInBytes: LEARN_LIMITS.coverBytes, addRandomSuffix: true };
           throw new Error("Invalid upload.");
         }
+        // Main owner: Growth Partner marketing materials (flyers, graphics, short videos) — public files partners download (2026-12-30).
+        if (u && viewer?.admin?.role === "OWNER" && pathname.startsWith(`growth/${u.id}/material/`)) {
+          const { isMainOwner } = await import("@/lib/admin");
+          if (!(await isMainOwner(u.id))) throw new Error("Invalid upload.");
+          return { allowedContentTypes: ["application/pdf", "image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime", "application/zip", "application/x-zip-compressed"], maximumSizeInBytes: 200 * 1024 * 1024, addRandomSuffix: true };
+        }
         // Field team (owners + their assistants): photos of marketing drop-off spots and of materials once they're up.
         if (u && (pathname.startsWith(`field/${u.id}/dropoff/`) || pathname.startsWith(`field/${u.id}/supporter/`))) { // + community supporter logos (2026-12-02)
           const { fieldActor } = await import("@/lib/team");

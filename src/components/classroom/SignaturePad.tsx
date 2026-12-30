@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /** A finger/mouse signature box. The drawing goes into a hidden input as a small PNG (data URL). */
-export function SignaturePad({ name = "signature", onChange }: { name?: string; onChange?: (has: boolean) => void }) {
+export function SignaturePad({ name = "signature", onChange, light = false }: { name?: string; onChange?: (has: boolean) => void; light?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const strokes = useRef(0);
@@ -15,8 +15,8 @@ export function SignaturePad({ name = "signature", onChange }: { name?: string; 
     const w = c.clientWidth, h = c.clientHeight;
     c.width = w * ratio; c.height = h * ratio;
     const ctx = c.getContext("2d"); if (!ctx) return;
-    ctx.scale(ratio, ratio); ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#ECE8E1";
-  }, []);
+    ctx.scale(ratio, ratio); ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = light ? "#141414" : "#ECE8E1";
+  }, [light]);
 
   const pos = (e: React.PointerEvent<HTMLCanvasElement>) => { const r = e.currentTarget.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -53,11 +53,11 @@ export function SignaturePad({ name = "signature", onChange }: { name?: string; 
 
   return (
     <div className="col" style={{ gap: 6 }}>
-      <div style={{ position: "relative", height: 140, borderRadius: 14, border: "1px dashed #3A3A3E", background: "#0E0E10", overflow: "hidden" }}>
+      <div style={{ position: "relative", height: 140, borderRadius: 14, border: `1px dashed ${light ? "#CFCAC0" : "#3A3A3E"}`, background: light ? "#FAF9F6" : "#0E0E10", overflow: "hidden" }}>
         <canvas ref={ref} aria-label="Signature box — sign with your finger or mouse" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
           style={{ width: "100%", height: "100%", touchAction: "none", display: "block", cursor: "crosshair" }} />
         {!value && <span className="xs" style={{ position: "absolute", left: 14, top: 10, color: "#6E6A63", pointerEvents: "none" }}>Sign here with your finger or mouse</span>}
-        <span style={{ position: "absolute", left: 14, right: 14, bottom: 26, borderBottom: "1px solid #3A3A3E", pointerEvents: "none" }} />
+        <span style={{ position: "absolute", left: 14, right: 14, bottom: 26, borderBottom: `1px solid ${light ? "#CFCAC0" : "#3A3A3E"}`, pointerEvents: "none" }} />
         <button type="button" className="link xs" onClick={clear} style={{ position: "absolute", right: 12, top: 8 }}>Clear</button>
       </div>
       <input type="hidden" name={name} value={value} />

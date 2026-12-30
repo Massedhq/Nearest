@@ -3216,3 +3216,197 @@ export const hubSuggestions = pgTable("hub_suggestions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   handledAt: timestamp("handled_at", { withTimezone: true }),
 }, (t) => [uniqueIndex("hub_suggestions_seed_idx").on(t.seedKey)]);
+
+// ─── Nearest Founding Growth Partners (2026-12-30, owner spec; replaces the Black Card campaign as the growth plan) ───
+// Private portal at /growth. Partners bring professionals and customers and earn from Nearest's booking fee on their
+// completed, paid bookings (36 months per referred account). Money is integer cents. Rates are copied onto each referral
+// when it's made, so changing the rules later never changes what an existing referral earns.
+export const growthStates = pgTable("growth_states", {
+  state: text("state").primaryKey(), // "TX"
+  capacity: integer("capacity").notNull().default(100), // approved partners allowed in this state
+  open: boolean("open").notNull().default(true),
+  authorizedBy: uuid("authorized_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const growthInvites = pgTable("growth_invites", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  token: text("token").notNull(), // 48 hex
+  label: text("label").notNull().default(""),
+  email: text("email"), // optional: only this email may use it
+  maxUses: integer("max_uses").notNull().default(1),
+  uses: integer("uses").notNull().default(0),
+  status: text("status").notNull().default("active"), // active | revoked
+  expiresAt: ts("expires_at").notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("growth_invites_token_idx").on(t.token)]);
+
+export const growthPartners = pgTable("growth_partners", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  number: bigserial("number", { mode: "number" }).notNull(), // GP-0001
+  userId: uuid("user_id").notNull().references(() => users.id),
+  legalFirst: text("legal_first").notNull(),
+  legalLast: text("legal_last").notNull(),
+  displayName: text("display_name").notNull(),
+  email: text("email").notNull(),
+  emailNorm: text("email_norm").notNull(),
+  phone: text("phone").notNull(),
+  phoneNorm: text("phone_norm").notNull(),
+  dob: date("dob").notNull(),
+  city: text("city").notNull(),
+  state: text("state").notNull(),
+  zip: text("zip").notNull(),
+  photoUrl: text("photo_url"), // private (served only through /api/growth/photo/[id])
+  photoAccess: text("photo_access"),
+  socials: jsonb("socials").$type<Record<string, string>>().notNull().default({}),
+  website: text("website"),
+  focus: text("focus").notNull().default("both"), // pro | customer | both
+  status: text("status").notNull().default("pending"), // pending | waitlisted | approved | active | suspended | terminated | declined
+  statusNote: text("status_note"),
+  level: integer("level").notNull().default(1),
+  levelSince: ts("level_since"),
+  pendingLevel: integer("pending_level"), // promotion approved by Nearest, waiting for the partner's signature
+  code: text("code"), // their link code (set at approval)
+  inviteId: uuid("invite_id"),
+  invitedByPartnerId: uuid("invited_by_partner_id"),
+  approvedAt: ts("approved_at"),
+  approvedBy: uuid("approved_by"),
+  activatedAt: ts("activated_at"), // signed everything → links on (partnership start date)
+  suspendedAt: ts("suspended_at"),
+  terminatedAt: ts("terminated_at"),
+  forfeitUnpaid: boolean("forfeit_unpaid").notNull().default(false),
+  photoPromoOk: boolean("photo_promo_ok").notNull().default(false),
+  photoPromoAt: ts("photo_promo_at"),
+  stripeAccountId: text("stripe_account_id"),
+  payoutsEnabled: boolean("payouts_enabled").notNull().default(false),
+  payoutDestination: text("payout_destination"),
+  payoutDue: integer("payout_due").notNull().default(0), // Stripe items still needed for verification
+  notify: jsonb("notify").$type<{ referrals?: boolean; statements?: boolean }>().notNull().default({}),
+  ip: text("ip"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("growth_partners_user_idx").on(t.userId),
+  uniqueIndex("growth_partners_email_idx").on(t.emailNorm),
+  uniqueIndex("growth_partners_phone_idx").on(t.phoneNorm),
+  uniqueIndex("growth_partners_code_idx").on(t.code),
+  index("growth_partners_status_idx").on(t.status),
+]);
+
+// One row per referred account, ever. Never moved to another partner except by the main owner (logged).
+export const growthReferrals = pgTable("growth_referrals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  partnerId: uuid("partner_id").notNull().references(() => growthPartners.id),
+  side: text("side").notNull(), // pro | customer
+  accountKind: text("account_kind").notNull(), // professional | student | customer
+  rateCents: integer("rate_cents").notNull(), // locked at the time of the referral
+  level: integer("level").notNull(),
+  firstPaidAt: ts("first_paid_at"), // first qualifying completed paid booking → the 36 months start
+  endsAt: ts("ends_at"),
+  status: text("status").notNull().default("active"), // active | fraud | removed
+  statusNote: text("status_note"),
+  endingNoticeAt: ts("ending_notice_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("growth_referrals_user_idx").on(t.userId), index("growth_referrals_partner_idx").on(t.partnerId)]);
+
+export const growthLinkClicks = pgTable("growth_link_clicks", {
+  partnerId: uuid("partner_id").notNull(),
+  kind: text("kind").notNull(), // p | c | i
+  day: text("day").notNull(),
+  clicks: integer("clicks").notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.partnerId, t.kind, t.day] })]);
+
+// Transaction-level ledger. kind commission = earned on a booking; reversal = takes back a commission already paid;
+// adjustment = a correction the main owner made (with reason). One commission per booking per side, ever.
+export const growthCommissions = pgTable("growth_commissions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  partnerId: uuid("partner_id").notNull().references(() => growthPartners.id),
+  referralId: uuid("referral_id"),
+  bookingId: uuid("booking_id"),
+  bookingNumber: integer("booking_number"),
+  kind: text("kind").notNull().default("commission"), // commission | reversal | adjustment
+  side: text("side").notNull(), // pro | customer | adjustment
+  amountCents: integer("amount_cents").notNull(),
+  rateCents: integer("rate_cents").notNull().default(0),
+  feeCents: integer("fee_cents").notNull().default(0),
+  earnedAt: ts("earned_at").notNull(),
+  availableAt: ts("available_at").notNull(),
+  status: text("status").notNull().default("pending"), // pending | available | paid | reversed | held
+  payoutId: uuid("payout_id"),
+  reason: text("reason"),
+  reversedAt: ts("reversed_at"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("growth_commissions_booking_idx").on(t.bookingId, t.side, t.kind),
+  index("growth_commissions_partner_idx").on(t.partnerId, t.status),
+]);
+
+export const growthPayouts = pgTable("growth_payouts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  partnerId: uuid("partner_id").notNull().references(() => growthPartners.id),
+  period: text("period").notNull(), // YYYY-MM (the 15th it was scheduled for)
+  amountCents: integer("amount_cents").notNull(),
+  status: text("status").notNull().default("awaiting_approval"), // awaiting_approval | sending | sent | failed | cancelled
+  transferId: text("transfer_id"),
+  failure: text("failure"),
+  approvedBy: uuid("approved_by"),
+  approvedAt: ts("approved_at"),
+  sentAt: ts("sent_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("growth_payouts_period_idx").on(t.partnerId, t.period), index("growth_payouts_status_idx").on(t.status)]);
+
+// Every agreement version ever published. Signed versions are never changed or replaced.
+export const growthDocs = pgTable("growth_docs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  key: text("key").notNull(),
+  version: text("version").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  required: boolean("required").notNull().default(true),
+  material: boolean("material").notNull().default(true), // a material change → partners sign again
+  status: text("status").notNull().default("published"), // draft | published | retired
+  publishedAt: ts("published_at"),
+  publishedBy: uuid("published_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("growth_docs_key_version_idx").on(t.key, t.version)]);
+
+export const growthSignatures = pgTable("growth_signatures", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  partnerId: uuid("partner_id").notNull().references(() => growthPartners.id),
+  docId: uuid("doc_id").notNull().references(() => growthDocs.id),
+  docKey: text("doc_key").notNull(),
+  version: text("version").notNull(),
+  printedName: text("printed_name").notNull(),
+  signature: text("signature").notNull(), // PNG data URL of the drawn signature
+  consent: text("consent").notNull(),
+  bodyHash: text("body_hash").notNull(), // sha256 of the exact text signed
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  clerkUserId: text("clerk_user_id"),
+  signedAt: ts("signed_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("growth_signatures_doc_idx").on(t.partnerId, t.docId)]);
+
+export const growthNotices = pgTable("growth_notices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  partnerId: uuid("partner_id").notNull().references(() => growthPartners.id),
+  ref: text("ref").notNull(), // de-dupe key
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  href: text("href"),
+  readAt: ts("read_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("growth_notices_ref_idx").on(t.partnerId, t.ref)]);
+
+export const growthMaterials = pgTable("growth_materials", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  fileUrl: text("file_url").notNull(),
+  fileName: text("file_name").notNull().default(""),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});

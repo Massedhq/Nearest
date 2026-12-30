@@ -87,6 +87,20 @@ export async function POST(req: Request) {
         }
         await savePartnerAccount(a); // partner payout accounts (bank or debit card)
         await (await import("@/lib/rep-stripe")).saveRepAccount(a); // sales rep payout accounts
+        await (await import("@/lib/growth/engine")).saveGrowthAccount(a); // Growth Partner payout accounts (2026-12-30)
+        break;
+      }
+      // Growth Partners (2026-12-30): a refund or dispute on a booking's charge takes its commissions back.
+      case "charge.refunded":
+      case "charge.dispute.created": {
+        const ch = event.data.object;
+        const chargeId = event.type === "charge.refunded" ? (ch as Stripe.Charge).id : typeof (ch as Stripe.Dispute).charge === "string" ? (ch as Stripe.Dispute).charge as string : ((ch as Stripe.Dispute).charge as Stripe.Charge).id;
+        await (await import("@/lib/growth/engine")).reverseForCharge(chargeId, event.type === "charge.refunded" ? "Booking refunded" : "Payment disputed");
+        break;
+      }
+      // A connected account's bank/card payout failed (Growth Partners are told so they can fix their payout method).
+      case "payout.failed": {
+        if (event.account) { const po = event.data.object; await (await import("@/lib/growth/engine")).bankPayoutFailed(event.account, po.id, po.failure_message ?? null); }
         break;
       }
     }

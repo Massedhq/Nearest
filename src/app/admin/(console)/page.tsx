@@ -54,6 +54,7 @@ export default async function CommandCenter({ searchParams }: { searchParams: Pr
     <>
       <AdminHead eyebrow={`Command center • ${today}`} title={`${hello}, ${user.firstName ?? "there"}`} />
       {locked && <div className="card warn small">That page isn&apos;t on your menu yet. Ask Avy to add it for you.</div>}
+      {isMain && <Link className="card" href="/admin/growth" style={{ textDecoration: "none", color: "inherit", flexDirection: "row", alignItems: "center", gap: 12 }}><span className="grow"><b>Growth Partners</b><br /><span className="xs muted">Texas 100 — approve partners, change spots, commissions, payouts and agreements</span></span><span className="btn sm" style={{ width: "auto" }}>Open</span></Link>}
       <div className="kpis">
         <div className="card" style={{ gap: 6 }}><span className="xs muted">First In</span><span className="stat">{founding} / {capacity}</span><span className="bar" style={{ display: "block", marginTop: 6 }}><i style={{ width: `${pct}%` }} /></span></div>
         <div className="card" style={{ gap: 6 }}><span className="xs muted">Professionals</span><span className="stat">{pros}</span></div>

@@ -17,6 +17,7 @@ export async function GET(req: Request) {
   const fieldPlans = await safe("fieldPlans", async () => (await import("@/lib/field-plan")).runFieldPlans()); // early (2026-11-30): slow jobs below once cut it off part way. Owners' assistants: daily plan, each assistant told once
   const coAreas = await safe("coAreas", async () => (await import("@/lib/co/assign")).fillAllSavedAreas()); // Campaign Outreach: saved areas fill themselves (2026-12-21)
   const passRelay = await safe("passRelay", async () => (await import("@/lib/relay")).runPassRelay()); // Gold/Platinum relay deadlines (2026-12-03)
+  const growth = await safe("growth", async () => (await import("@/lib/growth/engine")).runGrowth()); // Growth Partners: commissions, reversals, payouts on the 15th, statements (2026-12-30)
   const workReports = await safe("workReports", async () => (await import("@/lib/work-day")).sendWorkReports()); // owner's daily work report (2026-12-02): every morning, for the day before
   const requestsExpired = await safe("requestsExpired", async () => (await import("@/lib/requests")).expireRequests()); // unanswered requests + accepted-but-unpaid
   const requestReminders = await safe("requestReminders", async () => (await import("@/lib/requests")).remindPendingRequests()); // one "still waiting" reminder to the pro
@@ -42,5 +43,5 @@ export async function GET(req: Request) {
   const classSeries = await safe("classSeries", async () => (await import("@/lib/class-series")).runClassSeries()); // free class (Fluffy Ponytail): verified → 24h to sign up, released after, reminders
   const liveClasses = await safe("liveClasses", async () => (await import("@/lib/live-classes")).runLiveClasses()); // Model Call Classes: below minimum at sign-up close → cancel + credit; past → done
   const indexNow = await safe("indexNow", async () => (await import("@/lib/indexnow")).pingSitemap()); // Bing & co.: public pages, once a day
-  return Response.json({ result, whatsNew, reviewMediaAuto, liveClasses, classSeries, workChecks, fieldPlans, workReports, passRelay, coAreas, spinsExpired, scratchReleased, coverageNotices, enrollmentHolds, lookIndex, indexNow, reminders, steppedUp, seatsReleased, bundlesExpired, verifyReminders, setupReminders, outreach, broadcastSent, requestsExpired, requestReminders, spotsReleased, membershipsEnded, inactiveSpots, campaign });
+  return Response.json({ result, whatsNew, reviewMediaAuto, liveClasses, classSeries, workChecks, fieldPlans, workReports, passRelay, growth, coAreas, spinsExpired, scratchReleased, coverageNotices, enrollmentHolds, lookIndex, indexNow, reminders, steppedUp, seatsReleased, bundlesExpired, verifyReminders, setupReminders, outreach, broadcastSent, requestsExpired, requestReminders, spotsReleased, membershipsEnded, inactiveSpots, campaign });
 }

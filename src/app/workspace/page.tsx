@@ -27,6 +27,11 @@ export default async function Workspace() {
           <div className="row"><span className="iconbtn"><Icon name="shield" /></span><div className="col g4 grow"><span className="h3">Nearest Administration</span><span className="muted small">Marketplace, people, bookings, money</span></div><Icon name="right" /></div>
         </Link>
         {main && (
+          <Link className="card" href="/admin/growth" style={{ textDecoration: "none", padding: 22 }}>
+            <div className="row"><span className="iconbtn"><Icon name="chart" /></span><div className="col g4 grow"><span className="h3">Growth Partners</span><span className="muted small">Texas 100 — approvals, spots, commissions, payouts and agreements</span></div><Icon name="right" /></div>
+          </Link>
+        )}
+        {main && (
           <Link className="card" href="/admin/hub" style={{ textDecoration: "none", padding: 22 }}>
             <div className="row"><span className="iconbtn"><Icon name="school" /></span><div className="col g4 grow"><span className="h3">Nearest Hub</span><span className="muted small">Counselors Outreach Corner — schools, counselors and the team&apos;s list</span></div><Icon name="right" /></div>
           </Link>

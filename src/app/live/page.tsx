@@ -18,6 +18,11 @@ const BACKS = ["/outreach/map", "/admin/field/map", "/admin/live", "/admin", "/a
  */
 export default async function LivePage({ searchParams }: { searchParams: Promise<{ back?: string; card?: string; store?: string }> }) {
   const { back, card, store } = await searchParams;
+  // GRANTED card campaign switched off (2026-12-30): LIVE is off for everyone but owners; taps and posters open the vote.
+  if (!(await (await import("@/lib/relay-switch")).relayOn())) {
+    const { getViewer } = await import("@/lib/viewer");
+    if (card || store || !(await getViewer())?.admin) redirect("/vote");
+  }
   if (card && /^[0-9a-f]{10,16}$/i.test(card)) redirect(`/gc/${card.toLowerCase()}`);
   if (store && /^[0-9a-f]{10,16}$/i.test(store)) redirect(`/pk/${store.toLowerCase()}`);
   const backTo = back && BACKS.includes(back) ? back : null;

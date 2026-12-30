@@ -31,10 +31,12 @@ export async function createCustomerFromSignUp(): Promise<"created" | "exists" |
   const lastName = c?.clerkUser.lastName?.trim() ?? "";
   if (!c?.email || !c.emailVerifiedAt || !c.dob || !validDob(c.dob) || !validName(firstName) || !validName(lastName)) return "problem";
   if (ageFrom(c.dob) < CUSTOMER_MIN_AGE) return "problem";
-  await db.insert(users).values({
+  const made = await db.insert(users).values({
     clerkUserId: viewer.clerkUserId, accountType: "customer", firstName, lastName, dateOfBirth: c.dob,
     phone: c.phone ?? c.typedPhone, phoneVerifiedAt: c.phoneVerifiedAt, email: c.email, emailVerifiedAt: c.emailVerifiedAt,
-  }).onConflictDoNothing();
+  }).onConflictDoNothing().returning({ id: users.id });
+  // Growth Partner customer link (credits customers only when the owner turns public customers on, 2026-12-30).
+  if (made[0]) await (await import("@/lib/growth/attribution")).attachFromCookie(made[0].id);
   return "created";
 }
 

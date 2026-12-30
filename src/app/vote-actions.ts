@@ -147,6 +147,7 @@ export async function enterVoucher(rawNumber: string, rawCode: string, tapToken?
   // after the account and verification, the student taps "Activate my card" on Cards — no store employee step.
   const { relayCardFromEntry, rememberCard } = await import("@/lib/card-tap");
   const relay = await relayCardFromEntry({ number, code, token: tapToken });
+  if (relay && !(await (await import("@/lib/relay-switch")).relayOn())) return fail((await import("@/lib/relay-switch")).RELAY_PAUSED);
   if (relay) {
     await rememberCard(relay);
     await db.update(studentVotes).set({ passCardId: relay.id }).where(eq(studentVotes.id, v.id));

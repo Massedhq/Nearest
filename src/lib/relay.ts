@@ -261,6 +261,7 @@ export async function releaseCard(userId: string, a: Audience, pickupId: string,
  * Golden Ticket reveal, Black → pass it on). The journey's first city = the store it waited at, else the phone's location.
  */
 export async function activateCard(userId: string, a: Audience, spot: Spot | null): Promise<{ ok: string } | { error: string }> {
+  if (!(await (await import("./relay-switch")).relayOn())) return { error: (await import("./relay-switch")).RELAY_PAUSED }; // campaign switched off (2026-12-30)
   const { currentPass } = await import("./pass-cards");
   const g = await currentPass();
   if (!g || AUDIENCE_OF[String(g.card.purpose)] !== a) return { error: "Tap your card or type its number and code first." };
@@ -430,6 +431,7 @@ export async function relayNext(userId: string): Promise<string | null> {
 export async function relayContext(userId: string, a: Audience): Promise<null
   | { mode: "release"; cardId: string; label: string; pickupId: string | null; pickup: string | null; city: string | null; total: number; claimed: number }
   | { mode: "incoming"; cardId: string; label: string; prevHoldId: string; holder: string; total: number; claimed: number; waiting: boolean }> {
+  if (!(await (await import("./relay-switch")).relayOn())) return null; // campaign switched off (2026-12-30)
   const { currentPass } = await import("./pass-cards");
   const g = await currentPass();
   if (!g || AUDIENCE_OF[String(g.card.purpose)] !== a) return null;
@@ -494,6 +496,7 @@ async function dropPlatinumSpot(userId: string) {
 /** Cron sweep: finish anyone now verified; expire missed deadlines; mark stalled cards inactive and tell the owner. */
 export async function runPassRelay() {
   let completed = 0, expired = 0;
+  if (!(await (await import("./relay-switch")).relayOn())) return { completed, expired, paused: true }; // switched off: deadlines frozen (2026-12-30)
   const linked = await db.select().from(passHolds).where(eq(passHolds.status, "linked"));
   for (const h of linked) {
     // A scan the holder never answered: dropped after 24 hours (nobody loses anything).

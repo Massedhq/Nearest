@@ -149,6 +149,7 @@ export async function destinationFor(viewer: Viewer | null): Promise<string> {
   if (user?.accountType === "staff" && (await (await import("./team")).teamAssistantFor(user.id))) return "/outreach";
   if (user?.accountType === "staff" && (await (await import("./assistants")).assistantRows(user.id)).length) return "/pro/assistant";
   if (user?.accountType === "staff" && (await (await import("./reps")).repForUser(user.id))) return "/rep";
+  if (user?.accountType === "staff" && (await (await import("./growth/core")).partnerForUser(user.id))) return "/growth/dashboard"; // Growth Partners (2026-12-30)
   if (!user) {
     const c = await clerkContact();
     if (c?.door === "rep" && c.repToken) return `/api/rep/accept?token=${encodeURIComponent(c.repToken)}`;
@@ -157,6 +158,7 @@ export async function destinationFor(viewer: Viewer | null): Promise<string> {
     if (c?.door === "team" && c.teamToken) return `/api/team/accept?token=${encodeURIComponent(c.teamToken)}`;
     if (c?.door === "pro") return c.invite ? `/pro/onboarding?invite=${encodeURIComponent(c.invite)}` : "/pro/onboarding";
     if (c?.door === "admin") return "/not-authorized";
+    if (c?.door === "growth") return "/growth/register";
     if (c?.door === "customer") return "/customer/finish";
     return "/onboarding";
   }

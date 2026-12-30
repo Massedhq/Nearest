@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function StoreQr({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+  if (!(await (await import("@/lib/relay-switch")).relayOn())) redirect("/vote"); // campaign switched off (2026-12-30)
   const store = /^[0-9a-f]{10,16}$/.test(code)
     ? (await db.execute(sql`select id, name, city_name, active from pass_pickups where qr_code = ${code} limit 1`)).rows[0] as { id: string; name: string; city_name: string | null; active: boolean } | undefined
     : undefined;

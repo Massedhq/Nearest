@@ -15,6 +15,7 @@ export async function addNearestCard(_: FormState, form: FormData): Promise<Form
   const { relayCardFromEntry, rememberCard } = await import("@/lib/card-tap");
   const tap = String(form.get("tap") ?? "");
   const relay = await relayCardFromEntry({ number: String(form.get("number") ?? "").replace(/\D/g, ""), code: String(form.get("code") ?? "").replace(/\D/g, ""), token: tap });
+  if (relay && !(await (await import("@/lib/relay-switch")).relayOn())) return { error: (await import("@/lib/relay-switch")).RELAY_PAUSED };
   if (relay) {
     await rememberCard(relay);
     revalidatePath("/cards");

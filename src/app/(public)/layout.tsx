@@ -6,7 +6,7 @@ import "./public.css";
 /** Public resource center: anonymous, server-rendered, indexable. The app's own screens use their own layouts. */
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   // LIVE MAP in the main navigation once the owner makes Nearest LIVE public (Rules & Settings → live.public).
-  const live = await (async () => { try { return (await (await import("@/lib/settings")).getSettings())["live.public"] === true; } catch { return false; } })();
+  const live = await (async () => { try { return (await (await import("@/lib/settings")).getSettings())["live.public"] === true && (await (await import("@/lib/relay-switch")).relayOn()); } catch { return false; } })();
   return (
     <PublicShell live={live}>
       <JsonLd data={[

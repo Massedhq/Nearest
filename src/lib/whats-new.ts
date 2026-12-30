@@ -368,6 +368,14 @@ export const UPDATES: Update[] = [
       admin: { title: "Marketplace Demo Profiles", body: "50 sample professionals are ready (inactive, no photos yet). Add photos, then activate them. Service requests from them are listed there too.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-30-growth-partners", date: "2026-12-30",
+    audience: {
+      student: { title: "Nearest LIVE is paused", body: "The GRANTED card campaign is paused, so usenearest.com/live opens the student vote. Rewards already on your account still work at checkout.", href: "/guide" },
+      pro: { title: "Nearest Growth Partners", body: "Some people now share personal Nearest links to introduce professionals. Joining through one is the same free sign-up and rules — nothing changes for you.", href: "/pro/guide" },
+      admin: { title: "Growth Partners", body: "The Texas 100 Growth Partner program is built: invitations, approvals, spots per state, commissions, payouts (off until you test them) and agreements. The Black & Golden Card campaign is switched off — turn it on any time.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

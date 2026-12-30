@@ -12,6 +12,8 @@ import { PASS_COOKIE, PASS_COOKIE_HOURS, passByCode } from "@/lib/pass-cards";
  */
 export async function GET(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+  // Campaign switched off (2026-12-30): a tapped card opens the student vote instead.
+  if (!(await (await import("@/lib/relay-switch")).relayOn())) return NextResponse.redirect(new URL("/vote", req.url));
   const g = await passByCode(code);
   if (!g) return NextResponse.redirect(new URL("/card", req.url));
   if (g.card.purpose === "platinum") return NextResponse.redirect(new URL("/live", req.url));
