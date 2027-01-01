@@ -17,15 +17,15 @@ export async function setHomeSupporters(on: boolean, userId: string) {
     .onConflictDoUpdate({ target: platformSettings.key, set: { value: on, updatedBy: userId, updatedAt: new Date() } });
 }
 
-/** Home page design switch (2026-12-31, owner): "classic" (the original, default) or "photo" (her uploaded design). */
+/** Home page design switch (2026-12-31, owner): "photo" (her uploaded design, DEFAULT since 2026-12-31 night) or "classic" (the original). */
 export const HOME_DESIGN_KEY = "home.design";
 export type HomeDesign = "classic" | "photo";
 
 export async function homeDesign(): Promise<HomeDesign> {
   try {
     const r = await db.query.platformSettings.findFirst({ where: eq(platformSettings.key, HOME_DESIGN_KEY) });
-    return r?.value === "photo" ? "photo" : "classic";
-  } catch { return "classic"; }
+    return r?.value === "classic" ? "classic" : "photo";
+  } catch { return "photo"; }
 }
 
 export async function setHomeDesign(d: HomeDesign, userId: string) {

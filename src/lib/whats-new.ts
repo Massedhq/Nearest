@@ -394,7 +394,7 @@ export const UPDATES: Update[] = [
   {
     id: "2026-12-31-home-page", date: "2026-12-31",
     audience: {
-      admin: { title: "Home page switches", body: "The home page shows the original design; your photo design is saved as a switch, and the supporters rows are hidden for now. Both switches are in Admin → Supporters.", href: "/admin/supporters" },
+      admin: { title: "Home page switches", body: "The home page shows your photo design with everyone in the photo; the original design is saved as a switch, and the supporters rows are hidden for now. Both switches are in Admin → Supporters.", href: "/admin/supporters" },
     },
   },
 ];
