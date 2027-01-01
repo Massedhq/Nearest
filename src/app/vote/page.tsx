@@ -1,4 +1,5 @@
 import { asc, eq } from "drizzle-orm";
+import { actsAsStudent } from "@/lib/student-side";
 import { db, cities } from "@/db";
 import { getViewer } from "@/lib/viewer";
 import { VoteFlow } from "@/components/VoteFlow";
@@ -18,7 +19,7 @@ export default async function OnlineVote() {
   const states = (await db.selectDistinct({ state: cities.state }).from(cities).where(eq(cities.active, true)).orderBy(asc(cities.state))).map((r) => r.state).filter(Boolean) as string[];
   return (
     <div className="scr">
-      <VoteFlow states={states.length ? states : ["TX"]} signedIn={viewer?.user?.accountType === "student"} online />
+      <VoteFlow states={states.length ? states : ["TX"]} signedIn={actsAsStudent(viewer?.user)} online />
       <AdTags ids={await trackingIds()} />
     </div>
   );

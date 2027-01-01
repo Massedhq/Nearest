@@ -83,6 +83,8 @@ async function createAndPay(opts: {
   customOfferId?: string; // booked through a pro's custom booking link (one booking per link)
 }): Promise<FormState> {
   const partner = opts.channel === "partner";
+  // One login, two sides (2026-12-31): a professional with a Student side can never book their own services.
+  if (opts.studentId === opts.proId) return { error: "You can't book your own services." };
   if (!partner && opts.priceCents > MAX_PRICE_CENTS) return { error: `This is priced above Nearest's $${MAX_PRICE_CENTS / 100} student limit, so it can't be booked.` };
   // The $150 cap is on the service; a travel fee ($35–$55) is added only when the pro travels to the student.
   const travelFee = opts.where.locationType === "student" ? Math.min(Math.max(opts.travelFeeCents ?? 0, 0), 5500) : 0;

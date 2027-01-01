@@ -1,4 +1,5 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
+import { actsAsStudent } from "@/lib/student-side";
 import { NextResponse } from "next/server";
 import { proAccess } from "@/lib/viewer";
 import { getProViewer } from "@/lib/build-mode";
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
           return { allowedContentTypes: ["image/jpeg", "image/png", "image/webp"], maximumSizeInBytes: 15 * 1024 * 1024, addRandomSuffix: true };
         }
         // Pros upload portfolio/profile photos; students upload their appointment result photo.
-        const ok = u && (((await proAccess(viewer)) && pathname.startsWith(`pros/${u.id}/`)) || ((u.accountType === "student" || viewer?.admin?.role === "OWNER") && pathname.startsWith(`students/${u.id}/`))
+        const ok = u && (((await proAccess(viewer)) && pathname.startsWith(`pros/${u.id}/`)) || ((actsAsStudent(u) || viewer?.admin?.role === "OWNER") && pathname.startsWith(`students/${u.id}/`))
           // Partner clients (customers, 2026-12-06): only their appointment check-in and result photos.
           || (u.accountType === "customer" && (pathname.startsWith(`students/${u.id}/checkin/`) || pathname.startsWith(`students/${u.id}/results/`) || pathname.startsWith(`students/${u.id}/results-video/`))));
         if (!ok) throw new Error("Invalid upload.");

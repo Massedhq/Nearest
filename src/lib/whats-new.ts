@@ -376,6 +376,13 @@ export const UPDATES: Update[] = [
       admin: { title: "Growth Partners", body: "The Texas 100 Growth Partner program is built: invitations, approvals, spots per state, commissions, payouts (off until you test them) and agreements. The Black & Golden Card campaign is switched off — turn it on any time.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-31-student-side", date: "2026-12-31",
+    audience: {
+      pro: { title: "In school yourself?", body: "Add a Student side to your same login (Menu → I'm also a student), verify like any student, and book other professionals at student prices — no second account.", href: "/pro/guide" },
+      admin: { title: "One login, two sides", body: "Professionals who are also students can add a Student side to their login. Their student verification shows in the Verification Queue as usual.", href: "/admin/guide" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

@@ -1,4 +1,5 @@
 import { asc, eq } from "drizzle-orm";
+import { actsAsStudent } from "@/lib/student-side";
 import { db, cities } from "@/db";
 import { getViewer } from "@/lib/viewer";
 import { VoteFlow } from "@/components/VoteFlow";
@@ -33,7 +34,7 @@ export default async function CardLanding({ searchParams }: { searchParams: Prom
   const states = (await db.selectDistinct({ state: cities.state }).from(cities).where(eq(cities.active, true)).orderBy(asc(cities.state))).map((r) => r.state).filter(Boolean) as string[];
   return (
     <div className="scr">
-      <VoteFlow states={states.length ? states : ["TX"]} signedIn={viewer?.user?.accountType === "student"} tap={tap ? { name: tap.name } : undefined}
+      <VoteFlow states={states.length ? states : ["TX"]} signedIn={actsAsStudent(viewer?.user)} tap={tap ? { name: tap.name } : undefined}
         friend={!!friend} friendEnded={sp.friend === "ended" || (sp.friend === "1" && !friend)}
         poster={poster ? { name: poster.name } : undefined} gift={!!gift} giftEnded={sp.gift === "ended" || (sp.gift === "1" && !gift)}
         gold={!!gold} goldMessage={goldMsg ?? undefined} cardFill={fill ? { number: fill.number, dots: fill.dots } : undefined} />

@@ -75,7 +75,7 @@ export default async function BookingDetails({ params }: { params: Promise<{ id:
         <div className="card">
           <span className="eyebrow">Client</span>
           <Row label="Name">{clientName}</Row>
-          <Row label="Account">{client?.accountType === "customer" ? "Partner client (18+)" : client?.accountType === "student" ? "Student" : client?.accountType ?? "—"}</Row>
+          <Row label="Account">{client?.accountType === "customer" ? "Partner client (18+)" : client?.accountType === "student" ? "Student" : client?.accountType === "professional" && client.alsoStudentAt ? "Student (also a professional)" : client?.accountType ?? "—"}</Row>
           <Row label="Email">{client?.email ?? "—"}</Row>
           <Row label="Phone">{client?.phone ?? "—"}</Row>
           <span className="xs muted">Only Nearest sees the client&apos;s email and phone — never the professional.</span>

@@ -1,4 +1,5 @@
 import { RelayBanner } from "@/components/RelayBanner";
+import { actsAsStudent } from "@/lib/student-side";
 import Link from "next/link";
 import { SignOutButton } from "@clerk/nextjs";
 import { Icon } from "@/components/Icon";
@@ -25,7 +26,7 @@ export default async function Account() {
   const area = profile.schoolId ? await schoolArea(profile.schoolId) : null;
   const verified = profile.verificationStatus === "verified";
   // Invite friends: verified students get their own link; both students get $5 when the friend is verified.
-  const inviteCode = verified && u.accountType === "student" ? await ensureInviteCode(u.id) : null;
+  const inviteCode = verified && actsAsStudent(u) ? await ensureInviteCode(u.id) : null;
   const h = await headers();
   const inviteLink = inviteCode ? `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}/?friend=${inviteCode}` : null;
   const invites = inviteCode ? await inviteSummary(u.id) : null;

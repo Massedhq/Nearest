@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { actsAsStudent } from "@/lib/student-side";
 import { db, studentProfiles } from "@/db";
 import { getViewer } from "@/lib/viewer";
 import { schoolArea } from "@/lib/student";
@@ -17,7 +18,7 @@ const fail = (error: string, status = 400) => Response.json({ ok: false, error }
 export async function POST(req: Request) {
   const viewer = await getViewer();
   const user = viewer?.user;
-  if (!user || (user.accountType !== "student" && viewer?.admin?.role !== "OWNER")) return fail("Sign in to your student account.", 401);
+  if (!user || (!actsAsStudent(user) && viewer?.admin?.role !== "OWNER")) return fail("Sign in to your student account.", 401);
   const profile = await db.query.studentProfiles.findFirst({ where: eq(studentProfiles.userId, user.id) });
   if (profile && studentSuspendedUntil(profile)) return fail("Booking is temporarily unavailable on your account.", 403);
 

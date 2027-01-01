@@ -126,6 +126,10 @@ export default async function ProHome({ searchParams }: { searchParams: Promise<
         {approved && <GoLiveCard profile={profile} />}
         <ProCampaignCard profile={profile} />
         {!building && <ClassroomSection userId={user.id} kind="pro" />}
+        {/* One login, two sides (2026-12-31): professionals who are also students. */}
+        {!building && !viewer.admin && !viewer.assisting && (user.alsoStudentAt
+          ? <Link className="card" href="/home" style={{ textDecoration: "none", color: "inherit", flexDirection: "row", alignItems: "center", gap: 12 }}><Icon name="school" /><span className="grow"><b>Book as a student</b><br /><span className="xs muted">Switch to your Student side — same login.</span></span><Icon name="right" size="s" /></Link>
+          : <Link className="card" href="/pro/student-side" style={{ textDecoration: "none", color: "inherit", flexDirection: "row", alignItems: "center", gap: 12 }}><Icon name="school" /><span className="grow"><b>In school yourself?</b><br /><span className="xs muted">Add a Student side to this login to book other professionals at student prices.</span></span><Icon name="right" size="s" /></Link>)}
         <ProProtectionCard profile={profile} />
 
         {upcoming.filter((b) => b.checkedInAt && !b.startedAt).map((b) => (

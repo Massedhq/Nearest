@@ -3,6 +3,7 @@ import { randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, users, inviteRewards, bookings, studentProfiles } from "@/db";
+import { actsAsStudent } from "./student-side";
 
 export const INVITE_REWARD_CENTS = 500;
 export const FRIEND_COOKIE = "nearest_friend";
@@ -26,8 +27,8 @@ export async function ensureInviteCode(userId: string) {
 export async function invitedByFromCookie(): Promise<string | null> {
   const code = (await cookies()).get(FRIEND_COOKIE)?.value?.toUpperCase();
   if (!code || !/^[A-Z0-9]{3,12}$/.test(code)) return null;
-  const u = await db.query.users.findFirst({ where: and(eq(users.inviteCode, code), eq(users.accountType, "student")) });
-  return u?.id ?? null;
+  const u = await db.query.users.findFirst({ where: eq(users.inviteCode, code) });
+  return actsAsStudent(u) ? u!.id : null; // students, and professionals with a Student side (2026-12-31)
 }
 
 /** Called when a student is verified: if they joined through a friend's link, both get $5. Safe to call twice. */
@@ -35,7 +36,7 @@ export async function grantInviteRewards(newStudentId: string) {
   const u = await db.query.users.findFirst({ where: eq(users.id, newStudentId) });
   if (!u?.invitedBy || u.invitedBy === newStudentId) return;
   const inviter = await db.query.users.findFirst({ where: eq(users.id, u.invitedBy) });
-  if (!inviter || inviter.accountType !== "student") return;
+  if (!inviter || !actsAsStudent(inviter)) return;
   const made = await db.insert(inviteRewards).values([
     { userId: inviter.id, fromUserId: u.id, reason: "inviter", amountCents: INVITE_REWARD_CENTS },
     { userId: u.id, fromUserId: inviter.id, reason: "invitee", amountCents: INVITE_REWARD_CENTS },

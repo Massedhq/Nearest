@@ -1,5 +1,6 @@
 "use server";
 import { GOLD_RELAY_NOTE } from "@/lib/relay-copy";
+import { actsAsStudent } from "@/lib/student-side";
 import { and, asc, eq, ne, lte, sql } from "drizzle-orm";
 import { db, cities, schools, categories, studentVotes, professionalProfiles, proServices, cityCounties, counties, users, nearestCardBatches } from "@/db";
 import { liveProWhere } from "@/lib/search";
@@ -97,7 +98,7 @@ export async function submitVote(input: { state: string; cityId: number; schoolI
   const sid = (await voteSession(true))!;
   if (friend && friend.sessionId === sid) return { error: "This is your own share link — send it to a friend so they can vote and get their own reward too." };
   const viewer = await getViewer();
-  const userId = viewer?.user?.accountType === "student" ? viewer.user.id : null;
+  const userId = actsAsStudent(viewer?.user) ? viewer!.user!.id : null;
   const visit = online ? (await db.select().from(adVisits).where(eq(adVisits.sessionId, sid)).orderBy(sql`${adVisits.createdAt} desc`).limit(1))[0] : undefined;
   const values = { state, cityId: city.id, schoolId: school?.id ?? null, schoolOther: school ? null : other, categories: picks, ...(online || tap || friend || poster || gift || gold ? { sourceKind: kind || null, sourcePlaceId: null, sourceText } : {}),
     channel: online ? "online" : tap ? "tap" : friend ? "friend" : poster ? "poster" : gift ? "gift" : gold ? "gold" : "physical",
@@ -151,7 +152,7 @@ export async function enterVoucher(rawNumber: string, rawCode: string, tapToken?
   if (relay) {
     await rememberCard(relay);
     await db.update(studentVotes).set({ passCardId: relay.id }).where(eq(studentVotes.id, v.id));
-    const signedIn = (await getViewer())?.user?.accountType === "student";
+    const signedIn = actsAsStudent((await getViewer())?.user);
     return { ok: signedIn ? "Your GRANTED card is saved. Open your Cards and tap \"Activate my card\" to see your reward." : "Your GRANTED card is saved. Create your free account and verify you're a student — then tap \"Activate my card\" on your Cards page to see your reward.", signedIn };
   }
   if (tapToken) return fail("That card read has run out. Tap your card again, or type the number and code printed on it.");
@@ -182,7 +183,7 @@ async function distributorFor(id: string | null) {
 /** After the card (and where it came from): scratch-off, or activate / hold the voucher. */
 async function finishVoucher(batch: typeof nearestCardBatches.$inferSelect): Promise<VoucherResult> {
   const viewer = await getViewer();
-  const student = viewer?.user?.accountType === "student";
+  const student = actsAsStudent(viewer?.user);
   // Universal GRANTED card: the distributor's pool is on the vote — the reward is revealed by the scratch-off.
   if (batch.scratch) return { ok: "Card accepted. Scratch to reveal your reward.", signedIn: student, scratch: true };
   if (student) {
@@ -241,7 +242,7 @@ export async function wheelInfo() {
 /** Spin once — the server picks and saves the result; the wheel only animates to it. */
 export async function spinWheel() {
   const viewer = await getViewer();
-  const r = await spin({ userId: viewer?.user?.accountType === "student" ? viewer.user.id : null });
+  const r = await spin({ userId: actsAsStudent(viewer?.user) ? viewer!.user!.id : null });
   if (!r.ok) return { error: r.error };
   await sendAdEvent("Spin", `spin-${r.spin.id}`);
   return { batchId: r.spin.batchId, label: r.spin.label, kind: r.spin.kind, holdUntil: r.spin.holdUntil.toISOString(), eventId: `spin-${r.spin.id}` };
@@ -272,7 +273,7 @@ export async function scratchInfo() {
 /** Scratch once — the server picks and saves the reward first; the card only uncovers what was saved. */
 export async function scratchCard() {
   const viewer = await getViewer();
-  const r = await scratch({ userId: viewer?.user?.accountType === "student" ? viewer.user.id : null });
+  const r = await scratch({ userId: actsAsStudent(viewer?.user) ? viewer!.user!.id : null });
   if (!r.ok) return { error: r.error };
   return { label: r.spin.label, kind: r.spin.kind, holdUntil: r.spin.holdUntil.toISOString(), line: revealLine(r.spin.kind, r.spin.amountCents) };
 }

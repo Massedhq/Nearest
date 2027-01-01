@@ -31,6 +31,7 @@ const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
+  alsoStudentAt: ts("also_student_at"), // a professional who also added a Student side — one login, two sides (2026-12-31)
   clerkUserId: text("clerk_user_id").notNull().unique(),
   accountType: accountType("account_type").notNull(),
   firstName: text("first_name"),

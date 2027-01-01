@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, studentProfiles, schools, cities, cityCounties, schoolRequests, counties } from "@/db";
 import { getViewer, destinationFor } from "./viewer";
+import { actsAsStudent } from "./student-side";
 
 export async function requireStudent() {
   const viewer = await getViewer();
@@ -22,9 +23,15 @@ export async function requireStudent() {
     }
     return { user: viewer.user, profile: { ...profile, verificationStatus: "verified" as const, reverifyBy: null } };
   }
-  if (viewer.user?.accountType !== "student") redirect(await destinationFor(viewer));
-  const profile = (await db.query.studentProfiles.findFirst({ where: eq(studentProfiles.userId, viewer.user.id) }))!;
-  return { user: viewer.user, profile };
+  // Students, and professionals who added their Student side (one login, two sides — 2026-12-31).
+  if (!actsAsStudent(viewer.user)) redirect(await destinationFor(viewer));
+  const user = viewer.user!;
+  let profile = await db.query.studentProfiles.findFirst({ where: eq(studentProfiles.userId, user.id) });
+  if (!profile) {
+    await db.insert(studentProfiles).values({ userId: user.id }).onConflictDoNothing();
+    profile = (await db.query.studentProfiles.findFirst({ where: eq(studentProfiles.userId, user.id) }))!;
+  }
+  return { user, profile };
 }
 
 /**

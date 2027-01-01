@@ -1,4 +1,5 @@
 import { and, eq, ne, notInArray, sql } from "drizzle-orm";
+import { actsAsStudent } from "@/lib/student-side";
 import { db, campaignEntries, campaignEvidence, studentProfiles } from "@/db";
 import { getViewer } from "@/lib/viewer";
 import {
@@ -17,7 +18,7 @@ const fail = (error: string, status = 400) => Response.json({ error }, { status 
 export async function POST(req: Request) {
   const viewer = await getViewer();
   const user = viewer?.user;
-  if (!user || (user.accountType !== "student" && viewer?.admin?.role !== "OWNER")) return fail("Sign in to your student account.", 401);
+  if (!user || (!actsAsStudent(user) && viewer?.admin?.role !== "OWNER")) return fail("Sign in to your student account.", 401);
   const entry = await entryFor(user.id);
   if (!entry) return fail("Join the launch campaign first.", 404);
 
