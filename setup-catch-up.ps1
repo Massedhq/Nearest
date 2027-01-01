@@ -39,7 +39,7 @@ npm run build
 Check "The build"
 Step "4/4  Saving to GitHub"
 git add -A
-git commit -m "Home Page → Page designs tab, preview back bar, shadows lowered, bottom overlap fixed"
+git commit -m "Home page Campus: blend fully behind the first button"
 git push
 if ($LASTEXITCODE -eq 0) { Write-Host "  Pushed - Vercel is deploying it now." -ForegroundColor Green }
 Write-Host ""
