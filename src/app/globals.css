@@ -481,8 +481,8 @@ html:has(.co) .powered a{color:#6B665E}
 .hm-hero{position:relative;z-index:1;width:100%;max-width:560px;margin:0 auto}
 .hm-photo{display:block;width:100%;height:auto;object-fit:contain}
 .hm-pic{position:relative}
-.hm-pic::after{content:"";position:absolute;left:0;right:0;top:70%;height:30%;background:linear-gradient(180deg,rgba(5,5,5,0) 0%,rgba(5,5,5,.7) 60%,#050505 100%);pointer-events:none}
-.hm-logo{position:absolute;z-index:2;left:50%;top:calc(var(--u) * -6);width:calc(var(--u) * 280);height:auto;transform:translateX(-50%);filter:drop-shadow(0 2px 10px rgba(0,0,0,.45))}
+.hm-pic::after{content:"";position:absolute;left:0;right:0;bottom:0;height:24%;background:linear-gradient(180deg,rgba(5,5,5,0) 0%,rgba(5,5,5,.45) 55%,#050505 100%);pointer-events:none}
+.hm-logo{position:absolute;z-index:2;left:50%;top:calc(var(--u) * -6);width:calc(var(--u) * 280);height:auto;transform:translateX(-50%);filter:drop-shadow(0 1px 3px rgba(0,0,0,.25))}
 .hm-head{position:relative;z-index:2;margin-top:calc(var(--u) * 8);padding:0 calc(var(--u) * 30);display:flex;flex-direction:column;align-items:center;text-align:center}
 .hm-head h1{margin:0;font-size:calc(var(--u) * 70);line-height:1.02;font-style:italic;font-weight:700;color:#F4EADB;text-shadow:0 2px 12px rgba(0,0,0,.6)}
 .hm-head h1 .nw{white-space:nowrap}
@@ -511,13 +511,13 @@ html:has(.co) .powered a{color:#6B665E}
 .hm-tools svg{width:max(22px, calc(var(--u) * 52));height:max(22px, calc(var(--u) * 52));filter:drop-shadow(0 1px 4px rgba(0,0,0,.5))}
 .hm-campus{--u:calc(min(100vw, 560px) / 1024);background:#F4EFE7}
 .hm-campus .hm-logo{top:calc(var(--u) * 10);width:calc(var(--u) * 330)}
-.hm-campus .hm-pic::after{top:55%;height:45%;background:linear-gradient(180deg,rgba(24,22,20,0) 0%,rgba(24,22,20,.75) 65%,#181614 100%)}
-.hm-campus .hm-head{margin-top:0;align-items:flex-start;text-align:left;padding:calc(var(--u) * 10) calc(var(--u) * 70) calc(var(--u) * 90);background:linear-gradient(180deg,#181614 0%,#1E1B18 45%,#F4EFE7 100%)}
-.hm-campus .hm-head h1{font-family:inherit;font-style:normal;font-weight:400;font-size:calc(var(--u) * 66);line-height:1.06;color:#FFFFFF;letter-spacing:-.01em}
+.hm-campus .hm-pic::after{top:88%;bottom:0;height:auto;background:linear-gradient(180deg,rgba(244,239,231,0) 0%,rgba(244,239,231,.6) 55%,#F4EFE7 100%)}
+.hm-campus .hm-head{margin-top:calc(var(--u) * -350);align-items:flex-start;text-align:left;padding:0 calc(var(--u) * 70) 0}
+.hm-campus .hm-head h1{font-family:inherit;font-style:normal;font-weight:400;font-size:calc(var(--u) * 66);line-height:1.06;color:#FFFFFF;letter-spacing:-.01em;text-shadow:0 1px 10px rgba(0,0,0,.45)}
 .hm-campus .hm-head h1 b{font-weight:800}
-.hm-campus .hm-head p{font-size:max(12px, calc(var(--u) * 29));color:#FFFFFF;margin-top:calc(var(--u) * 16)}
+.hm-campus .hm-head p{font-size:max(12px, calc(var(--u) * 29));color:#FFFFFF;margin-top:calc(var(--u) * 16);text-shadow:0 1px 8px rgba(0,0,0,.5)}
 .hm-campus .hm-rule{width:calc(var(--u) * 145);margin:calc(var(--u) * 22) 0 0;background:#2E7D57}
-.hm-campus .hm-body{padding:0 calc(var(--u) * 55);margin-top:calc(var(--u) * -40)}
+.hm-campus .hm-body{padding:0 calc(var(--u) * 55);margin-top:calc(var(--u) * 14)}
 .hm-campus .hm-door{background:#0A0A0A;border:0;border-radius:calc(var(--u) * 26);min-height:calc(var(--u) * 132);box-shadow:0 4px 14px rgba(0,0,0,.12)}
 .hm-campus .hm-door.hm-cream{background:#FAF6EF;color:#0A0A0A;border:1px solid #E6DDD0}
 .hm-campus .hm-ic{width:calc(var(--u) * 210);border-right-color:rgba(127,127,127,.55)}
@@ -529,10 +529,13 @@ html:has(.co) .powered a{color:#6B665E}
 .hm-campus .hm-foot .muted,.hm-campus .hm-foot .xs{color:#5F5A52}
 .hm-campus .hm-foot .link{color:#0E5A3C}
 .hm-campus .hm-foot h2{color:#1A1A1A}
-.hm-studio{--u:calc(min(100vw, 560px) / 1024);padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.hm-studio{--u:calc(min(100vw, 560px) / 1024)}
+.hm-barspace{flex:none;height:calc(112px + env(safe-area-inset-bottom))}
+.hm-main{padding-bottom:max(130px, calc(var(--u) * 300))}
+.hm-foot{padding-bottom:0}
 .hm-studio .hm-logo{top:calc(var(--u) * -8);width:calc(var(--u) * 350)}
-.hm-studio .hm-pic::after{top:62%;height:38%}
-.hm-studio .hm-head{margin-top:calc(var(--u) * -6)}
+.hm-studio .hm-pic::after{top:88%;height:12%;background:linear-gradient(180deg,rgba(5,5,5,0) 0%,#050505 100%)}
+.hm-studio .hm-head{margin-top:calc(var(--u) * -245)}
 .hm-studio .hm-head h1{font-size:calc(var(--u) * 84);line-height:1.04}
 .hm-studio .hm-rule{width:calc(var(--u) * 310)}
 .hm-kicker{text-transform:uppercase;letter-spacing:.16em;font-size:max(9.5px, calc(var(--u) * 24)) !important;margin-top:calc(var(--u) * 22) !important}

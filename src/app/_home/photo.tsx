@@ -47,7 +47,7 @@ export async function PhotoHome({ variant = "photo" }: { variant?: PhotoVariant 
     <Link href={href} className={`hm-tile ${cls}`}><span className="hm-tic">{icon}</span><b>{title}</b><span className="hm-tchev">{circleChev}</span></Link>
   );
   return (
-    <div className={`scr hm hm-${variant}`}>
+    <div className={`scr hm ${variant === "photo" ? "hm-main" : `hm-${variant}`}`}>
       <JsonLd data={[
         { "@context": "https://schema.org", "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: SITE_NAME, alternateName: `Nearest — ${SITE_TAGLINE}`, url: SITE_URL, logo: abs(LOGO_PATH), sameAs: SAME_AS,
           contactPoint: [{ "@type": "ContactPoint", contactType: "customer support", email: SUPPORT_EMAIL }] },
@@ -58,7 +58,7 @@ export async function PhotoHome({ variant = "photo" }: { variant?: PhotoVariant 
         <>
           <header className="hm-hero">
             <div className="hm-pic">
-              <Image src="/home/studio.webp" alt="Six Nearest students with fresh hair, lashes, brows and makeup" width={1024} height={533} priority sizes="(max-width: 560px) 100vw, 560px" className="hm-photo" />
+              <Image src="/home/studio.webp" alt="Six Nearest students with fresh hair, lashes, brows and makeup" width={1024} height={778} priority sizes="(max-width: 560px) 100vw, 560px" className="hm-photo" />
               <Image src={BRAND.logo.pearl} alt="Nearest" width={902} height={509} priority className="hm-logo" />
               <span className="hm-tools">
                 <Link href="/locations" aria-label="Find your city">{search}</Link>
@@ -93,7 +93,7 @@ export async function PhotoHome({ variant = "photo" }: { variant?: PhotoVariant 
           <header className="hm-hero">
             <div className="hm-pic">
               {variant === "campus"
-                ? <Image src="/home/campus.webp" alt="Four Nearest students outside on campus" width={1024} height={540} priority sizes="(max-width: 560px) 100vw, 560px" className="hm-photo" />
+                ? <Image src="/home/campus.webp" alt="Four Nearest students outside on campus" width={1024} height={790} priority sizes="(max-width: 560px) 100vw, 560px" className="hm-photo" />
                 : <Image src={BRAND.photo.six.src} alt="Six Nearest students with fresh hair, lashes, brows and makeup" width={BRAND.photo.six.width} height={BRAND.photo.six.height} priority sizes="(max-width: 560px) 100vw, 560px" className="hm-photo" />}
               <Image src={BRAND.logo.pearl} alt="Nearest" width={902} height={509} priority className="hm-logo" />
               {variant === "campus" && <span className="hm-tools"><Link href="/locations" aria-label="Find your city">{search}</Link></span>}
@@ -163,6 +163,7 @@ export async function PhotoHome({ variant = "photo" }: { variant?: PhotoVariant 
           <Link className="link" href="/faq" style={{ fontSize: "inherit" }}>FAQ</Link>
         </nav>
       </div>
+      {variant === "studio" && <div className="hm-barspace" aria-hidden="true" />}
       {variant === "studio" && (
         <nav className="hm-bar" aria-label="Nearest">
           <Link href="/" className="on" aria-current="page"><Icon name="home" /><span>Home</span></Link>

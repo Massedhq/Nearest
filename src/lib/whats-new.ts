@@ -409,6 +409,18 @@ export const UPDATES: Update[] = [
       admin: { title: "Four home page designs to switch between", body: "Admin → Supporters → Home page design now has Photo, Campus, Studio and Original. Preview any of them, pick one, and compare them in Home page results.", href: "/admin/supporters" },
     },
   },
+  {
+    id: "2027-01-01-home-photos-bright", date: "2027-01-01",
+    audience: {
+      admin: { title: "Home page photos are brighter", body: "The shading over the home page photos is lighter and sits lower on the Photo, Campus and Studio designs, so everyone in the photo is easy to see.", href: "/admin/supporters" },
+    },
+  },
+  {
+    id: "2027-01-01-page-designs-tab", date: "2027-01-01",
+    audience: {
+      admin: { title: "Home Page → Page designs", body: "The home page design switch has its own tab now. Preview shows a bar with Back to Page designs so you land right where you were. The Studio shadow starts under Grooming, on Campus the photo stays clear and the fade starts behind I am a student, and the bottom words no longer run into the bar or corner lines.", href: "/admin/home-designs" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

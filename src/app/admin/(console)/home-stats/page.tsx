@@ -20,7 +20,7 @@ export default async function HomeStats({ searchParams }: { searchParams: Promis
   return (
     <>
       <AdminHead eyebrow="Overview" title="Home page results" />
-      <p className="small muted">Counted on Nearest itself — no ad trackers. A visitor is one browser. &quot;Finished signing up&quot; means that browser created an account after visiting. The design showing now: <b>{VARIANT_LABEL[live]}</b> (switch it in Admin → Supporters).</p>
+      <p className="small muted">Counted on Nearest itself — no ad trackers. A visitor is one browser. &quot;Finished signing up&quot; means that browser created an account after visiting. The design showing now: <b>{VARIANT_LABEL[live]}</b> (switch it in Admin → Home Page → Page designs).</p>
       <div className="row" style={{ gap: 8 }}>
         {[7, 30, 90].map((d) => <Link key={d} className={`chip ${d === days ? "on" : ""}`} href={`/admin/home-stats?days=${d}`}>Last {d} days</Link>)}
       </div>

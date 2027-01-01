@@ -221,7 +221,8 @@ export async function setHomeSupportersShown(f: FormData) {
 
 /** Home page design switch (2026-12-31, owner): original (classic) or the photo design. */
 export async function setHomePageDesign(f: FormData) {
-  const { user } = await requireAdmin();
+  const { requireMainOwner } = await import("@/lib/admin");
+  const { user } = await requireMainOwner();
   const { setHomeDesign, homeDesign, isHomeDesign } = await import("@/lib/home-supporters");
   const v = f.get("design");
   if (!isHomeDesign(v)) return;
@@ -229,5 +230,5 @@ export async function setHomePageDesign(f: FormData) {
   const before = await homeDesign();
   await setHomeDesign(design, user.id);
   await logActivity({ actorUserId: user.id, action: "home.design_switched", targetType: "setting", before: { design: before }, after: { design } });
-  refresh();
+  refresh(); revalidatePath("/admin/home-designs");
 }
