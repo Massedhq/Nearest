@@ -208,3 +208,24 @@ export async function removeExplainer() {
   const { user } = await requireAdmin({ owner: true });
   await setExplainer(user.id, null);
 }
+
+/** Show or hide the supporters rows at the bottom of the home page (2026-12-31, owner). */
+export async function setHomeSupportersShown(f: FormData) {
+  const { user } = await requireAdmin();
+  const on = f.get("on") === "1";
+  const { setHomeSupporters } = await import("@/lib/home-supporters");
+  await setHomeSupporters(on, user.id);
+  await logActivity({ actorUserId: user.id, action: "supporters.home_shown", targetType: "setting", after: { on } });
+  refresh();
+}
+
+/** Home page design switch (2026-12-31, owner): original (classic) or the photo design. */
+export async function setHomePageDesign(f: FormData) {
+  const { user } = await requireAdmin();
+  const design = f.get("design") === "photo" ? "photo" : "classic";
+  const { setHomeDesign, homeDesign } = await import("@/lib/home-supporters");
+  const before = await homeDesign();
+  await setHomeDesign(design, user.id);
+  await logActivity({ actorUserId: user.id, action: "home.design_switched", targetType: "setting", before: { design: before }, after: { design } });
+  refresh();
+}

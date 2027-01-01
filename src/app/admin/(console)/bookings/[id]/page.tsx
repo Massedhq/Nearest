@@ -63,6 +63,7 @@ export default async function BookingDetails({ params }: { params: Promise<{ id:
   ];
   const happened = timeline.filter(([, d]) => d).sort((x, y) => x[1]!.getTime() - y[1]!.getTime());
 
+  const consentRows = await (await import("@/lib/consent")).responsesForBooking(b.id);
   return (
     <>
       <AdminHead eyebrow={`Booking ${bookingCode(b.number)}`} title={b.serviceName} right={<Link className="link small" href="/admin/bookings">← All bookings</Link>} />
@@ -148,6 +149,17 @@ export default async function BookingDetails({ params }: { params: Promise<{ id:
           <span className="eyebrow">Credit on this booking</span>
           <table className="tbl"><thead><tr><th>When</th><th>Reason</th><th>Kind</th><th>Amount</th></tr></thead>
             <tbody>{ledger.map((c) => <tr key={c.id}><td>{when(c.createdAt)}</td><td>{c.reason}</td><td>{c.promo ? "Promotional" : c.proId ? "With this pro" : "Nearest credit"}</td><td>{c.amountCents < 0 ? "−" : ""}{money(Math.abs(c.amountCents))}</td></tr>)}</tbody></table>
+        </div>
+      )}
+
+      {consentRows.length > 0 && (
+        <div className="card">
+          <span className="eyebrow">Consent forms</span>
+          {consentRows.map((r) => (
+            <Row key={r.id} label={r.title}>
+              {r.status === "signed" ? <>Signed {r.signedAt ? when(r.signedAt) : ""} by {r.signerName}{r.signer === "guardian" ? " (parent or guardian)" : ""} · {r.answers.filter((a) => a.yes).length} Yes · <a className="link" href={`/api/consent/${r.id}`}>PDF</a></> : "Waiting for the parent or guardian"}
+            </Row>
+          ))}
         </div>
       )}
 

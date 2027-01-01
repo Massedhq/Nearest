@@ -3411,3 +3411,43 @@ export const growthMaterials = pgTable("growth_materials", {
   createdBy: uuid("created_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
+
+// ── Client consent forms (2026-12-31, owner): a pro turns on ready-made intake/consent forms (facials, waxing, lashes,
+// brows, hair chemical) per service and can add their own questions. The client signs before check-in; under 18 a parent
+// signs by email. Answers are private health information: only the booking's pro and Nearest admins can open them.
+export const consentForms = pgTable("consent_forms", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  proId: uuid("pro_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  templateKey: text("template_key").notNull(), // facial | waxing | lashes | brows | hair_chemical | custom
+  title: text("title").notNull(),
+  active: boolean("active").notNull().default(false),
+  services: jsonb("services").$type<string[]>().notNull().default([]), // service names (menus are replaced on save, so names, not ids)
+  extra: jsonb("extra").$type<{ id: string; text: string }[]>().notNull().default([]),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("consent_forms_pro_tpl_idx").on(t.proId, t.templateKey)]);
+
+export const consentResponses = pgTable("consent_responses", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  bookingId: uuid("booking_id").notNull().references(() => bookings.id, { onDelete: "cascade" }),
+  formId: uuid("form_id").references(() => consentForms.id, { onDelete: "set null" }),
+  proId: uuid("pro_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  templateKey: text("template_key").notNull(),
+  title: text("title").notNull(),
+  version: text("version").notNull(),
+  answers: jsonb("answers").$type<{ id: string; q: string; yes: boolean | null; detail: string }[]>().notNull().default([]),
+  agreed: jsonb("agreed").$type<string[]>().notNull().default([]),
+  status: text("status").notNull().default("signed"), // pending_guardian | signed
+  signer: text("signer").notNull().default("self"), // self | guardian
+  signerName: text("signer_name"),
+  signerRelationship: text("signer_relationship"),
+  signature: text("signature"),
+  signedAt: ts("signed_at"),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  guardianEmail: text("guardian_email"),
+  guardianTokenHash: text("guardian_token_hash"),
+  guardianSentAt: ts("guardian_sent_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("consent_responses_booking_form_idx").on(t.bookingId, t.formId), index("consent_responses_client_idx").on(t.clientId)]);

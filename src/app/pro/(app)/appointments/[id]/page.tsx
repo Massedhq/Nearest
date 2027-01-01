@@ -20,9 +20,9 @@ import { removeReviewMedia } from "@/app/pro/review-media-actions";
 export const metadata = { title: "Appointment" };
 export const dynamic = "force-dynamic";
 
-export default async function ProAppointment({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ accepted?: string; activated?: string; activation?: string }> }) {
+export default async function ProAppointment({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ accepted?: string; activated?: string; activation?: string; form?: string }> }) {
   const sp2 = await searchParams;
-  const { user, profile } = await requirePro({ assistant: true });
+  const { user, profile, assisting } = await requirePro({ assistant: true });
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const row = (await db.select({ b: bookings, first: users.firstName, last: users.lastName, sp: studentProfiles }).from(bookings)
@@ -43,6 +43,8 @@ export default async function ProAppointment({ params, searchParams }: { params:
   const addrDay = fmtDate(b.startsAt, { weekday: "short", month: "short", day: "numeric" });
   const autoAt = await (await import("@/lib/review-share")).autoApproveAt(b);
   const activeBooking = ["requested", "pending_payment", "confirmed", "completed"].includes(b.status);
+  const consentLib = await import("@/lib/consent");
+  const consent = await consentLib.consentStatus(b);
   const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
   const addressMoved = b.locationType === "pro" && Boolean(b.locationAddress && profile.addressLine) && !norm(b.locationAddress!).includes(norm(profile.addressLine!));
 
@@ -51,6 +53,32 @@ export default async function ProAppointment({ params, searchParams }: { params:
       <TopBar title={`${fmtTime(b.startsAt)} appointment`} back="/pro/appointments" />
       <div className="body">
         {sp2.accepted && b.status === "confirmed" && <div className="card ok small"><span className="b">{sp2.activated ? "Membership active — booking accepted! 🎉" : "Booking accepted!"}</span><span>Your client has been notified that you confirmed.</span></div>}
+        {consent.items.length > 0 && activeBooking && (
+          <div className="card" style={{ gap: 8, ...(consent.done ? {} : { borderColor: "#C98A1F" }) }}>
+            {sp2.form === "needed" && !consent.done && <span className="small err">You can start once the consent form is signed.</span>}
+            {consent.items.map(({ form: f, response: r }) => {
+              const flags = r?.status === "signed" ? consentLib.flagged(r) : [];
+              return (
+                <div key={f.id} className="col" style={{ gap: 6 }}>
+                  <span className="row" style={{ justifyContent: "space-between", gap: 10 }}>
+                    <b className="small">{f.title}</b>
+                    <span className={`tag ${r?.status === "signed" ? "ok" : "warn"}`}>{r?.status === "signed" ? "Form signed" : "Form needed"}</span>
+                  </span>
+                  {r?.status === "signed" ? (
+                    assisting ? <span className="xs muted">Signed. Only {profile.displayName || "the professional"} can read the answers.</span> : (
+                      <>
+                        {flags.length ? flags.map((a) => <span key={a.id} className="small cq-flag"><b>{a.q.replace(/\s*\(.*?\)\s*/g, " ").replace(/\?$/, "").trim()}:</b> Yes{a.detail ? ` — ${a.detail}` : ""}</span>) : <span className="small">Everything answered No.</span>}
+                        {flags.length > 0 && <span className="xs muted">Everything else answered No.</span>}
+                      </>
+                    )
+                  ) : <span className="xs muted">{r?.status === "pending_guardian" ? `Waiting for the ${who}'s parent or guardian to sign (emailed).` : `Your ${who} hasn't signed it yet. Check-in and Start service stay locked until it's signed.`}</span>}
+                </div>
+              );
+            })}
+            {!assisting && consent.items.some((i) => i.response?.status === "signed") && <Link className="btn ghost sm" href={`/pro/appointments/${b.id}/consent`}>See every answer · Download PDF</Link>}
+            <span className="xs muted">Private health information. Only you and Nearest can open it.</span>
+          </div>
+        )}
         {!profile.payoutsEnabled && ["pending_payment", "confirmed", "completed"].includes(b.status) && (
           <div className="card warn small" style={{ gap: 6 }}>
             <span className="b">Set up payouts so you get paid</span>
@@ -120,7 +148,7 @@ export default async function ProAppointment({ params, searchParams }: { params:
           </div>
         )}
 
-        {live && !b.startedAt && <form action={proStart}><input type="hidden" name="id" value={b.id} /><button className="btn" type="submit">Start service</button></form>}
+        {live && !b.startedAt && consent.done && <form action={proStart}><input type="hidden" name="id" value={b.id} /><button className="btn" type="submit">Start service</button></form>}
         {live && b.startedAt && !b.finishedAt && (
           <>
             <div className="card" style={{ alignItems: "center", gap: 10, padding: 22 }}>

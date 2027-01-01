@@ -383,6 +383,20 @@ export const UPDATES: Update[] = [
       admin: { title: "One login, two sides", body: "Professionals who are also students can add a Student side to their login. Their student verification shows in the Verification Queue as usual.", href: "/admin/guide" },
     },
   },
+  {
+    id: "2026-12-31-consent-forms", date: "2026-12-31",
+    audience: {
+      student: { title: "Consent forms for some services", body: "If your booking says Form needed, answer a few quick questions and sign before check-in. Under 18, your parent or guardian signs by email.", href: "/guide" },
+      pro: { title: "Client consent forms", body: "Menu → Consent forms: turn on ready-made forms for facials, waxing, lashes, brows and hair color, pick your services and add your own questions. Clients sign before check-in.", href: "/pro/guide" },
+      admin: { title: "Client consent forms", body: "Pros can require signed consent forms per service. Signed forms show in Bookings → All details with a PDF.", href: "/admin/guide" },
+    },
+  },
+  {
+    id: "2026-12-31-home-page", date: "2026-12-31",
+    audience: {
+      admin: { title: "Home page switches", body: "The home page shows the original design; your photo design is saved as a switch, and the supporters rows are hidden for now. Both switches are in Admin → Supporters.", href: "/admin/supporters" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
       disallow: ["/growth", "/grow/", 
         "/api/", "/admin", "/pro/", "/sign-in", "/sign-up", "/go", "/workspace", "/onboarding", "/verify", "/home", "/account", "/book", "/bookings",
         "/bundle", "/campaign", "/connections", "/credits", "/favorites", "/messages", "/notifications", "/model-calls", "/appeal", "/guide", "/p/",
-        "/leads", "/rep", "/r/", "/guardian/", "/unsubscribe/", "/invite-expired", "/not-authorized", "/supporters/invite/", "/supporters/manage/", "/ocr/", "/meet", "/card", "/cards", "/agreement/", "/outreach", "/mc/", "/d/", "/f/", "/g/", "/gc/", "/pk/", "/o/", "/paid", "/class/waiver/", "/ci/", "/hub", "/classroom", "/demo/",
+        "/leads", "/rep", "/r/", "/guardian/", "/unsubscribe/", "/invite-expired", "/not-authorized", "/supporters/invite/", "/supporters/manage/", "/ocr/", "/meet", "/card", "/cards", "/agreement/", "/outreach", "/mc/", "/d/", "/f/", "/g/", "/gc/", "/pk/", "/o/", "/paid", "/class/waiver/", "/ci/", "/hub", "/classroom", "/demo/", "/consent/",
       ],
     }],
     sitemap: `${SITE_URL}/sitemap.xml`,

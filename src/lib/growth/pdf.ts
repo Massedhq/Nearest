@@ -90,3 +90,35 @@ export async function statementPdf(s: { partnerName: string; partnerNo: string; 
   write(c, "Commissions come from Nearest's booking fee on completed, paid bookings. Customer names are never shown.", { size: 8.5, color: [0.4, 0.4, 0.4] });
   return c.doc.save();
 }
+
+/** A signed client consent form (2026-12-31): booking, every answer (Yes answers first), the agreements and the signature record. */
+export async function consentPdf(r: { title: string; version: string; client: string; pro: string; service: string; when: string; answers: { q: string; yes: boolean | null; detail: string }[]; agreed: string[]; signer: string; signerName: string; relationship: string | null; signature: string | null; signedAt: Date; ip: string | null; userAgent: string | null }) {
+  const c = await start(r.title);
+  write(c, `Form version ${r.version}`, { size: 9.5, color: [0.4, 0.4, 0.4], gap: 8 });
+  write(c, `Client: ${r.client}\nProfessional: ${r.pro}\nService: ${r.service}\nAppointment: ${r.when}`, { gap: 12 });
+  const yes = r.answers.filter((a) => a.yes), no = r.answers.filter((a) => !a.yes);
+  write(c, "Answered Yes", { size: 12, bold: true, gap: 4 });
+  if (!yes.length) write(c, "None.", { gap: 8 });
+  for (const a of yes) { write(c, a.q, { bold: true, gap: 1 }); write(c, `Yes${a.detail ? ` — ${a.detail}` : ""}`, { gap: 6 }); }
+  write(c, "Answered No", { size: 12, bold: true, gap: 4 });
+  for (const a of no) write(c, `${a.q} — No`, { size: 9.5, gap: 2 });
+  c.y -= 8;
+  write(c, "Agreed", { size: 12, bold: true, gap: 4 });
+  for (const t of r.agreed) write(c, `[x] ${t}`, { size: 9.5, gap: 4 });
+  c.y -= 6;
+  write(c, "Electronic signature", { size: 12, bold: true, gap: 6 });
+  write(c, `Signed by: ${r.signerName}${r.signer === "guardian" ? ` (parent or guardian${r.relationship ? ` — ${r.relationship}` : ""})` : " (client)"}`);
+  const m = r.signature ? /^data:image\/png;base64,(.+)$/.exec(r.signature) : null;
+  if (m) {
+    const img = await c.doc.embedPng(Buffer.from(m[1], "base64"));
+    const w = 220, h = (img.height / img.width) * w;
+    if (c.y - h < M) { c.page = c.doc.addPage([W, H]); c.y = H - M; }
+    c.page.drawImage(img, { x: M, y: c.y - h, width: w, height: h });
+    c.y -= h + 8;
+  }
+  write(c, `Signed: ${when(r.signedAt)}`);
+  write(c, `Internet address: ${r.ip ?? "not recorded"}`, { size: 9 });
+  write(c, `Device: ${r.userAgent ?? "not recorded"}`, { size: 9 });
+  write(c, "Private health information. Shared only with the professional on this booking and Nearest, LLC.", { size: 9, color: [0.4, 0.4, 0.4] });
+  return c.doc.save();
+}

@@ -7,7 +7,8 @@ import { CopyButton } from "@/components/CopyButton";
 import { requireAdmin } from "@/lib/admin";
 import { INVITE_DAYS_DEFAULT, STATUS_LABEL, SUPPORTER_STATUSES, inviteLink } from "@/lib/supporters";
 import { fmtDate } from "@/lib/time";
-import { createSupporterInvite, revokeSupporterInvite, saveExplainerLink, saveExplainerUpload, removeExplainer, setWalkthroughPublished } from "@/app/admin/supporter-actions";
+import { createSupporterInvite, revokeSupporterInvite, saveExplainerLink, saveExplainerUpload, removeExplainer, setWalkthroughPublished, setHomeSupportersShown, setHomePageDesign } from "@/app/admin/supporter-actions";
+import { homeSupportersOn, homeDesign } from "@/lib/home-supporters";
 import { WalkthroughVideo } from "@/components/WalkthroughVideo";
 import { walkthroughPublished } from "@/lib/walkthrough";
 import { Uploader } from "@/components/Uploader";
@@ -23,6 +24,8 @@ export default async function SupportersAdmin({ searchParams }: { searchParams: 
   const explainer = await getExplainerUrl();
   const video = explainerEmbed(explainer);
   const walkthroughLive = await walkthroughPublished();
+  const homeOn = await homeSupportersOn();
+  const design = await homeDesign();
   const [invites, rows] = await Promise.all([
     db.select().from(supporterInvites).orderBy(desc(supporterInvites.createdAt)).limit(200),
     db.select({ id: supporters.id, name: supporters.name, title: supporters.title, organization: supporters.organization, status: supporters.status, submittedAt: supporters.submittedAt, updatedAt: supporters.updatedAt, proposed: sql<boolean>`${supporters.statementProposed} is not null` })
@@ -39,6 +42,18 @@ export default async function SupportersAdmin({ searchParams }: { searchParams: 
   return (
     <>
       <AdminHead eyebrow="Educator & supporter endorsements" title="Supporters" />
+      {/* 2026-12-31, owner: the original home page is the default; the photo design is kept as a switch. */}
+      <div className="card" style={{ flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
+        <span className="grow small"><b>Home page design: {design === "photo" ? "Photo design" : "Original"}</b><br /><span className="xs muted">{design === "photo" ? "The home page shows your photo design (photo header, three doors, Create Account)." : "The home page shows the original design. You can switch to the photo design any time."}</span></span>
+        <form action={setHomePageDesign}><input type="hidden" name="design" value={design === "photo" ? "classic" : "photo"} /><button className="btn ghost sm" style={{ width: "auto" }}>{design === "photo" ? "Switch back to the original" : "Switch to the photo design"}</button></form>
+        <a className="link small" href="/?preview=classic" target="_blank" rel="noreferrer">Preview original</a>
+        <a className="link small" href="/?preview=photo" target="_blank" rel="noreferrer">Preview photo design</a>
+      </div>
+      {/* 2026-12-31, owner: supporters rows on the home page are off until there are more supporters. */}
+      <div className={homeOn ? "card ok" : "card"} style={{ flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+        <span className="grow small"><b>Home page supporters: {homeOn ? "ON" : "OFF"}</b><br /><span className="xs muted">{homeOn ? "Your published educator supporters and community businesses show at the bottom of the home page." : "Hidden from the bottom of the home page. The /supporters page still works. Turn it on when you have more supporters."}</span></span>
+        <form action={setHomeSupportersShown}><input type="hidden" name="on" value={homeOn ? "0" : "1"} /><button className={homeOn ? "btn ghost sm" : "btn sm"} style={{ width: "auto" }}>{homeOn ? "Hide from home page" : "Show on home page"}</button></form>
+      </div>
       <div className="chips">
         <Link className={`chip${!filter ? " on" : ""}`} href="/admin/supporters">All</Link>
         {SUPPORTER_STATUSES.map((k) => <Link key={k} className={`chip${filter === k ? " on" : ""}`} href={`/admin/supporters?status=${k}`}>{STATUS_LABEL[k]} {counts[k]}</Link>)}

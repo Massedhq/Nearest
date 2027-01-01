@@ -30,6 +30,7 @@ export async function noShowAllowedAt(b: Booking) {
 export async function checkIn(b: Booking, pos: { lat: number; lng: number; accuracyM: number }, photoUrl?: string | null) {
   if (!checkinOpen(b)) return { error: "Check-in opens 60 minutes before your appointment." };
   if (b.checkedInAt) return { ok: "You're already checked in." };
+  if (!(await (await import("./consent")).consentDone(b))) return { error: "Sign your consent form first — check-in opens once it's signed." };
   const s = await getSettings();
   const radius = Number(s["appt.checkin_radius_ft"]);
   const acc = Math.round(pos.accuracyM * 3.281);

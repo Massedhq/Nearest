@@ -51,6 +51,7 @@ export default async function Booking({ params, searchParams }: { params: Promis
   if (pay?.state === "paid") redirect(`/bookings/${row.b.id}?booked=1`);
   const processing = pay?.state === "processing";
   const { b, pro } = row;
+  const consent = await (await import("@/lib/consent")).consentStatus(b);
   const shareLink = proLink((await ensureProSlug(b.proId)) ?? b.proId);
   const s = await getSettings();
   const autoAt = await (await import("@/lib/review-share")).autoApproveAt(b);
@@ -163,7 +164,29 @@ export default async function Booking({ params, searchParams }: { params: Promis
           <Link className="btn ghost" href={`/bookings/${b.id}/messages`}><Icon name="msg" /> Message {pro}</Link>
         )}
 
-        {b.status === "confirmed" && checkinOpen(b) && !b.checkedInAt && b.locationType === "pro" && (
+        {consent.items.length > 0 && ["requested", "pending_payment", "confirmed"].includes(b.status) && !b.finishedAt && consent.items.map(({ form: f, response: r }) => (
+          r?.status === "signed" ? (
+            <div key={f.id} className="card row" style={{ justifyContent: "space-between", gap: 10 }}>
+              <span className="small"><b>{f.title}</b><br /><span className="muted">Signed{r.signer === "guardian" ? " by your parent or guardian" : ""}</span></span>
+              <span className="tag ok">Form signed</span>
+            </div>
+          ) : (
+            <div key={f.id} className="card" style={{ gap: 8, borderColor: "#C98A1F" }}>
+              <span className="row" style={{ justifyContent: "space-between", gap: 10 }}><b className="small">Sign your consent form before check-in</b><span className="tag warn">Form needed</span></span>
+              <span className="small muted">{pro} needs a few health answers to do your {b.serviceName.split(" + ")[0]} safely. It takes about 2 minutes. Only {pro} and Nearest see your answers.{r?.status === "pending_guardian" ? " We emailed your parent or guardian — waiting for their signature." : ""}</span>
+              <Link className="btn" href={`/bookings/${b.id}/consent/${f.id}`}>{r?.status === "pending_guardian" ? "See the form status" : "Fill out my form"}</Link>
+            </div>
+          )
+        ))}
+
+        {b.status === "confirmed" && checkinOpen(b) && !b.checkedInAt && b.locationType === "pro" && !consent.done && (
+          <div className="card" style={{ alignItems: "center", textAlign: "center", padding: 22 }}>
+            <span className="disp h2">Check in</span>
+            <span className="small muted">Opens once your consent form is signed.</span>
+          </div>
+        )}
+
+        {b.status === "confirmed" && checkinOpen(b) && !b.checkedInAt && b.locationType === "pro" && consent.done && (
           <div className="card" style={{ alignItems: "center", textAlign: "center", padding: 22 }}>
             <span className="disp h2">You&apos;re here?</span>
             <span className="small muted">Take your check-in photo, then check in. We&apos;ll confirm you&apos;re at the appointment location.</span>

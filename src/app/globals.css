@@ -470,3 +470,51 @@ html:has(.co) .powered a{color:#6B665E}
 .gp .guide-item summary svg{color:#6B665E}
 
 .gp .guide-body,.gp .guide-steps{color:#3A3732}
+
+/* ---- Home page (2026-12-31, owner's design: photo header, three doors, feature row, green Create Account) ---- */
+.hm{background:#050505;position:relative;overflow:hidden;padding-bottom:40px}
+.hm-arc{position:absolute;border-radius:50%;pointer-events:none;z-index:0}
+.hm-arc-l{width:520px;height:520px;left:-380px;bottom:-360px;border:14px solid #EFE4D2;border-right-color:transparent;border-top-color:transparent;transform:rotate(18deg);box-shadow:inset 0 0 0 9px #0E5A3C}
+.hm-arc-r{width:420px;height:420px;right:-360px;top:20px;border:12px solid #EFE4D2;border-left-color:transparent;border-bottom-color:transparent;transform:rotate(-12deg);box-shadow:inset 0 0 0 8px #0E5A3C}
+.hm-hero{position:relative;z-index:1;width:100%;max-width:560px;margin:0 auto}
+.hm-photo{display:block;width:100%;height:clamp(220px,58vw,330px);object-fit:cover;object-position:center top}
+.hm-head h1 .nw{white-space:nowrap}
+.hm-pic{position:relative}
+.hm-pic::after{content:"";position:absolute;left:0;right:0;top:40%;height:60%;background:linear-gradient(180deg,rgba(5,5,5,0) 0%,rgba(5,5,5,.75) 55%,#050505 100%);pointer-events:none}
+.hm-head{position:relative;z-index:2;margin-top:-26px;padding:0 20px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.hm-head h1{margin:0;font-size:clamp(26px,7.6vw,44px);line-height:1.08;font-style:italic;color:#F4EADB;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.hm-rule{display:block;width:62%;max-width:300px;height:2px;margin:12px auto 0;background:linear-gradient(90deg,transparent,#EFE4D2,transparent)}
+.hm-head p{margin:14px 0 0;max-width:430px;font-size:16px;line-height:1.45;color:#ECE8E1}
+.hm-body{position:relative;z-index:1;gap:12px;max-width:560px;margin:0 auto;width:100%}
+.hm-door{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:26px;border:1.5px solid #D9CFC0;color:#FFFFFF;text-decoration:none;background:#050505}
+.hm-door.hm-cream{background:linear-gradient(180deg,#FBF1E3,#EBDAC3);border-color:#EBDAC3;color:#0A0A0A}
+.hm-ic{flex:none;width:56px;display:flex;justify-content:center;padding-right:12px;border-right:1.5px solid currentColor}
+.hm-ic svg{width:36px;height:36px}
+.hm-txt{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.hm-txt b{font-size:17px;letter-spacing:.02em;text-transform:uppercase;font-weight:800}
+.hm-txt span{font-size:13.5px;line-height:1.35;opacity:.92}
+.hm-chev{flex:none;display:flex}
+.hm-feats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:6px 0 2px;color:#ECE8E1}
+.hm-feats span{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:11.5px;font-weight:600;line-height:1.2;padding:2px;border-left:1px solid #3A3A3E}
+.hm-feats span:first-child{border-left:0}
+.hm-create{display:flex;align-items:center;justify-content:center;width:100%;min-height:56px;border-radius:28px;border:0;background:#0E5A3C;color:#FFFFFF;font:700 19px Manrope,system-ui,sans-serif;cursor:pointer;margin-top:4px}
+.hm-create:focus-visible{outline:2px solid #EFE4D2;outline-offset:3px}
+.hm-signin{text-align:center;margin:4px 0 0;font-size:15px;color:#ECE8E1}
+.hm-signin a{color:#FFFFFF;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.hm-sheet{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.hm-sheet-in{width:100%;max-width:520px;background:#FFFFFF;color:#141414;border-radius:22px 22px 0 0;padding:18px 18px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.hm-sheet-top{display:flex;justify-content:space-between;align-items:center;font-size:17px}
+.hm-sheet-top button{background:none;border:0;font-size:18px;cursor:pointer;color:#141414;min-width:44px;min-height:44px}
+.hm-opt{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border:1px solid #E1DBD0;border-radius:16px;text-decoration:none;color:#141414}
+.hm-opt span{font-size:13px;color:#6B665E}
+@media (min-width:700px){.hm-sheet{align-items:center}.hm-sheet-in{border-radius:22px}}
+@media (max-width:370px){.hm-txt b{font-size:15px}.hm-ic{width:46px}.hm-ic svg{width:30px;height:30px}}
+
+/* Client consent forms (2026-12-31) */
+.cq{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid var(--line, rgba(127,127,127,.18))}
+.cq:last-child{border-bottom:0}
+.cq-yn{display:flex;gap:8px}
+.cq-yn label{flex:1;display:flex;align-items:center;justify-content:center;min-height:42px;border-radius:12px;border:1px solid rgba(127,127,127,.4);font-size:13px;font-weight:700;cursor:pointer}
+.cq-yn label input{position:absolute;opacity:0;width:1px;height:1px}
+.cq-yn label.on{background:#F4EADB;color:#0A0A0A;border-color:#F4EADB}
+.cq-flag{border-left:3px solid #C98A1F;padding-left:10px}

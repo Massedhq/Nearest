@@ -125,6 +125,7 @@ export async function finishStep(_: FormState, form: FormData): Promise<FormStat
 // ---------- Pro ----------
 export async function proStart(form: FormData) {
   const { b } = await proBooking(String(form.get("id")));
+  if (!(await (await import("@/lib/consent")).consentDone(b))) redirect(`/pro/appointments/${b.id}?form=needed`);
   await noteIfAssistant("appointment_started");
   await startService(b);
   revalidatePath(`/pro/appointments/${b.id}`);
