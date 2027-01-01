@@ -100,6 +100,7 @@ export async function completePro(_: FormState, form: FormData): Promise<FormSta
   }).onConflictDoNothing();
   // Growth Partner link opened on this device (2026-12-30): credit that partner, once (an earlier rep/owner credit wins).
   await (await import("@/lib/growth/attribution")).attachFromCookie(user.id);
+  await (await import("@/lib/home-stats")).linkHomeSession(user.id); // home page analytics
   // Outreach: mark them registered (stops recruiting) and ring the owners' bell.
   try { await (await import("@/lib/outreach")).onProRegistered(user.id); } catch (e) { console.error("outreach registered", e); }
   // Registered for the free class (2026-12-25): hold their seat first, then the normal setup.

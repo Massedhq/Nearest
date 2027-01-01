@@ -37,6 +37,7 @@ export async function createCustomerFromSignUp(): Promise<"created" | "exists" |
   }).onConflictDoNothing().returning({ id: users.id });
   // Growth Partner customer link (credits customers only when the owner turns public customers on, 2026-12-30).
   if (made[0]) await (await import("@/lib/growth/attribution")).attachFromCookie(made[0].id);
+  if (made[0]) await (await import("@/lib/home-stats")).linkHomeSession(made[0].id); // home page analytics
   return "created";
 }
 

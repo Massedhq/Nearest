@@ -397,6 +397,18 @@ export const UPDATES: Update[] = [
       admin: { title: "Home page switches", body: "The home page shows your photo design with everyone in the photo; the original design is saved as a switch, and the supporters rows are hidden for now. Both switches are in Admin → Supporters.", href: "/admin/supporters" },
     },
   },
+  {
+    id: "2027-01-01-home-brand", date: "2027-01-01",
+    audience: {
+      admin: { title: "Home page: original logo + results", body: "The home page uses the original Nearest logo over the six-person photo, with no extra Create Account button. See visits, door picks and sign-ups in Overview → Home page results.", href: "/admin/home-stats" },
+    },
+  },
+  {
+    id: "2027-01-01-home-designs", date: "2027-01-01",
+    audience: {
+      admin: { title: "Four home page designs to switch between", body: "Admin → Supporters → Home page design now has Photo, Campus, Studio and Original. Preview any of them, pick one, and compare them in Home page results.", href: "/admin/supporters" },
+    },
+  },
 ];
 
 /** Cron: put each recent update in its audience's bell once. Quiet — no push. */

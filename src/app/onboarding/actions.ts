@@ -47,6 +47,7 @@ export async function completeStudent(_: FormState, form: FormData): Promise<For
     .returning();
   if (user) await db.insert(studentProfiles).values({ userId: user.id }).onConflictDoNothing();
   if (user) await (await import("@/lib/growth/attribution")).attachFromCookie(user.id); // Growth Partner link (2026-12-30)
+  if (user) await (await import("@/lib/home-stats")).linkHomeSession(user.id); // home page analytics
   redirect(user ? await (await import("@/lib/vouchers")).afterStudentCreated(user.id) : "/verify");
 }
 
@@ -80,5 +81,6 @@ export async function createStudentFromSignUp(): Promise<boolean> {
   }
   if (user) await (await import("@/lib/entry")).linkRegisteredStudent(user.id, c.email);
   if (user) await (await import("@/lib/growth/attribution")).attachFromCookie(user.id); // Growth Partner link (2026-12-30)
+  if (user) await (await import("@/lib/home-stats")).linkHomeSession(user.id); // home page analytics
   return true;
 }

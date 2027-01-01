@@ -17,14 +17,20 @@ export async function setHomeSupporters(on: boolean, userId: string) {
     .onConflictDoUpdate({ target: platformSettings.key, set: { value: on, updatedBy: userId, updatedAt: new Date() } });
 }
 
-/** Home page design switch (2026-12-31, owner): "photo" (her uploaded design, DEFAULT since 2026-12-31 night) or "classic" (the original). */
+/**
+ * Home page design switch (owner): "photo" (DEFAULT — dark, six-person photo, wide doors), "campus" (cream, four students outdoors),
+ * "studio" (dark, six-person group, square door tiles, service photos, bottom bar) or "classic" (the original). 2027-01-01: campus + studio added.
+ */
 export const HOME_DESIGN_KEY = "home.design";
-export type HomeDesign = "classic" | "photo";
+export const HOME_DESIGNS = ["photo", "campus", "studio", "classic"] as const;
+export type HomeDesign = (typeof HOME_DESIGNS)[number];
+export const HOME_DESIGN_LABEL: Record<HomeDesign, string> = { photo: "Photo (six students, wide doors)", campus: "Campus (cream, four students)", studio: "Studio (group photo, tiles, service photos)", classic: "Original" };
+export const isHomeDesign = (v: unknown): v is HomeDesign => HOME_DESIGNS.includes(v as HomeDesign);
 
 export async function homeDesign(): Promise<HomeDesign> {
   try {
     const r = await db.query.platformSettings.findFirst({ where: eq(platformSettings.key, HOME_DESIGN_KEY) });
-    return r?.value === "classic" ? "classic" : "photo";
+    return isHomeDesign(r?.value) ? r.value : "photo";
   } catch { return "photo"; }
 }
 

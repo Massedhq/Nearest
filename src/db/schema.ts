@@ -3451,3 +3451,15 @@ export const consentResponses = pgTable("consent_responses", {
   guardianSentAt: ts("guardian_sent_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("consent_responses_booking_form_idx").on(t.bookingId, t.formId), index("consent_responses_client_idx").on(t.clientId)]);
+
+// ── Home page analytics (2027-01-01, owner spec "Nearest Homepage — Brand Identity"): first-party, no ad cookies.
+// One row per visit / door pick; sid = random cookie nearest_home (90 days); user_id filled when that visitor creates an account.
+export const homeEvents = pgTable("home_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sid: text("sid").notNull(),
+  kind: text("kind").notNull(), // visit | pick
+  door: text("door"), // student | public | pro (picks only)
+  variant: text("variant").notNull(), // photo | classic (the design shown — A/B)
+  userId: uuid("user_id"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("home_events_sid_idx").on(t.sid), index("home_events_created_idx").on(t.createdAt)]);

@@ -8,7 +8,7 @@ import { requireAdmin } from "@/lib/admin";
 import { INVITE_DAYS_DEFAULT, STATUS_LABEL, SUPPORTER_STATUSES, inviteLink } from "@/lib/supporters";
 import { fmtDate } from "@/lib/time";
 import { createSupporterInvite, revokeSupporterInvite, saveExplainerLink, saveExplainerUpload, removeExplainer, setWalkthroughPublished, setHomeSupportersShown, setHomePageDesign } from "@/app/admin/supporter-actions";
-import { homeSupportersOn, homeDesign } from "@/lib/home-supporters";
+import { homeSupportersOn, homeDesign, HOME_DESIGNS, HOME_DESIGN_LABEL } from "@/lib/home-supporters";
 import { WalkthroughVideo } from "@/components/WalkthroughVideo";
 import { walkthroughPublished } from "@/lib/walkthrough";
 import { Uploader } from "@/components/Uploader";
@@ -42,12 +42,16 @@ export default async function SupportersAdmin({ searchParams }: { searchParams: 
   return (
     <>
       <AdminHead eyebrow="Educator & supporter endorsements" title="Supporters" />
-      {/* 2026-12-31, owner: the original home page is the default; the photo design is kept as a switch. */}
-      <div className="card" style={{ flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
-        <span className="grow small"><b>Home page design: {design === "photo" ? "Photo design" : "Original"}</b><br /><span className="xs muted">{design === "photo" ? "The home page shows your photo design (photo header, three doors, Create Account)." : "The home page shows the original design. You can switch to the photo design any time."}</span></span>
-        <form action={setHomePageDesign}><input type="hidden" name="design" value={design === "photo" ? "classic" : "photo"} /><button className="btn ghost sm" style={{ width: "auto" }}>{design === "photo" ? "Switch back to the original" : "Switch to the photo design"}</button></form>
-        <a className="link small" href="/?preview=classic" target="_blank" rel="noreferrer">Preview original</a>
-        <a className="link small" href="/?preview=photo" target="_blank" rel="noreferrer">Preview photo design</a>
+      {/* 2027-01-01, owner: several home page designs to switch between until one is final. */}
+      <div className="card" style={{ gap: 10, marginBottom: 10 }}>
+        <span className="small"><b>Home page design: {HOME_DESIGN_LABEL[design]}</b><br /><span className="xs muted">Pick which design everyone sees on usenearest.com. Preview opens any design in a new tab (only you can preview while signed in). Overview → Home page results compares them.</span></span>
+        {HOME_DESIGNS.map((d) => (
+          <div key={d} className="row" style={{ gap: 10, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid #2A2A2D", paddingTop: 8 }}>
+            <span className="grow small">{HOME_DESIGN_LABEL[d]}{d === design && <> · <b>showing now</b></>}</span>
+            <a className="link small" href={`/?preview=${d}`} target="_blank" rel="noreferrer">Preview</a>
+            {d !== design && <form action={setHomePageDesign}><input type="hidden" name="design" value={d} /><button className="btn ghost sm" style={{ width: "auto" }}>Use this design</button></form>}
+          </div>
+        ))}
       </div>
       {/* 2026-12-31, owner: supporters rows on the home page are off until there are more supporters. */}
       <div className={homeOn ? "card ok" : "card"} style={{ flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>

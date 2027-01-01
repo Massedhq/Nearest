@@ -22,6 +22,7 @@ export const ALL_MENU_ITEMS: MenuItem[] = [
   { section: "Overview", label: "Coverage", icon: "map", href: "/admin/coverage" },
   { section: "Overview", label: "Service coverage", icon: "chart", href: "/admin/service-coverage" },
   { section: "Overview", label: "Student demand", icon: "users", href: "/admin/demand" },
+  { section: "Overview", label: "Home page results", icon: "chart", href: "/admin/home-stats" },
   { section: "Overview", label: "Nearest LIVE & Digital Rewards", icon: "chart", href: "/admin/live", mainOnly: true },
   { section: "Overview", label: "Live vote map", icon: "map", href: "/live?back=/admin" },
   { section: "People", label: "Students", icon: "users", href: "/admin/students" },

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { pageMeta } from "@/lib/public/meta";
-import { homeDesign } from "@/lib/home-supporters";
+import { homeDesign, isHomeDesign, type HomeDesign } from "@/lib/home-supporters";
 import { ClassicHome } from "./_home/classic";
 import { PhotoHome } from "./_home/photo";
 
@@ -16,11 +16,15 @@ export const metadata = pageMeta(
 export default async function Welcome({ searchParams }: { searchParams: Promise<{ preview?: string }> }) {
   const { userId } = await auth();
   const { preview } = await searchParams;
-  // Signed-in people go to their app. Owners can look at the home page with ?preview=classic|photo (Admin → Supporters).
+  // Signed-in people go to their app. Owners can look at the home page with ?preview=photo|campus|studio|classic (Admin → Supporters).
   if (userId) {
     const v = preview ? await (await import("@/lib/viewer")).getViewer() : null;
     if (!v?.admin) redirect("/go");
-    if (preview === "classic" || preview === "photo") return preview === "photo" ? <PhotoHome /> : <ClassicHome />;
+    if (isHomeDesign(preview)) return show(preview);
   }
-  return (await homeDesign()) === "photo" ? <PhotoHome /> : <ClassicHome />;
+  return show(await homeDesign());
+}
+
+function show(d: HomeDesign) {
+  return d === "classic" ? <ClassicHome /> : <PhotoHome variant={d} />;
 }

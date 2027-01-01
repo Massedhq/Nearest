@@ -7,6 +7,7 @@ import { publicCommunitySupporters } from "@/lib/community-supporters";
 import { BusinessTile } from "@/components/BusinessTile";
 import { JsonLd } from "@/components/public/JsonLd";
 import { homeSupportersOn } from "@/lib/home-supporters";
+import { HomeTracker } from "@/components/HomeTracker";
 import { SITE_URL, SITE_NAME, SITE_TAGLINE, LOGO_PATH, SAME_AS, SUPPORT_EMAIL, abs } from "@/lib/public/site";
 
 export async function ClassicHome() {
@@ -23,6 +24,7 @@ export async function ClassicHome() {
   const tiles = businesses.slice(0, 6);
   return (
     <div className="scr">
+      <HomeTracker />
       <JsonLd data={[
         { "@context": "https://schema.org", "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: SITE_NAME, alternateName: `Nearest — ${SITE_TAGLINE}`, url: SITE_URL, logo: abs(LOGO_PATH), sameAs: SAME_AS,
           contactPoint: [{ "@type": "ContactPoint", contactType: "customer support", email: SUPPORT_EMAIL }] },
